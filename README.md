@@ -1,3 +1,6 @@
+<img width="1030" height="394" alt="LS20261211152520" src="https://github.com/user-attachments/assets/3e856a91-59d9-4a3f-8c4c-a90939847f04" />
+
+
 F – Finanzas
 
 I – Innovación
@@ -12,4 +15,3 @@ A – Ahorro
 
 IA
 
-<img width="1030" height="394" alt="LS20261211152421" src="https://github.com/user-attachments/assets/049ad4d8-a34e-484e-b97b-271da7474dff" />
