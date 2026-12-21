@@ -2662,6 +2662,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         goals: [],
         reminders: [],
         notificationsEnabled: false,
+        notificationAdvanceDays: 3,
         lastNotifiedDate: '',
         lastUpdated: Date.now()
       };
@@ -2717,7 +2718,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         transactions: Array.isArray(data.transactions) ? data.transactions : [],
         confirmedOccurrences: (data.confirmedOccurrences && typeof data.confirmedOccurrences === 'object') ? data.confirmedOccurrences : {},
         goals: Array.isArray(data.goals) ? data.goals : [],
-        reminders: Array.isArray(data.reminders) ? data.reminders : []
+        reminders: Array.isArray(data.reminders) ? data.reminders : [],
+        notificationAdvanceDays: [1, 3, 7].includes(Number(data.notificationAdvanceDays)) ? Number(data.notificationAdvanceDays) : 3
       };
     }
 
@@ -2757,6 +2759,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 isApplyingRemote = false;
                 applyTheme();
                 renderAll();
+                checkDeviceNotifications();
               }
             } else {
               saveState(false);
@@ -3239,7 +3242,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           <div class="flex items-center gap-1 shrink-0">
             <button type="button" onclick="openNotificationsModal()" title="Recordatorios y Avisos" class="p-2 rounded-xl glass-pill text-zinc-300 hover:text-white relative active:scale-95 transition">
               <i data-lucide="bell" class="w-4 h-4"></i>
-              ${getTodayAndUpcomingAlerts().length > 0 ? `<span class="min-w-[16px] h-4 px-1 rounded-full bg-coralAccent text-[9px] font-black text-white flex items-center justify-center absolute -top-1 -right-1 shadow">${getTodayAndUpcomingAlerts().length}</span>` : ''}
+              ${(() => { const badgeCount = getNotificationBadgeCount(); return badgeCount > 0 ? `<span class="min-w-[16px] h-4 px-1 rounded-full bg-coralAccent text-[9px] font-black text-white flex items-center justify-center absolute -top-1 -right-1 shadow">${badgeCount > 99 ? '99+' : badgeCount}</span>` : ''; })()}
             </button>
             <button type="button" onclick="jumpToToday()" title="Ir a hoy" class="p-2 rounded-xl glass-pill text-zinc-300 hover:text-white active:scale-95 transition">
               <i data-lucide="calendar-check" class="w-4 h-4"></i>
@@ -4298,59 +4301,294 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       `;
     }
 
-    function getTodayAndUpcomingAlerts() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = now.getMonth();
-      const d = now.getDate();
-      const tomorrow = new Date(y, m, d + 1);
-      const alerts = [];
+    // ===== Notificaciones y recordatorios (solo dentro de FINORA abierta) =====
+    // Sin push ni servidor: los avisos del dispositivo se disparan al abrir
+    // FINORA y en una revisión periódica mientras la página siga abierta.
+    const NOTIF_DEVICE_ENABLED_KEY = 'finora_notif_device_enabled_v1';
+    const NOTIF_DAILY_SENT_KEY = 'finora_notif_daily_sent_v1';
+    const NOTIF_REMINDERS_SENT_KEY = 'finora_notif_reminders_sent_v1';
+    const NOTIF_OVERDUE_DAYS = 30;
+    const NOTIF_SECTION_CAP = 10;
+    let notificationWatcherStarted = false;
+    let lastNotificationTickDate = '';
 
-      const curOccs = getMonthOccurrences(y, m);
-      curOccs.filter(o => o.day === d).forEach(o => {
-        alerts.push({
-          id: `tx-today-${o.id}`,
-          when: 'Hoy',
-          urgent: true,
-          title: o.type === 'income' ? `Hoy recibes: ${o.title}` : `Hoy toca pagar: ${o.title}`,
-          subtitle: `${formatCurrency(o.amount)}`,
-          type: o.type
+    function normalizeNotificationAdvanceDays(value) {
+      const days = Number(value);
+      return [1, 3, 7].includes(days) ? days : 3;
+    }
+
+    function getNotificationAdvanceDays() {
+      return normalizeNotificationAdvanceDays(appState.notificationAdvanceDays);
+    }
+
+    function setNotificationAdvanceDays(value) {
+      appState.notificationAdvanceDays = normalizeNotificationAdvanceDays(value);
+      saveState();
+      renderHeader();
+      openNotificationsModal();
+    }
+
+    function notifDateOnly(date) {
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    }
+
+    function notifDateStr(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    }
+
+    function notifAddDays(date, days) {
+      const copy = notifDateOnly(date);
+      copy.setDate(copy.getDate() + days);
+      return copy;
+    }
+
+    function notifDiffDays(fromDate, toDate) {
+      const a = Date.UTC(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+      const b = Date.UTC(toDate.getFullYear(), toDate.getMonth(), toDate.getDate());
+      return Math.round((b - a) / 86400000);
+    }
+
+    function notifShortDate(date) {
+      return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+    }
+
+    function normalizeNotifText(value) {
+      return String(value || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function notifTitleMentionsCard(title, cardName) {
+      const cleanTitle = normalizeNotifText(title);
+      const cleanCard = normalizeNotifText(cardName);
+      if (!cleanTitle || !cleanCard) return false;
+      if (!cleanTitle.includes('pago') && !cleanTitle.includes('tarjeta')) return false;
+      const escaped = cleanCard.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(cleanTitle);
+    }
+
+    function getNotificationAlerts(now = new Date()) {
+      const today = notifDateOnly(now);
+      const advanceDays = getNotificationAdvanceDays();
+      const sections = { overdue: [], today: [], tomorrow: [], upcoming: [] };
+      const sectionForDiff = (diff) => diff < 0 ? 'overdue' : diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : 'upcoming';
+      const whenForDiff = (diff, date, time = '') => {
+        if (diff < -1) return `Hace ${Math.abs(diff)} días`;
+        if (diff === -1) return 'Ayer';
+        if (diff === 0) return time ? `Hoy ${time}` : 'Hoy';
+        if (diff === 1) return time ? `Mañana ${time}` : 'Mañana';
+        return `En ${diff} días · ${notifShortDate(date)}`;
+      };
+
+      // Ocurrencias pendientes: vencidas (últimos 30 días) y próximas según anticipación.
+      const rangeStart = notifAddDays(today, -NOTIF_OVERDUE_DAYS);
+      const rangeEnd = notifAddDays(today, advanceDays);
+      const occurrences = [];
+      const seenOccurrences = new Set();
+      let cursor = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1);
+      const lastMonth = new Date(rangeEnd.getFullYear(), rangeEnd.getMonth(), 1);
+      while (cursor <= lastMonth) {
+        getMonthOccurrences(cursor.getFullYear(), cursor.getMonth()).forEach(o => {
+          const key = `${o.id}::${o.occurrenceDate}`;
+          if (seenOccurrences.has(key)) return;
+          seenOccurrences.add(key);
+          occurrences.push(o);
+        });
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+      }
+
+      occurrences.forEach(o => {
+        const occDate = parseLocalDate(o.occurrenceDate);
+        const diff = notifDiffDays(today, occDate);
+        if (diff < -NOTIF_OVERDUE_DAYS || diff > advanceDays) return;
+        if (o.isConfirmed) return; // ya pagado/recibido: no avisar
+        const isIncome = o.type === 'income';
+        const title = diff < 0
+          ? (isIncome ? `Ingreso vencido: ${o.title}` : `Vencido: ${o.title}`)
+          : diff === 0
+            ? (isIncome ? `Hoy recibes: ${o.title}` : `Hoy toca pagar: ${o.title}`)
+            : diff === 1
+              ? (isIncome ? `Mañana recibes: ${o.title}` : `Mañana vence: ${o.title}`)
+              : (isIncome ? `Recibes: ${o.title}` : `Vence: ${o.title}`);
+        sections[sectionForDiff(diff)].push({
+          id: `tx-${o.id}-${o.occurrenceDate}`,
+          section: sectionForDiff(diff),
+          when: whenForDiff(diff, occDate),
+          urgent: diff <= 0,
+          title,
+          subtitle: diff === 0 || diff === 1
+            ? `${formatCurrency(o.amount)}`
+            : `${formatCurrency(o.amount)} · ${notifShortDate(occDate)}`,
+          type: o.type,
+          dateStr: o.occurrenceDate,
+          sortKey: o.occurrenceDate
         });
       });
 
-      const tomOccs = tomorrow.getMonth() === m ? curOccs : getMonthOccurrences(tomorrow.getFullYear(), tomorrow.getMonth());
-      tomOccs.filter(o => o.day === tomorrow.getDate()).forEach(o => {
-        alerts.push({
-          id: `tx-tom-${o.id}`,
-          when: 'Mañana',
-          urgent: false,
-          title: o.type === 'income' ? `Mañana recibes: ${o.title}` : `Mañana vence: ${o.title}`,
-          subtitle: `${formatCurrency(o.amount)}`,
-          type: o.type
-        });
+      // Tarjetas: corte y fecha límite dentro de la anticipación, sin duplicar
+      // la fecha límite cuando ya hay un movimiento de pago de esa tarjeta ese día.
+      (appState.creditCards || []).forEach(cc => {
+        const addCardAlert = (dayValue, kind) => {
+          const day = Number(dayValue);
+          if (!Number.isInteger(day) || day < 1 || day > 31) return;
+          for (let offset = 0; offset <= advanceDays; offset++) {
+            const date = notifAddDays(today, offset);
+            if (date.getDate() !== Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate())) continue;
+            const dateStr = notifDateStr(date);
+            if (kind === 'pay') {
+              const alreadyHasPayment = occurrences.some(o =>
+                o.occurrenceDate === dateStr && notifTitleMentionsCard(o.title, cc.name));
+              if (alreadyHasPayment) continue;
+            }
+            sections[sectionForDiff(offset)].push({
+              id: `cc-${kind}-${cc.id}-${dateStr}`,
+              section: sectionForDiff(offset),
+              when: whenForDiff(offset, date),
+              urgent: offset === 0,
+              title: kind === 'cut'
+                ? `Fecha de corte TDC ${cc.name}`
+                : `Fecha límite de pago TDC ${cc.name}`,
+              subtitle: `Usado: ${formatCurrency(cc.used)}`,
+              type: 'expense',
+              dateStr,
+              sortKey: dateStr
+            });
+          }
+        };
+        addCardAlert(cc.cutDay, 'cut');
+        addCardAlert(cc.payDay, 'pay');
       });
 
-      appState.creditCards.forEach(cc => {
-        if (Number(cc.cutDay) === d) {
-          alerts.push({ id: `cc-cut-${cc.id}`, when: 'Hoy', urgent: true, title: `Fecha de corte TDC ${cc.name}`, subtitle: `Usado: ${formatCurrency(cc.used)}`, type: 'expense' });
-        }
-        if (Number(cc.payDay) === d) {
-          alerts.push({ id: `cc-pay-${cc.id}`, when: 'Hoy', urgent: true, title: `Fecha límite de pago TDC ${cc.name}`, subtitle: `Deuda: ${formatCurrency(cc.used)}`, type: 'expense' });
-        }
-      });
-
+      // Recordatorios personalizados, respetando fecha y hora.
       (appState.reminders || []).filter(r => !r.done).forEach(r => {
-        if (r.date === TODAY_STR) {
-          alerts.push({ id: r.id, when: `Hoy ${r.time || ''}`.trim(), urgent: true, title: r.title, subtitle: 'Recordatorio personalizado', type: 'reminder', customId: r.id });
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) return;
+        const remDate = parseLocalDate(r.date);
+        const diff = notifDiffDays(today, remDate);
+        if (diff > advanceDays) return;
+        const time = /^\d{2}:\d{2}$/.test(r.time || '') ? r.time : '';
+        let section = sectionForDiff(diff);
+        let when = whenForDiff(diff, remDate, time);
+        let urgent = diff < 0;
+        if (diff === 0 && time) {
+          const [hh, mm] = time.split(':').map(Number);
+          const dueAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm);
+          if (dueAt <= now) {
+            section = 'overdue';
+            when = `Hoy ${time} · vencido`;
+            urgent = true;
+          }
         }
+        sections[section].push({
+          id: r.id,
+          section,
+          when,
+          urgent,
+          title: r.title,
+          subtitle: 'Recordatorio personalizado',
+          type: 'reminder',
+          customId: r.id,
+          dateStr: r.date,
+          sortKey: `${r.date}T${time || '00:00'}`
+        });
       });
 
-      return alerts;
+      Object.values(sections).forEach(list =>
+        list.sort((a, b) => a.sortKey.localeCompare(b.sortKey) || a.title.localeCompare(b.title)));
+      return { ...sections, advanceDays };
+    }
+
+    function getTodayAndUpcomingAlerts() {
+      const s = getNotificationAlerts();
+      return [...s.overdue, ...s.today, ...s.tomorrow, ...s.upcoming];
+    }
+
+    function getNotificationBadgeCount(now = new Date()) {
+      const s = getNotificationAlerts(now);
+      return s.overdue.length + s.today.length + s.tomorrow.length;
+    }
+
+    function getDeviceNotificationsEnabled() {
+      try {
+        const stored = localStorage.getItem(NOTIF_DEVICE_ENABLED_KEY);
+        if (stored === '1') return true;
+        if (stored === '0') return false;
+      } catch (_) {}
+      // Migración: quien ya las tenía activadas conserva el ajuste en este dispositivo.
+      return Boolean(appState.notificationsEnabled)
+        && 'Notification' in window
+        && Notification.permission === 'granted';
+    }
+
+    function setDeviceNotificationsEnabled(enabled) {
+      try { localStorage.setItem(NOTIF_DEVICE_ENABLED_KEY, enabled ? '1' : '0'); } catch (_) {}
+    }
+
+    function canNotifyOnDevice() {
+      return 'Notification' in window
+        && Notification.permission === 'granted'
+        && getDeviceNotificationsEnabled();
+    }
+
+    function showDeviceNotification(title, body, tag) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+      try {
+        const iconLink = document.getElementById('pwa-shortcut-icon');
+        const options = { body, tag };
+        if (iconLink && iconLink.href) options.icon = iconLink.href;
+        const notification = new Notification(title, options);
+        notification.onclick = () => {
+          try { window.focus(); } catch (_) {}
+          notification.close();
+        };
+        return true;
+      } catch (_) {
+        return false;
+      }
     }
 
     function openNotificationsModal() {
-      const alerts = getTodayAndUpcomingAlerts();
-      const customList = (appState.reminders || []).filter(r => !r.done);
+      const alerts = getNotificationAlerts();
+      const advanceDays = alerts.advanceDays;
+      const customList = (appState.reminders || [])
+        .filter(r => !r.done)
+        .slice()
+        .sort((a, b) => `${a.date}T${a.time || ''}`.localeCompare(`${b.date}T${b.time || ''}`));
+      const supported = 'Notification' in window;
+      const permission = supported ? Notification.permission : 'unsupported';
+      const deviceEnabled = getDeviceNotificationsEnabled();
+      const deviceStatus = !supported
+        ? 'Tu navegador no soporta notificaciones del dispositivo.'
+        : permission === 'denied'
+          ? 'Permiso bloqueado en este navegador. Reactívalo en el candado o ajustes del sitio y vuelve a intentarlo.'
+          : permission === 'granted' && deviceEnabled
+            ? 'Activas en este dispositivo. Avisan mientras FINORA esté abierta.'
+            : permission === 'granted'
+              ? 'Desactivadas en este dispositivo.'
+              : 'Sin activar en este dispositivo. Avisan mientras FINORA esté abierta.';
+      const alertItemHtml = (a) => `
+        <div class="glass-pill rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${a.urgent ? 'bg-coralAccent/20 text-coralAccent' : 'bg-electricBlue/20 text-electricBlue'}">${escapeHTML(a.when)}</span>
+            <div class="text-xs font-bold text-white mt-1 truncate">${escapeHTML(a.title)}</div>
+            <div class="text-[10px] text-zinc-400">${escapeHTML(a.subtitle)}</div>
+          </div>
+          ${a.customId ? `<button type="button" onclick="completeReminder('${a.customId}')" class="px-2.5 py-1.5 rounded-xl bg-emeraldAccent/20 text-emeraldAccent text-[11px] font-bold shrink-0">Listo</button>` : ''}
+        </div>`;
+      const sectionHtml = (label, list) => {
+        if (list.length === 0) return '';
+        const visible = list.slice(0, NOTIF_SECTION_CAP);
+        const hidden = list.length - visible.length;
+        return `
+          <div class="space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">${label} (${list.length})</div>
+            ${visible.map(alertItemHtml).join('')}
+            ${hidden > 0 ? `<div class="text-[10px] text-zinc-400 text-center">Y ${hidden} más…</div>` : ''}
+          </div>`;
+      };
+      const totalAlerts = alerts.overdue.length + alerts.today.length + alerts.tomorrow.length + alerts.upcoming.length;
       openModal(`
         <div class="flex items-center justify-between mb-4">
           <div class="flex items-center gap-2">
@@ -4361,38 +4599,43 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         </div>
 
         <div class="space-y-3">
-          <div class="glass-pill rounded-2xl p-3 flex items-center justify-between gap-2">
-            <div>
-              <div class="text-xs font-bold text-white">Notificaciones del Dispositivo</div>
-              <div class="text-[10px] text-zinc-400">Recibe avisos de tus cobros y pagos del día</div>
+          <div class="glass-pill rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-white">Notificaciones del Dispositivo</div>
+                <div class="text-[10px] text-zinc-400">${escapeHTML(deviceStatus)}</div>
+              </div>
+              <div class="flex gap-1.5 shrink-0">
+                ${permission === 'granted' ? `<button type="button" onclick="testDeviceNotification()" class="px-3 py-1.5 rounded-xl bg-white/10 text-zinc-200 text-xs font-bold">Probar</button>` : ''}
+                ${deviceEnabled && permission === 'granted'
+                  ? `<button type="button" onclick="disableDeviceNotifications()" class="px-3 py-1.5 rounded-xl bg-coralAccent/20 text-coralAccent text-xs font-bold">Desactivar</button>`
+                  : `<button type="button" onclick="requestSystemNotificationPermission()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold">Activar</button>`}
+              </div>
             </div>
-            <button type="button" onclick="requestSystemNotificationPermission()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold shrink-0">
-              ${appState.notificationsEnabled ? 'Activas' : 'Activar'}
-            </button>
+            <label class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-zinc-200">Avisarme con anticipación</span>
+              <select onchange="setNotificationAdvanceDays(this.value)" class="glass-input px-2 py-1.5 rounded-xl text-xs">
+                <option value="1" ${advanceDays === 1 ? 'selected' : ''}>1 día</option>
+                <option value="3" ${advanceDays === 3 ? 'selected' : ''}>3 días</option>
+                <option value="7" ${advanceDays === 7 ? 'selected' : ''}>7 días</option>
+              </select>
+            </label>
           </div>
 
-          <div class="space-y-2">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Avisos de Hoy y Mañana (${alerts.length})</div>
-            ${alerts.length === 0
-              ? `<div class="glass-pill rounded-2xl p-3 text-center text-xs text-zinc-400">No tienes cobros ni pagos programados para hoy o mañana.</div>`
-              : alerts.map(a => `
-                  <div class="glass-pill rounded-2xl p-3 flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${a.urgent ? 'bg-coralAccent/20 text-coralAccent' : 'bg-electricBlue/20 text-electricBlue'}">${escapeHTML(a.when)}</span>
-                      <div class="text-xs font-bold text-white mt-1 truncate">${escapeHTML(a.title)}</div>
-                      <div class="text-[10px] text-zinc-400">${escapeHTML(a.subtitle)}</div>
-                    </div>
-                    ${a.customId ? `<button type="button" onclick="completeReminder('${a.customId}')" class="px-2.5 py-1.5 rounded-xl bg-emeraldAccent/20 text-emeraldAccent text-[11px] font-bold shrink-0">Listo</button>` : ''}
-                  </div>
-                `).join('')
-            }
-          </div>
+          ${totalAlerts === 0
+            ? `<div class="glass-pill rounded-2xl p-3 text-center text-xs text-zinc-400">No tienes cobros ni pagos pendientes en los próximos ${advanceDays} ${advanceDays === 1 ? 'día' : 'días'}.</div>`
+            : [
+                sectionHtml('Vencidos', alerts.overdue),
+                sectionHtml('Hoy', alerts.today),
+                sectionHtml('Mañana', alerts.tomorrow),
+                sectionHtml('Próximos', alerts.upcoming)
+              ].join('')}
 
           <form onsubmit="addCustomReminder(event)" class="glass-pill rounded-2xl p-3 space-y-2.5 border border-white/10">
             <div class="text-[11px] font-bold text-white">Nuevo Recordatorio</div>
             <input type="text" id="rem-title" required placeholder="Ej. Hoy recibes nómina y vales..." class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
             <div class="grid grid-cols-2 gap-2">
-              <input type="date" id="rem-date" value="${TODAY_STR}" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
+              <input type="date" id="rem-date" value="${getTodayStr()}" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
               <input type="time" id="rem-time" value="09:00" class="glass-input w-full px-3 py-2 rounded-xl text-xs" />
             </div>
             <button type="submit" class="w-full py-2 rounded-xl bg-electricBlue text-white text-xs font-bold">Guardar Recordatorio</button>
@@ -4403,7 +4646,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
               <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Todos tus recordatorios pendientes</div>
               ${customList.map(r => `
                 <div class="glass-pill rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-                  <span class="truncate text-zinc-200">${escapeHTML(r.title)} <span class="text-zinc-400">(${r.date})</span></span>
+                  <span class="truncate text-zinc-200">${escapeHTML(r.title)} <span class="text-zinc-400">(${escapeHTML(r.date)}${r.time ? ` ${escapeHTML(r.time)}` : ''})</span></span>
                   <button type="button" onclick="completeReminder('${r.id}')" class="text-emeraldAccent font-bold text-[11px] ml-2">Completar</button>
                 </div>
               `).join('')}
@@ -4417,22 +4660,47 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       if (!('Notification' in window)) {
         return showToast('Tu navegador no soporta notificaciones nativas', 'error');
       }
+      if (Notification.permission === 'denied') {
+        openNotificationsModal();
+        return showToast('Permiso bloqueado: reactívalo en los ajustes del sitio de tu navegador', 'error');
+      }
       const perm = await Notification.requestPermission();
       if (perm === 'granted') {
-        appState.notificationsEnabled = true;
+        setDeviceNotificationsEnabled(true);
+        appState.notificationsEnabled = true; // compatibilidad con estados viejos
         saveState();
         triggerDailySystemNotifications(true);
+        checkDueCustomReminders();
         openNotificationsModal();
-        showToast('Notificaciones activadas', 'success');
+        showToast('Notificaciones activadas en este dispositivo', 'success');
       } else {
+        openNotificationsModal();
         showToast('Permiso de notificaciones denegado', 'error');
       }
+    }
+
+    function disableDeviceNotifications() {
+      setDeviceNotificationsEnabled(false);
+      openNotificationsModal();
+      showToast('Notificaciones desactivadas en este dispositivo', 'info');
+    }
+
+    function testDeviceNotification() {
+      if (!('Notification' in window) || Notification.permission !== 'granted') {
+        return showToast('Primero activa las notificaciones en este dispositivo', 'error');
+      }
+      const shown = showDeviceNotification(
+        'FINORA IA — Prueba',
+        'Así se verán tus avisos mientras FINORA esté abierta.',
+        'finora-test'
+      );
+      showToast(shown ? 'Notificación de prueba enviada' : 'No se pudo mostrar la notificación', shown ? 'success' : 'error');
     }
 
     function addCustomReminder(e) {
       e.preventDefault();
       const title = document.getElementById('rem-title')?.value.trim();
-      const date = document.getElementById('rem-date')?.value || TODAY_STR;
+      const date = document.getElementById('rem-date')?.value || getTodayStr();
       const time = document.getElementById('rem-time')?.value || '09:00';
       if (!title) return;
       appState.reminders = appState.reminders || [];
@@ -4441,28 +4709,97 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       renderHeader();
       openNotificationsModal();
       showToast('Recordatorio guardado', 'success');
+      checkDueCustomReminders();
     }
 
     function completeReminder(id) {
       appState.reminders = (appState.reminders || []).filter(r => r.id !== id);
+      try {
+        const sent = JSON.parse(localStorage.getItem(NOTIF_REMINDERS_SENT_KEY) || '{}');
+        if (sent && typeof sent === 'object' && id in sent) {
+          delete sent[id];
+          localStorage.setItem(NOTIF_REMINDERS_SENT_KEY, JSON.stringify(sent));
+        }
+      } catch (_) {}
       saveState();
       renderHeader();
       openNotificationsModal();
     }
 
     function triggerDailySystemNotifications(force = false) {
-      if (!appState.notificationsEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
-      if (!force && appState.lastNotifiedDate === TODAY_STR) return;
-      const todayAlerts = getTodayAndUpcomingAlerts().filter(a => a.when.startsWith('Hoy'));
-      if (todayAlerts.length > 0) {
+      if (!canNotifyOnDevice()) return;
+      const todayStr = getTodayStr();
+      const sections = getNotificationAlerts();
+      const dueAlerts = [...sections.overdue, ...sections.today];
+      if (dueAlerts.length === 0) return;
+      let sentRecord = { date: '', ids: [] };
+      try {
+        const parsed = JSON.parse(localStorage.getItem(NOTIF_DAILY_SENT_KEY) || 'null');
+        if (parsed && parsed.date === todayStr && Array.isArray(parsed.ids)) sentRecord = parsed;
+      } catch (_) {}
+      const alreadySent = new Set(sentRecord.ids);
+      const newAlerts = force ? dueAlerts : dueAlerts.filter(a => !alreadySent.has(a.id));
+      if (newAlerts.length === 0) return;
+      const visible = newAlerts.slice(0, 5);
+      const extra = newAlerts.length - visible.length;
+      const body = visible.map(a => `${a.title} (${a.subtitle})`).join(' • ')
+        + (extra > 0 ? ` • Y ${extra} más…` : '');
+      const shown = showDeviceNotification('FINORA IA — Avisos de Hoy', body, `finora-daily-${todayStr}`);
+      if (shown) {
+        dueAlerts.forEach(a => alreadySent.add(a.id));
         try {
-          new Notification('FINORA IA — Avisos de Hoy', {
-            body: todayAlerts.map(a => `${a.title} (${a.subtitle})`).join(' • ')
-          });
-          appState.lastNotifiedDate = TODAY_STR;
-          saveState(true);
+          localStorage.setItem(NOTIF_DAILY_SENT_KEY, JSON.stringify({ date: todayStr, ids: [...alreadySent] }));
         } catch (_) {}
       }
+    }
+
+    function checkDueCustomReminders(now = new Date()) {
+      if (!canNotifyOnDevice()) return;
+      let sent = {};
+      try {
+        const parsed = JSON.parse(localStorage.getItem(NOTIF_REMINDERS_SENT_KEY) || '{}');
+        if (parsed && typeof parsed === 'object') sent = parsed;
+      } catch (_) {}
+      const activeIds = new Set();
+      let changed = false;
+      (appState.reminders || []).filter(r => !r.done).forEach(r => {
+        activeIds.add(r.id);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date || '')) return;
+        const time = /^\d{2}:\d{2}$/.test(r.time || '') ? r.time : '09:00';
+        const [y, m, d] = r.date.split('-').map(Number);
+        const [hh, mm] = time.split(':').map(Number);
+        const dueAt = new Date(y, m - 1, d, hh, mm);
+        const sentKey = `${r.date}T${time}`;
+        if (dueAt <= now && sent[r.id] !== sentKey) {
+          if (showDeviceNotification('FINORA IA — Recordatorio', r.title, `finora-reminder-${r.id}`)) {
+            sent[r.id] = sentKey;
+            changed = true;
+          }
+        }
+      });
+      Object.keys(sent).forEach(id => {
+        if (!activeIds.has(id)) { delete sent[id]; changed = true; }
+      });
+      if (changed) {
+        try { localStorage.setItem(NOTIF_REMINDERS_SENT_KEY, JSON.stringify(sent)); } catch (_) {}
+      }
+    }
+
+    function checkDeviceNotifications() {
+      const todayStr = getTodayStr();
+      if (lastNotificationTickDate && lastNotificationTickDate !== todayStr) {
+        renderHeader(); // la página quedó abierta pasando medianoche: recalcular badge
+      }
+      lastNotificationTickDate = todayStr;
+      triggerDailySystemNotifications(false);
+      checkDueCustomReminders();
+    }
+
+    function startNotificationWatcher() {
+      checkDeviceNotifications();
+      if (notificationWatcherStarted) return;
+      notificationWatcherStarted = true;
+      setInterval(checkDeviceNotifications, 60000);
     }
 
     function renderMainView() {
@@ -6491,7 +6828,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       downloadSelfContainedHTML,
       promptInstallPWA,
       openNotificationsModal,
+      setNotificationAdvanceDays,
       requestSystemNotificationPermission,
+      disableDeviceNotifications,
+      testDeviceNotification,
       addCustomReminder,
       completeReminder,
       openAIModal,
@@ -6504,7 +6844,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     initPWASupport();
     applyTheme();
     renderAll();
-    triggerDailySystemNotifications(false);
+    startNotificationWatcher();
   </script>
 
 <iframe ng-non-bindable="" frameborder="0" hspace="0" marginheight="0" marginwidth="0" scrolling="no" tabindex="-1" vspace="0" width="100%" aria-hidden="true" id="I0_1797025093510" name="I0_1797025093510" src="https://my-grupo-de-finanzas.firebaseapp.com/__/auth/iframe?apiKey=AIzaSyDeon1WJHtp-4wcaFBQOtSmrso9x04pL2Y&amp;appName=%5BDEFAULT%5D&amp;v=10.12.2&amp;eid=p&amp;usegapi=1&amp;jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.es.RgGbPqkP4qc.O%2Fd%3D1%2Frs%3DAHpOoo-MKCVvOjBPfekWEswN0cuMQf1MmQ%2Fm%3D__features__#id=I0_1797025093510&amp;_gfid=I0_1797025093510&amp;parent=blob%3A%2F%2F&amp;pfname=&amp;rpctoken=38393378" style="position: absolute; top: -100px; width: 1px; height: 1px;"></iframe></body></html>
