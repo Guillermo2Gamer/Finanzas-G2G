@@ -4,9 +4,8 @@ name: FINORA push (avisos con la app cerrada)
 # Settings → Secrets and variables → Actions. El par VAPID lo genera el
 # emisor en su primera corrida y lo guarda en Firestore (privada en
 # pushState/_vapid, pública en pushConfig/public); no hay que crear ningún
-# secreto VAPID. Empieza en manual: corre primero una vez con test=true para
-# generar la clave y probar, activa los avisos en el celular, y después
-# descomenta el bloque schedule para la revisión cada 15 minutos.
+# secreto VAPID. Revisa cada 15 minutos y también se puede correr manual
+# con test=true para mandar solo la notificación de prueba.
 on:
   workflow_dispatch:
     inputs:
@@ -14,8 +13,8 @@ on:
         description: "Mandar solo la notificación de prueba"
         type: boolean
         default: false
-  # schedule:
-  #   - cron: "7,22,37,52 * * * *"
+  schedule:
+    - cron: "7,22,37,52 * * * *"
 
 permissions:
   contents: read
