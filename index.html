@@ -2963,6 +2963,37 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       return null;
     }
 
+    function getRecurrenceLimit(tx) {
+      const limit = Number(tx?.recurrenceLimit);
+      return Number.isInteger(limit) && limit >= 1 ? limit : null;
+    }
+
+    function isWithinRecurrenceLimit(tx, occurrenceIndex) {
+      const limit = getRecurrenceLimit(tx);
+      return limit === null || occurrenceIndex < limit;
+    }
+
+    function getMonthlyWeekdayOccurrenceIndex(tx, baseDate, occDate) {
+      const weekday = Number.isInteger(Number(tx.monthlyWeekday)) ? Number(tx.monthlyWeekday) : baseDate.getDay();
+      const ordinal = tx.monthlyOrdinal || '1';
+      let index = -1;
+      let y = baseDate.getFullYear();
+      let m = baseDate.getMonth();
+      while (y < occDate.getFullYear() || (y === occDate.getFullYear() && m <= occDate.getMonth())) {
+        const day = getNthWeekdayOfMonth(y, m, weekday, ordinal);
+        if (day !== null) {
+          const candidate = new Date(y, m, day);
+          if (candidate >= baseDate) {
+            index++;
+            if (y === occDate.getFullYear() && m === occDate.getMonth()) return index;
+          }
+        }
+        m++;
+        if (m > 11) { m = 0; y++; }
+      }
+      return index;
+    }
+
     function getMonthOccurrences(year, month) {
       const results = [];
       const monthStart = new Date(year, month, 1);
@@ -2981,7 +3012,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             const maxDay = monthEnd.getDate();
             const day = Math.min(baseDate.getDate(), maxDay);
             const occDate = new Date(year, month, day);
-            if (occDate >= baseDate) {
+            const occurrenceIndex = (year - baseDate.getFullYear()) * 12 + (month - baseDate.getMonth());
+            if (occDate >= baseDate && isWithinRecurrenceLimit(tx, occurrenceIndex)) {
               const occDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
               results.push({ ...tx, occurrenceDate: occDateStr, day, isConfirmed: isOccurrenceConfirmed(tx, occDateStr) });
             }
@@ -2993,7 +3025,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             const day = getNthWeekdayOfMonth(year, month, weekday, ordinal);
             if (day !== null) {
               const occDate = new Date(year, month, day);
-              if (occDate >= baseDate) {
+              if (occDate >= baseDate && isWithinRecurrenceLimit(tx, getMonthlyWeekdayOccurrenceIndex(tx, baseDate, occDate))) {
                 const occDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                 results.push({ ...tx, occurrenceDate: occDateStr, day, isConfirmed: isOccurrenceConfirmed(tx, occDateStr) });
               }
@@ -3009,7 +3041,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             while (cursor < monthStart) cursor.setDate(cursor.getDate() + stepDays);
           }
           while (cursor <= monthEnd) {
-            if (cursor >= baseDate) {
+            const occurrenceIndex = Math.round((Date.UTC(cursor.getFullYear(), cursor.getMonth(), cursor.getDate()) - Date.UTC(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate())) / (stepDays * 86400000));
+            if (cursor >= baseDate && isWithinRecurrenceLimit(tx, occurrenceIndex)) {
               const d = cursor.getDate();
               const occDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
               results.push({ ...tx, occurrenceDate: occDateStr, day: d, isConfirmed: isOccurrenceConfirmed(tx, occDateStr) });
@@ -4675,6 +4708,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
       const initialDateStr = existing?.date || prefillDate || `${appState.selectedYear}-${String(appState.selectedMonth + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
       const initialFreq = existing?.frequency || 'once';
+      const initialRecurrenceLimit = existing?.recurrenceLimit ?? '';
       const initialOrdinal = existing?.monthlyOrdinal || '1';
       const initialWeekday = existing?.monthlyWeekday !== undefined ? String(existing.monthlyWeekday) : String(parseLocalDate(initialDateStr).getDay());
 
@@ -4725,6 +4759,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           <div>
             <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Frecuencia</label>
             ${renderCustomDropdown('tx-frequency', freqOptions, initialFreq, 'onTxFrequencyChange()')}
+          </div>
+
+          <div id="tx-recurrence-limit-box" class="${initialFreq !== 'once' ? '' : 'hidden'}">
+            <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Límite de repeticiones (opcional)</label>
+            <input type="number" id="tx-recurrence-limit" step="1" min="1" inputmode="numeric" value="${initialRecurrenceLimit}" placeholder="Sin límite" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs" />
+            <p class="text-[10px] text-zinc-500 mt-1">Vacío = se repite sin límite. Ej. 5 = aparece 5 veces en total, contando la primera.</p>
           </div>
 
           <div id="tx-monthly-weekday-box" class="${initialFreq === 'monthly_weekday' ? '' : 'hidden'} glass-pill rounded-2xl p-3 space-y-2 border border-electricBlue/30">
@@ -4800,9 +4840,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     function onTxFrequencyChange() {
       const freq = document.getElementById('tx-frequency')?.value;
       const box = document.getElementById('tx-monthly-weekday-box');
+      const limitBox = document.getElementById('tx-recurrence-limit-box');
       const lbl = document.getElementById('tx-date-label');
       const isWeekdayRule = freq === 'monthly_weekday';
       if (box) box.classList.toggle('hidden', !isWeekdayRule);
+      if (limitBox) limitBox.classList.toggle('hidden', !freq || freq === 'once');
       if (lbl) lbl.textContent = isWeekdayRule ? 'A partir de (Fecha inicio)' : 'Fecha';
       if (isWeekdayRule) {
         const curDate = document.getElementById('tx-start-date')?.value;
@@ -4822,6 +4864,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const [accountType, accountId] = accRaw.split(':');
       const categoryId = document.getElementById('tx-category').value;
       const frequency = document.getElementById('tx-frequency').value || 'once';
+      const recurrenceLimitRaw = document.getElementById('tx-recurrence-limit')?.value.trim() || '';
+      const recurrenceLimit = frequency === 'once' || recurrenceLimitRaw === '' ? null : Number(recurrenceLimitRaw);
       const monthlyOrdinal = document.getElementById('tx-monthly-ordinal')?.value || '1';
       const monthlyWeekday = Number(document.getElementById('tx-monthly-weekday')?.value ?? 5);
       const date = document.getElementById('tx-start-date').value || TODAY_STR;
@@ -4829,6 +4873,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       if (!title || !Number.isFinite(amount) || amount <= 0) {
         if (submitBtn) submitBtn.disabled = false;
         return showToast('Completa concepto y monto válido', 'error');
+      }
+
+      if (recurrenceLimit !== null && (!Number.isInteger(recurrenceLimit) || recurrenceLimit < 1)) {
+        if (submitBtn) submitBtn.disabled = false;
+        return showToast('El límite de repeticiones debe ser un número entero mayor a 0, o déjalo vacío', 'error');
       }
 
       if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
@@ -4842,6 +4891,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         accountId,
         categoryId,
         frequency,
+        recurrenceLimit,
         monthlyOrdinal,
         monthlyWeekday,
         date,
