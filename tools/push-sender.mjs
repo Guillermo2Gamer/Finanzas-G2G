@@ -4,9 +4,12 @@
 // suscripciones guardadas en pushSubscriptions/{uid}, aunque FINORA esté cerrada.
 // Dedupe persistente en pushState/{uid}. Logs sin montos ni conceptos.
 //
-// Secretos esperados (GitHub Actions):
+// Único secreto requerido (GitHub Actions):
 //   FIREBASE_SERVICE_ACCOUNT  JSON de la service account (lectura Firestore + escritura pushState)
-//   VAPID_PRIVATE_KEY         clave privada VAPID (la pública vive en index.html)
+// El par VAPID lo genera el emisor en su primera corrida: la privada queda
+// SOLO en Firestore pushState/_vapid (cerrado a clientes) y la pública en
+// pushConfig/public, de donde FINORA la lee al suscribirse. VAPID_PRIVATE_KEY
+// + VAPID_PUBLIC_KEY en el entorno siguen funcionando como override opcional.
 //   VAPID_SUBJECT             mailto: o URL de contacto (no es secreto)
 // Modo prueba: PUSH_TEST=1 manda "Notificación de prueba de FINORA".
 
@@ -301,6 +304,46 @@ export function buildPushPayload(dueAlerts) {
   };
 }
 
+
+// ---------- Claves VAPID (generadas por el emisor, sin secreto en GitHub) ----------
+// La privada vive solo en pushState/_vapid (reglas: cerrado a clientes; el
+// Admin SDK las ignora). La pública se publica en pushConfig/public para que
+// FINORA la lea al suscribirse. La transacción evita que dos corridas
+// simultáneas generen pares distintos: la que pierde reintenta y lee el par
+// ya guardado. Nunca se imprimen valores de claves en logs.
+export async function ensureVapidKeys(db, { envPrivateKey = '', envPublicKey = '', generateKeys } = {}) {
+  const configRef = db.collection('pushConfig').doc('public');
+  if (envPrivateKey && envPublicKey) {
+    // Override opcional por secreto: publica la pública para que FINORA
+    // se suscriba con la que corresponde a esa privada.
+    await configRef.set(
+      { vapidPublicKey: envPublicKey, updatedAt: new Date().toISOString() }, { merge: true });
+    return { publicKey: envPublicKey, privateKey: envPrivateKey, source: 'secreto' };
+  }
+  const privateRef = db.collection('pushState').doc('_vapid');
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(privateRef);
+    const existing = snap.exists ? (snap.data() || {}) : {};
+    if (existing.privateKey && existing.publicKey) {
+      const configSnap = await tx.get(configRef);
+      const published = configSnap.exists ? (configSnap.data() || {}).vapidPublicKey : '';
+      if (published !== existing.publicKey) {
+        tx.set(configRef,
+          { vapidPublicKey: existing.publicKey, updatedAt: new Date().toISOString() }, { merge: true });
+      }
+      return { publicKey: existing.publicKey, privateKey: existing.privateKey, source: 'firestore' };
+    }
+    const pair = generateKeys();
+    tx.create(privateRef, {
+      privateKey: pair.privateKey, publicKey: pair.publicKey,
+      createdAt: new Date().toISOString()
+    });
+    tx.set(configRef,
+      { vapidPublicKey: pair.publicKey, updatedAt: new Date().toISOString() }, { merge: true });
+    return { publicKey: pair.publicKey, privateKey: pair.privateKey, source: 'generada' };
+  });
+}
+
 // ---------- Emisor ----------
 async function main() {
   const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT || '';
@@ -309,12 +352,8 @@ async function main() {
   const vapidSubject = process.env.VAPID_SUBJECT || 'https://guillermo2gamer.github.io/Finanzas-G2G/';
   const testMode = process.env.PUSH_TEST === '1' || process.env.PUSH_TEST === 'true';
 
-  const missing = [];
-  if (!serviceAccountJson) missing.push('FIREBASE_SERVICE_ACCOUNT');
-  if (!vapidPrivateKey) missing.push('VAPID_PRIVATE_KEY');
-  if (!vapidPublicKey) missing.push('VAPID_PUBLIC_KEY');
-  if (missing.length > 0) {
-    console.log(`Faltan secretos (${missing.join(', ')}); no se envía nada todavía.`);
+  if (!serviceAccountJson) {
+    console.log('Falta el secreto FIREBASE_SERVICE_ACCOUNT; no se envía nada todavía.');
     return;
   }
 
@@ -330,7 +369,16 @@ async function main() {
   }
   admin.initializeApp({ credential: admin.credential.cert(credential) });
   const db = admin.firestore();
-  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+  // Sin secreto VAPID: lee el par de Firestore o lo genera en la primera
+  // corrida (aunque aún no haya suscripciones, para que FINORA ya pueda
+  // leer la clave pública y suscribirse).
+  const vapid = await ensureVapidKeys(db, {
+    envPrivateKey: vapidPrivateKey,
+    envPublicKey: vapidPublicKey,
+    generateKeys: () => webpush.generateVAPIDKeys()
+  });
+  console.log(`Clave VAPID lista (origen: ${vapid.source}).`);
+  webpush.setVapidDetails(vapidSubject, vapid.publicKey, vapid.privateKey);
 
   const now = nowInMexicoCity();
   const todayStr = dateStr(now);

@@ -89,3 +89,101 @@ test('pruneSentMap poda claves viejas', () => {
   const sent = { vieja: '2026-01-01', nueva: '2026-12-20', mala: 'x' };
   assert.deepEqual(pruneSentMap(sent, NOW), { nueva: '2026-12-20' });
 });
+
+// ---------- Claves VAPID generadas por el emisor (mock Firestore) ----------
+import { ensureVapidKeys } from './push-sender.mjs';
+
+function mockDb(seed = {}) {
+  const store = new Map(Object.entries(seed));
+  const refFor = (path) => ({ path });
+  const snapFor = (path) => ({
+    exists: store.has(path),
+    data: () => store.get(path)
+  });
+  return {
+    store,
+    collection: (name) => ({ doc: (id) => refFor(`${name}/${id}`) }),
+    async runTransaction(fn) {
+      // Reintenta como Firestore si create() choca con un doc ya creado.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const writes = [];
+        const tx = {
+          get: async (ref) => snapFor(ref.path),
+          create: (ref, data) => {
+            if (store.has(ref.path)) { const e = new Error('already-exists'); e.code = 6; throw e; }
+            writes.push(() => store.set(ref.path, data));
+          },
+          set: (ref, data, opts) => writes.push(() =>
+            store.set(ref.path, opts?.merge ? { ...(store.get(ref.path) || {}), ...data } : data))
+        };
+        try {
+          const result = await fn(tx);
+          writes.forEach(w => w());
+          return result;
+        } catch (err) {
+          if (err && err.code === 6 && attempt < 2) continue;
+          throw err;
+        }
+      }
+    }
+  };
+}
+// configRef.set fuera de transacción (override por secreto)
+function withConfigSet(db) {
+  const orig = db.collection.bind(db);
+  db.collection = (name) => ({
+    doc: (id) => {
+      const ref = orig(name).doc(id);
+      ref.set = async (data, opts) => {
+        db.store.set(ref.path, opts?.merge ? { ...(db.store.get(ref.path) || {}), ...data } : data);
+      };
+      return ref;
+    }
+  });
+  return db;
+}
+
+test('VAPID: primera corrida genera y persiste; segunda reusa el mismo par', async () => {
+  const db = withConfigSet(mockDb());
+  let generated = 0;
+  const generateKeys = () => { generated++; return { publicKey: 'PUB1', privateKey: 'PRIV1' }; };
+  const first = await ensureVapidKeys(db, { generateKeys });
+  assert.equal(first.source, 'generada');
+  assert.equal(db.store.get('pushState/_vapid').privateKey, 'PRIV1');
+  assert.equal(db.store.get('pushConfig/public').vapidPublicKey, 'PUB1');
+  const second = await ensureVapidKeys(db, { generateKeys });
+  assert.equal(second.source, 'firestore');
+  assert.equal(second.publicKey, 'PUB1');
+  assert.equal(generated, 1);
+});
+
+test('VAPID: carrera entre dos corridas deja un solo par consistente', async () => {
+  const db = withConfigSet(mockDb());
+  const origTx = db.runTransaction.bind(db);
+  let raced = false;
+  db.runTransaction = async (fn) => {
+    if (!raced) {
+      raced = true;
+      // Otra corrida gana y guarda su par antes de que esta cree el suyo.
+      db.store.set('pushState/_vapid', { privateKey: 'PRIV-OTRA', publicKey: 'PUB-OTRA' });
+      db.store.set('pushConfig/public', { vapidPublicKey: 'PUB-OTRA' });
+    }
+    return origTx(fn);
+  };
+  const result = await ensureVapidKeys(db, {
+    generateKeys: () => ({ publicKey: 'PUB-MIA', privateKey: 'PRIV-MIA' })
+  });
+  assert.equal(result.publicKey, 'PUB-OTRA');
+  assert.equal(db.store.get('pushConfig/public').vapidPublicKey, 'PUB-OTRA');
+});
+
+test('VAPID: override por secreto publica su clave pública', async () => {
+  const db = withConfigSet(mockDb());
+  const result = await ensureVapidKeys(db, {
+    envPrivateKey: 'PRIV-SEC', envPublicKey: 'PUB-SEC',
+    generateKeys: () => { throw new Error('no debe generar'); }
+  });
+  assert.equal(result.source, 'secreto');
+  assert.equal(db.store.get('pushConfig/public').vapidPublicKey, 'PUB-SEC');
+  assert.equal(db.store.has('pushState/_vapid'), false);
+});

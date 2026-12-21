@@ -4311,8 +4311,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     const NOTIF_REMINDERS_SENT_KEY = 'finora_notif_reminders_sent_v1';
     const NOTIF_OVERDUE_DAYS = 30;
     const NOTIF_SECTION_CAP = 10;
-    // Clave pública VAPID para Web Push (la privada vive solo como secreto de GitHub Actions).
-    const PUSH_VAPID_PUBLIC_KEY = 'BKT5Oo_ipxqjj3qQDWM2VIp_0d2jCI7SLLBDcmYdndr5q2CM6WS8v7eOyQxWk_Ai-QobQ_M4WZeIvsvYQl5DKVA';
+    // Clave pública VAPID para Web Push: la genera el emisor en su primera
+    // corrida y la publica en Firestore pushConfig/public (la privada queda
+    // solo en pushState/_vapid, cerrado a clientes). FINORA la lee de ahí al
+    // suscribirse; no hay clave hardcodeada para no suscribir con una muerta.
     let notificationWatcherStarted = false;
     let lastNotificationTickDate = '';
 
@@ -4736,11 +4738,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         subscribed: 'Activos en este dispositivo: te avisará aunque FINORA esté cerrada.',
         unsubscribed: 'Sin activar en este dispositivo. Al activarlos, te avisará aunque FINORA esté cerrada.',
         rules: 'Falta ajustar las reglas de Firestore para guardar la suscripción. Avísale a Muse para guiarte.',
+        notready: 'Primero hay que correr una vez el emisor en GitHub Actions para generar la clave de avisos. Después vuelve aquí y toca Activar.',
         error: detail || 'No se pudo completar. Inténtalo de nuevo.'
       };
       const button = state === 'subscribed'
         ? `<button type="button" onclick="disablePushClosedNotifications()" class="px-3 py-1.5 rounded-xl bg-coralAccent/20 text-coralAccent text-xs font-bold shrink-0">Desactivar</button>`
-        : (state === 'unsubscribed' || state === 'error' || state === 'rules')
+        : (state === 'unsubscribed' || state === 'error' || state === 'rules' || state === 'notready')
           ? `<button type="button" onclick="enablePushClosedNotifications()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold shrink-0">Activar</button>`
           : '';
       return `
@@ -4773,18 +4776,47 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         setPushClosedSection('error');
       }
     }
+    async function fetchPushVapidPublicKey() {
+      const snap = await getDoc(doc(db, 'pushConfig', 'public'));
+      const key = snap.exists() ? String((snap.data() || {}).vapidPublicKey || '') : '';
+      return key.length >= 20 ? key : null;
+    }
+    function subscriptionUsesKey(subscription, publicKey) {
+      try {
+        const current = subscription && subscription.options && subscription.options.applicationServerKey;
+        if (!current) return false;
+        const expected = urlBase64ToUint8Array(publicKey);
+        const bytes = new Uint8Array(current);
+        return bytes.length === expected.length && bytes.every((b, i) => b === expected[i]);
+      } catch (_) { return false; }
+    }
     async function enablePushClosedNotifications() {
       try {
         if (!pushSupported()) return setPushClosedSection(isIOSDevice() && !isStandalonePWA() ? 'ios' : 'unsupported');
         if (!currentUser || !db) return setPushClosedSection('nosession');
+        let vapidPublicKey = null;
+        try {
+          vapidPublicKey = await fetchPushVapidPublicKey();
+        } catch (err) {
+          if (err && err.code === 'permission-denied') {
+            setPushClosedSection('rules');
+            return showToast('Falta ajustar las reglas de Firestore', 'error');
+          }
+          throw err;
+        }
+        if (!vapidPublicKey) return setPushClosedSection('notready');
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') return setPushClosedSection('denied');
         const registration = await navigator.serviceWorker.ready;
         let subscription = await registration.pushManager.getSubscription();
+        if (subscription && !subscriptionUsesKey(subscription, vapidPublicKey)) {
+          await subscription.unsubscribe().catch(() => {});
+          subscription = null;
+        }
         if (!subscription) {
           subscription = await registration.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(PUSH_VAPID_PUBLIC_KEY)
+            applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
           });
         }
         const json = subscription.toJSON();
@@ -4795,6 +4827,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
               [subId]: {
                 endpoint: json.endpoint,
                 keys: json.keys,
+                vapidPublicKey,
                 userAgent: String(navigator.userAgent || '').slice(0, 160),
                 createdAt: new Date().toISOString()
               }

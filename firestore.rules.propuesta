@@ -3,11 +3,13 @@
 // Antes de publicarlas en Firebase Console → Firestore Database → Reglas,
 // compáralas con las reglas actuales. Si las actuales ya protegen
 // usuarios/{uid}, conserva esa parte y agrega solo los bloques de
-// pushSubscriptions y pushState. Publicar reglas equivocadas puede cortar
-// la sincronización de FINORA, así que revísalas con Muse antes.
+// pushSubscriptions, pushConfig y pushState. Publicar reglas equivocadas
+// puede cortar la sincronización de FINORA, así que revísalas con Muse antes.
 //
 // El emisor de push (GitHub Actions) usa el Admin SDK con service account,
 // que ignora estas reglas; por eso pushState no necesita acceso de cliente.
+// Ahí vive también la clave privada VAPID (pushState/_vapid), generada por
+// el emisor en su primera corrida. La clave pública va en pushConfig/public.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -23,8 +25,17 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Dedupe de avisos ya enviados: solo lo toca el emisor (Admin SDK).
-    match /pushState/{uid} {
+    // Clave pública VAPID (pushConfig/public): no es secreta, pero se lee
+    // solo con sesión para no exponerla a cualquiera; nadie la escribe
+    // desde el cliente, solo el emisor con Admin SDK.
+    match /pushConfig/{docId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // Dedupe de avisos ya enviados y clave privada VAPID (_vapid):
+    // solo lo toca el emisor (Admin SDK).
+    match /pushState/{docId} {
       allow read, write: if false;
     }
   }
