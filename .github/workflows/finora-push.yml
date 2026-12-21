@@ -1,8 +1,12 @@
 name: FINORA push (avisos con la app cerrada)
 
-# Empieza en manual. Cuando existan los secretos FIREBASE_SERVICE_ACCOUNT y
-# VAPID_PRIVATE_KEY en Settings → Secrets and variables → Actions, descomenta
-# el bloque schedule para activar la revisión cada 15 minutos.
+# Único secreto requerido: FIREBASE_SERVICE_ACCOUNT en
+# Settings → Secrets and variables → Actions. El par VAPID lo genera el
+# emisor en su primera corrida y lo guarda en Firestore (privada en
+# pushState/_vapid, pública en pushConfig/public); no hay que crear ningún
+# secreto VAPID. Empieza en manual: corre primero una vez con test=true para
+# generar la clave y probar, activa los avisos en el celular, y después
+# descomenta el bloque schedule para la revisión cada 15 minutos.
 on:
   workflow_dispatch:
     inputs:
@@ -29,14 +33,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Revisar secretos
+      - name: Revisar secreto
         id: secrets
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$VAPID_PRIVATE_KEY" ]; then
-            echo "Faltan secretos (FIREBASE_SERVICE_ACCOUNT y/o VAPID_PRIVATE_KEY); no se envía nada todavía."
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "Falta el secreto FIREBASE_SERVICE_ACCOUNT; no se envía nada todavía."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -49,8 +52,9 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          # Opcional: solo si algún día se quiere forzar un par VAPID propio.
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
-          VAPID_PUBLIC_KEY: "BKT5Oo_ipxqjj3qQDWM2VIp_0d2jCI7SLLBDcmYdndr5q2CM6WS8v7eOyQxWk_Ai-QobQ_M4WZeIvsvYQl5DKVA"
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           VAPID_SUBJECT: "https://guillermo2gamer.github.io/Finanzas-G2G/"
           PUSH_TEST: ${{ inputs.test && '1' || '0' }}
         run: node tools/push-sender.mjs
