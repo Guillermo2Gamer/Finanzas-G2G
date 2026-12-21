@@ -1,0 +1,71 @@
+// FINORA IA — Service Worker real (push + caché).
+// Antes el SW se creaba como Blob en tiempo de ejecución, lo que no permite
+// recibir Web Push ni instalar la PWA de forma fiable.
+const CACHE_NAME = 'finora-ia-cache-v1';
+
+self.addEventListener('install', (e) => { self.skipWaiting(); });
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+// Mismo comportamiento de caché que tenía el SW blob: red primero,
+// guardar copia y servir desde caché si no hay conexión.
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request).then((res) => {
+      const copy = res.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy)).catch(() => {});
+      return res;
+    }).catch(() => caches.match(e.request))
+  );
+});
+
+// Web Push: llega aunque FINORA esté cerrada.
+self.addEventListener('push', (e) => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (_) {
+    try { data = { body: e.data ? e.data.text() : '' }; } catch (_) { data = {}; }
+  }
+  const title = data.title || 'FINORA IA';
+  const options = {
+    body: data.body || 'Tienes avisos en FINORA.',
+    icon: data.icon || 'icon-192.png',
+    badge: data.badge || 'icon-192.png',
+    tag: data.tag || 'finora-push',
+    renotify: Boolean(data.renotify),
+    data: { url: data.url || './' }
+  };
+  e.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const targetUrl = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
+        return client.focus();
+      }
+    }
+    if (clients.openWindow) return clients.openWindow(targetUrl);
+  })());
+});
+
+// Si el navegador rota la suscripción, la página la re-registra al abrir;
+// aquí solo se intenta re-suscribir con la misma clave si viene en el evento.
+self.addEventListener('pushsubscriptionchange', (e) => {
+  const key = e.oldSubscription && e.oldSubscription.options
+    ? e.oldSubscription.options.applicationServerKey : null;
+  if (!key) return;
+  e.waitUntil(
+    self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+      .catch(() => {})
+  );
+});
