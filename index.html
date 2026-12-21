@@ -2663,6 +2663,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         reminders: [],
         notificationsEnabled: false,
         notificationAdvanceDays: 3,
+        dismissedNotificationKeys: {},
         lastNotifiedDate: '',
         lastUpdated: Date.now()
       };
@@ -2719,7 +2720,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         confirmedOccurrences: (data.confirmedOccurrences && typeof data.confirmedOccurrences === 'object') ? data.confirmedOccurrences : {},
         goals: Array.isArray(data.goals) ? data.goals : [],
         reminders: Array.isArray(data.reminders) ? data.reminders : [],
-        notificationAdvanceDays: [1, 3, 7].includes(Number(data.notificationAdvanceDays)) ? Number(data.notificationAdvanceDays) : 3
+        notificationAdvanceDays: [1, 3, 7].includes(Number(data.notificationAdvanceDays)) ? Number(data.notificationAdvanceDays) : 3,
+        dismissedNotificationKeys: normalizeDismissedNotificationKeys(data.dismissedNotificationKeys)
       };
     }
 
@@ -4317,6 +4319,30 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       return [1, 3, 7].includes(days) ? days : 3;
     }
 
+    // Avisos vencidos descartados por Guille: clave -> fecha del aviso.
+    // Solo se descarta el aviso; el movimiento/tarjeta no se toca. Se podan
+    // claves cuyo aviso tiene más de 90 días (ya no volverían a aparecer).
+    function normalizeDismissedNotificationKeys(value, now = new Date()) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+      const cutoff = notifDateStr(notifAddDays(now, -90));
+      const clean = {};
+      Object.entries(value).forEach(([key, dateStr]) => {
+        if (typeof key !== 'string' || !key) return;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return;
+        if (dateStr < cutoff) return;
+        clean[key] = dateStr;
+      });
+      return clean;
+    }
+
+    function getDismissedNotificationKeys() {
+      if (!appState.dismissedNotificationKeys || typeof appState.dismissedNotificationKeys !== 'object'
+          || Array.isArray(appState.dismissedNotificationKeys)) {
+        appState.dismissedNotificationKeys = {};
+      }
+      return appState.dismissedNotificationKeys;
+    }
+
     function getNotificationAdvanceDays() {
       return normalizeNotificationAdvanceDays(appState.notificationAdvanceDays);
     }
@@ -4374,6 +4400,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const today = notifDateOnly(now);
       const advanceDays = getNotificationAdvanceDays();
       const sections = { overdue: [], today: [], tomorrow: [], upcoming: [] };
+      const dismissedKeys = getDismissedNotificationKeys();
       const sectionForDiff = (diff) => diff < 0 ? 'overdue' : diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : 'upcoming';
       const whenForDiff = (diff, date, time = '') => {
         if (diff < -1) return `Hace ${Math.abs(diff)} días`;
@@ -4405,6 +4432,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         const diff = notifDiffDays(today, occDate);
         if (diff < -NOTIF_OVERDUE_DAYS || diff > advanceDays) return;
         if (o.isConfirmed) return; // ya pagado/recibido: no avisar
+        const dismissKey = `tx:${o.id}:${o.occurrenceDate}`;
+        if (dismissedKeys[dismissKey]) return; // aviso vencido ya borrado por Guille
         const isIncome = o.type === 'income';
         const title = diff < 0
           ? (isIncome ? `Ingreso vencido: ${o.title}` : `Vencido: ${o.title}`)
@@ -4423,6 +4452,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             ? `${formatCurrency(o.amount)}`
             : `${formatCurrency(o.amount)} · ${notifShortDate(occDate)}`,
           type: o.type,
+          dismissKey,
           dateStr: o.occurrenceDate,
           sortKey: o.occurrenceDate
         });
@@ -4443,6 +4473,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 o.occurrenceDate === dateStr && notifTitleMentionsCard(o.title, cc.name));
               if (alreadyHasPayment) continue;
             }
+            const dismissKey = `cc:${kind}:${cc.id}:${dateStr}`;
+            if (dismissedKeys[dismissKey]) continue;
             sections[sectionForDiff(offset)].push({
               id: `cc-${kind}-${cc.id}-${dateStr}`,
               section: sectionForDiff(offset),
@@ -4453,6 +4485,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 : `Fecha límite de pago TDC ${cc.name}`,
               subtitle: `Usado: ${formatCurrency(cc.used)}`,
               type: 'expense',
+              dismissKey,
               dateStr,
               sortKey: dateStr
             });
@@ -4481,6 +4514,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             urgent = true;
           }
         }
+        const dismissKey = `rem:${r.id}:${r.date}`;
+        if (dismissedKeys[dismissKey]) return;
         sections[section].push({
           id: r.id,
           section,
@@ -4489,6 +4524,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           title: r.title,
           subtitle: 'Recordatorio personalizado',
           type: 'reminder',
+          dismissKey,
           customId: r.id,
           dateStr: r.date,
           sortKey: `${r.date}T${time || '00:00'}`
@@ -4568,23 +4604,25 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             : permission === 'granted'
               ? 'Desactivadas en este dispositivo.'
               : 'Sin activar en este dispositivo. Avisan mientras FINORA esté abierta.';
-      const alertItemHtml = (a) => `
+      const alertItemHtml = (a, isOverdueSection = false) => `
         <div class="glass-pill rounded-2xl p-3 flex items-center justify-between gap-2">
           <div class="min-w-0">
             <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${a.urgent ? 'bg-coralAccent/20 text-coralAccent' : 'bg-electricBlue/20 text-electricBlue'}">${escapeHTML(a.when)}</span>
             <div class="text-xs font-bold text-white mt-1 truncate">${escapeHTML(a.title)}</div>
             <div class="text-[10px] text-zinc-400">${escapeHTML(a.subtitle)}</div>
           </div>
-          ${a.customId ? `<button type="button" onclick="completeReminder('${a.customId}')" class="px-2.5 py-1.5 rounded-xl bg-emeraldAccent/20 text-emeraldAccent text-[11px] font-bold shrink-0">Listo</button>` : ''}
+          ${isOverdueSection
+            ? `<button type="button" onclick="dismissOverdueNotification(decodeURIComponent('${encodeURIComponent(a.dismissKey).replace(/'/g, '%27')}'))" title="Borrar notificación vencida" aria-label="Borrar notificación vencida" class="p-2 rounded-xl bg-coralAccent/20 text-coralAccent shrink-0 active:scale-95 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
+            : a.customId ? `<button type="button" onclick="completeReminder('${a.customId}')" class="px-2.5 py-1.5 rounded-xl bg-emeraldAccent/20 text-emeraldAccent text-[11px] font-bold shrink-0">Listo</button>` : ''}
         </div>`;
-      const sectionHtml = (label, list) => {
+      const sectionHtml = (label, list, isOverdueSection = false) => {
         if (list.length === 0) return '';
         const visible = list.slice(0, NOTIF_SECTION_CAP);
         const hidden = list.length - visible.length;
         return `
           <div class="space-y-2">
             <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">${label} (${list.length})</div>
-            ${visible.map(alertItemHtml).join('')}
+            ${visible.map(a => alertItemHtml(a, isOverdueSection)).join('')}
             ${hidden > 0 ? `<div class="text-[10px] text-zinc-400 text-center">Y ${hidden} más…</div>` : ''}
           </div>`;
       };
@@ -4625,7 +4663,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           ${totalAlerts === 0
             ? `<div class="glass-pill rounded-2xl p-3 text-center text-xs text-zinc-400">No tienes cobros ni pagos pendientes en los próximos ${advanceDays} ${advanceDays === 1 ? 'día' : 'días'}.</div>`
             : [
-                sectionHtml('Vencidos', alerts.overdue),
+                sectionHtml('Vencidos', alerts.overdue, true),
                 sectionHtml('Hoy', alerts.today),
                 sectionHtml('Mañana', alerts.tomorrow),
                 sectionHtml('Próximos', alerts.upcoming)
@@ -4724,6 +4762,29 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       saveState();
       renderHeader();
       openNotificationsModal();
+    }
+
+    // Borra SOLO una notificación vencida: no toca el movimiento ni la tarjeta.
+    // Si el aviso no está vencido (hoy/mañana/próximo), no se puede eliminar.
+    function dismissOverdueNotification(dismissKey) {
+      const overdue = getNotificationAlerts().overdue;
+      const alert = overdue.find(a => a.dismissKey === dismissKey);
+      if (!alert) {
+        showToast('Solo se pueden borrar notificaciones vencidas', 'info');
+        openNotificationsModal();
+        return;
+      }
+      if (alert.customId) {
+        // Recordatorio personalizado vencido: borrar el aviso = borrar el recordatorio.
+        completeReminder(alert.customId);
+        showToast('Recordatorio vencido borrado', 'success');
+        return;
+      }
+      getDismissedNotificationKeys()[alert.dismissKey] = alert.dateStr;
+      saveState();
+      renderHeader();
+      openNotificationsModal();
+      showToast('Notificación vencida borrada', 'success');
     }
 
     function triggerDailySystemNotifications(force = false) {
@@ -6834,6 +6895,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       testDeviceNotification,
       addCustomReminder,
       completeReminder,
+      dismissOverdueNotification,
       openAIModal,
       sendAIChatMessage,
       setBgBloomMode,
