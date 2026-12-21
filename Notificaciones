@@ -1,0 +1,56 @@
+name: FINORA push (avisos con la app cerrada)
+
+# Empieza en manual. Cuando existan los secretos FIREBASE_SERVICE_ACCOUNT y
+# VAPID_PRIVATE_KEY en Settings → Secrets and variables → Actions, descomenta
+# el bloque schedule para activar la revisión cada 15 minutos.
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Mandar solo la notificación de prueba"
+        type: boolean
+        default: false
+  # schedule:
+  #   - cron: "7,22,37,52 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finora-push
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Revisar secretos
+        id: secrets
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$VAPID_PRIVATE_KEY" ]; then
+            echo "Faltan secretos (FIREBASE_SERVICE_ACCOUNT y/o VAPID_PRIVATE_KEY); no se envía nada todavía."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Instalar dependencias del emisor
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: tools
+        run: npm install --no-audit --no-fund
+      - name: Enviar avisos push
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_PUBLIC_KEY: "BKT5Oo_ipxqjj3qQDWM2VIp_0d2jCI7SLLBDcmYdndr5q2CM6WS8v7eOyQxWk_Ai-QobQ_M4WZeIvsvYQl5DKVA"
+          VAPID_SUBJECT: "https://guillermo2gamer.github.io/Finanzas-G2G/"
+          PUSH_TEST: ${{ inputs.test && '1' || '0' }}
+        run: node tools/push-sender.mjs
