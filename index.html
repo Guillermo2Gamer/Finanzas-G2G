@@ -4073,34 +4073,43 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     function finoraFiltersHtml(resultCount) {
       if (!finoraFiltersOpen) return '';
       const f = finoraTxFilters;
-      const accOpts = [...appState.debitAccounts.map(a => [`debit:${a.id}`, a.name]), ...appState.creditCards.map(c => [`credit:${c.id}`, c.name])];
+      const accOpts = [{ value: '', label: 'Todas las cuentas' },
+        ...appState.debitAccounts.map(a => ({ value: `debit:${a.id}`, label: a.name })),
+        ...appState.creditCards.map(c => ({ value: `credit:${c.id}`, label: c.name }))];
+      const catOpts = [{ value: '', label: 'Todas las categorías' },
+        ...appState.categories.map(c => ({ value: c.id, label: c.name }))];
+      const monthValues = new Set(['']);
+      if (f.month) monthValues.add(f.month);
+      const base = new Date(appState.selectedYear, appState.selectedMonth, 1);
+      for (let i = -12; i <= 12; i++) {
+        const d = new Date(base.getFullYear(), base.getMonth() + i, 1);
+        monthValues.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      }
+      const monthOpts = [...monthValues].sort().map(v => {
+        if (!v) return { value: '', label: 'Todos los meses' };
+        const [y, m] = v.split('-').map(Number);
+        return { value: v, label: `${MONTH_NAMES_FULL[m - 1]} ${y}` };
+      });
       const field = 'display:flex;flex-direction:column;gap:4px;min-width:0';
       const label = 'font-size:11px;font-weight:800;color:#d4d4d8;white-space:nowrap';
-      const sel = 'glass-input';
       const inputStyle = 'width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:12px;font-size:12px;color:#fff';
-      return `<div class="glass-card rounded-2xl" style="width:100%;max-width:100%;box-sizing:border-box;padding:12px;overflow:hidden">
+      return `<div class="glass-card rounded-2xl" style="width:100%;max-width:100%;box-sizing:border-box;padding:12px;overflow:visible">
         <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
-          <label style="${field}"><span style="${label}">Cuenta</span>
-            <select aria-label="Filtrar por cuenta" onchange="setFinoraTxFilter('account', this.value)" class="${sel}" style="${inputStyle}">
-              <option value="">Todas las cuentas</option>
-              ${accOpts.map(([v, l]) => `<option value="${v}" ${f.account === v ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}
-            </select>
-          </label>
-          <label style="${field}"><span style="${label}">Categoría</span>
-            <select aria-label="Filtrar por categoría" onchange="setFinoraTxFilter('category', this.value)" class="${sel}" style="${inputStyle}">
-              <option value="">Todas las categorías</option>
-              ${appState.categories.map(c => `<option value="${c.id}" ${f.category === c.id ? 'selected' : ''}>${escapeHTML(c.name)}</option>`).join('')}
-            </select>
-          </label>
+          <div style="${field}"><span style="${label}">Cuenta</span>
+            ${renderCustomDropdown('finora-filter-account', accOpts, f.account)}
+          </div>
+          <div style="${field}"><span style="${label}">Categoría</span>
+            ${renderCustomDropdown('finora-filter-category', catOpts, f.category)}
+          </div>
           <label style="${field}"><span style="${label}">Monto mínimo</span>
-            <input type="number" min="0" step="0.01" placeholder="Sin mínimo" value="${escapeHTML(f.min)}" onchange="setFinoraTxFilter('min', this.value)" class="${sel}" style="${inputStyle}" />
+            <input type="number" min="0" step="0.01" placeholder="Sin mínimo" value="${escapeHTML(f.min)}" onchange="setFinoraTxFilter('min', this.value)" class="glass-input" style="${inputStyle}" />
           </label>
           <label style="${field}"><span style="${label}">Monto máximo</span>
-            <input type="number" min="0" step="0.01" placeholder="Sin máximo" value="${escapeHTML(f.max)}" onchange="setFinoraTxFilter('max', this.value)" class="${sel}" style="${inputStyle}" />
+            <input type="number" min="0" step="0.01" placeholder="Sin máximo" value="${escapeHTML(f.max)}" onchange="setFinoraTxFilter('max', this.value)" class="glass-input" style="${inputStyle}" />
           </label>
-          <label style="${field};grid-column:1 / -1"><span style="${label}">Mes</span>
-            <input type="month" aria-label="Filtrar por mes" value="${escapeHTML(f.month)}" onchange="setFinoraTxFilter('month', this.value)" class="${sel}" style="${inputStyle}" />
-          </label>
+          <div style="${field};grid-column:1 / -1"><span style="${label}">Mes</span>
+            ${renderCustomDropdown('finora-filter-month', monthOpts, f.month)}
+          </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap">
           <span class="text-[11px] text-zinc-400 font-bold" style="margin-right:auto">${resultCount} resultado${resultCount === 1 ? '' : 's'}</span>
@@ -6073,21 +6082,27 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
     function renderCustomDropdown(id, options, selectedValue, onChangeExpr = '') {
       const selected = options.find(o => String(o.value) === String(selectedValue)) || options[0] || { value: '', label: 'Seleccionar' };
+      const enc = v => encodeURIComponent(String(v)).replace(/'/g, '%27');
       return `
-        <div class="relative" id="dd-wrap-${id}">
+        <div class="relative" id="dd-wrap-${id}" style="min-width:0">
           <input type="hidden" id="${id}" value="${escapeHTML(selected.value)}" />
-          <button type="button" onclick="toggleCustomDropdown('${id}')"
-            class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 text-left">
-            <span id="dd-label-${id}" class="truncate">${escapeHTML(selected.label)}</span>
+          <button type="button" aria-haspopup="listbox" aria-expanded="false" onclick="toggleCustomDropdown('${id}')"
+            class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 text-left"
+            style="min-width:0;box-sizing:border-box">
+            <span id="dd-label-${id}" style="white-space:normal;overflow-wrap:anywhere;line-height:1.25">${escapeHTML(selected.label)}</span>
             <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 shrink-0"></i>
           </button>
-          <div id="dd-menu-${id}" class="hidden mt-1.5 rounded-2xl glass-card border border-white/15 p-1.5 max-h-48 overflow-y-auto space-y-1 shadow-2xl">
-            ${options.map(opt => `
-              <button type="button" onclick="selectCustomDropdownOption('${id}', '${escapeHTML(opt.value)}', '${escapeHTML(opt.label)}', \`${onChangeExpr}\`)"
-                class="w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between ${String(opt.value) === String(selected.value) ? 'bg-electricBlue/20 text-electricBlue font-bold' : 'text-zinc-200 hover:bg-white/10'}">
-                <span class="truncate">${escapeHTML(opt.label)}</span>
-              </button>
-            `).join('')}
+          <div id="dd-menu-${id}" role="listbox" class="hidden absolute left-0 right-0 mt-1.5 rounded-2xl border border-white/15 p-1.5 max-h-60 overflow-y-auto space-y-1 shadow-2xl"
+            style="top:100%;z-index:90;background:#10131c;overscroll-behavior:contain">
+            ${options.map(opt => {
+              const isSel = String(opt.value) === String(selected.value);
+              return `
+              <button type="button" role="option" aria-selected="${isSel}" onclick="selectCustomDropdownOption('${id}', decodeURIComponent('${enc(opt.value)}'), decodeURIComponent('${enc(opt.label)}'), \`${onChangeExpr}\`)"
+                class="w-full text-left px-3 py-2.5 rounded-xl text-xs transition flex items-center justify-between gap-2 ${isSel ? 'bg-electricBlue text-white font-bold shadow-md shadow-electricBlue/30' : 'text-zinc-200 hover:bg-white/10 font-medium'}">
+                <span style="white-space:normal;overflow-wrap:anywhere;line-height:1.25">${escapeHTML(opt.label)}</span>
+                ${isSel ? '<span aria-hidden="true" class="shrink-0">✓</span>' : ''}
+              </button>`;
+            }).join('')}
           </div>
         </div>
       `;
@@ -6100,8 +6115,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       document.querySelectorAll('[id^="dd-menu-"], [id^="dp-popover-"]').forEach(el => {
         if (el.id !== `dd-menu-${id}`) el.classList.add('hidden');
       });
-      if (isHidden) menu.classList.remove('hidden');
-      else menu.classList.add('hidden');
+      document.querySelectorAll('[id^="dd-wrap-"] > button').forEach(b => b.setAttribute('aria-expanded', 'false'));
+      if (isHidden) {
+        menu.classList.remove('hidden');
+        document.getElementById(`dd-wrap-${id}`)?.querySelector('button')?.setAttribute('aria-expanded', 'true');
+        menu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+      } else menu.classList.add('hidden');
     }
 
     function selectCustomDropdownOption(id, val, label, onChangeExpr) {
@@ -6111,6 +6130,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       if (input) input.value = val;
       if (lbl) lbl.textContent = label;
       if (menu) menu.classList.add('hidden');
+      document.getElementById(`dd-wrap-${id}`)?.querySelector('button')?.setAttribute('aria-expanded', 'false');
+      if (id.startsWith('finora-filter-')) {
+        setFinoraTxFilter(id.replace('finora-filter-', ''), val);
+        return;
+      }
       if (onChangeExpr === 'onTxFrequencyChange()') {
         onTxFrequencyChange();
       }
@@ -6118,6 +6142,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         onTxSplitAccountChange();
       }
     }
+
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[id^="dd-wrap-"], [id^="dp-wrap-"]')) return;
+      document.querySelectorAll('[id^="dd-menu-"], [id^="dp-popover-"]').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('[id^="dd-wrap-"] > button').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    });
 
     function openTransactionModal(editId = null, prefillDate = null) {
       const existing = editId ? appState.transactions.find(t => t.id === editId) : null;
