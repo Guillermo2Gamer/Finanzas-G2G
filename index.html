@@ -6365,9 +6365,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <i data-lucide="smartphone" class="w-4 h-4 text-electricBlue"></i> Instalar App en Dispositivo (PWA)
           </button>
 
-          <button type="button" onclick="closeModal(); setTimeout(startFinoraTour, 300)" class="w-full py-2.5 rounded-xl glass-pill text-xs font-bold text-white flex items-center justify-center gap-2 active:scale-95 transition">
-            <i data-lucide="sparkles" class="w-4 h-4 text-emeraldAccent"></i> Ver tutorial otra vez
-          </button>
+          ${finoraTutorialSettingsHtml()}
 
           <button type="button" onclick="downloadSelfContainedHTML()" class="w-full py-2.5 rounded-xl glass-pill text-xs font-bold text-emeraldAccent flex items-center justify-center gap-2">
             <i data-lucide="download" class="w-4 h-4"></i> Exportar HTML Autocontenido (Backup)
@@ -6982,55 +6980,246 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
     }
 
-    // ===== Tutorial guiado de bienvenida (solo primera vez por dispositivo) =====
-    const FINORA_TOUR_KEY = 'finora_tour_v1_done';
-    const FINORA_TOUR_STEPS = [
-      { selector: 'button[aria-label="Nuevo movimiento"]', title: 'Agrega un movimiento', text: 'Con este botón + registras un gasto o un ingreso: monto, concepto, cuenta y fecha. También puedes ponerlo recurrente, por ejemplo cada mes.' },
-      { selector: '#bottom-nav [data-tab="accounts"]', title: 'Tus cuentas y tarjetas', text: 'Aquí ves tu débito, efectivo y tarjetas de crédito, cuánto debes y cuánto tienes disponible. Desde ahí agregas o editas cuentas y tarjetas.' },
-      { selector: 'button[title="Recordatorios y Avisos"]', title: 'Avisos y recordatorios', text: 'La campana te avisa de pagos próximos, vencidos y cortes de tarjeta. Ahí activas las notificaciones para que te lleguen aunque FINORA esté cerrada.' },
-      { selector: '#bottom-nav [data-tab="summary"]', title: 'Resumen del mes', text: 'En Resumen ves cuánto entró, cuánto salió y tu balance del mes. El Calendario, a la izquierda, muestra tus movimientos día por día.' },
-      { selector: 'a[href*="wa.me/hatch"]', title: 'Registra por WhatsApp', text: 'Con este botón hablas con Muse por WhatsApp y le dictas tus gastos e ingresos para que los registre por ti. ¡Y listo, ya conoces FINORA!' }
+    // ===== Centro de tutoriales de FINORA (7 recorridos detallados) =====
+    const FINORA_TUTORIALS_KEY = 'finora_tutorials_v2';
+    const FINORA_TUTORIALS = [
+      { id: 'calendar', icon: '📅', name: 'Calendario', desc: 'Meses, días, movimientos, registro y recurrentes', steps: [
+        { tab: 'calendar', sel: '#bottom-nav [data-tab="calendar"]', title: 'Tu Calendario', text: 'Esta pestaña es el centro de FINORA: aquí ves, día por día, todo lo que entra y sale en el mes elegido. Los ingresos van en verde con + y los gastos en rojo con −.' },
+        { tab: 'calendar', sel: '#month-carousel', title: 'Cambia de mes', text: 'Desliza esta fila y toca un mes para verlo. Todo lo de abajo —calendario, ingresos, gastos y proyección— cambia a ese mes. Puedes revisar meses pasados y planear meses futuros.' },
+        { tab: 'calendar', find: 'Saldo Proyectado Acumulado', title: 'Saldo proyectado', text: 'Es cuánto tendrías acumulado al cerrar el mes elegido si se cumplen los movimientos registrados. Abajo ves Débito Hoy (tu dinero actual en cuentas de débito y efectivo), Balance Mes y Balance del año.' },
+        { tab: 'calendar', find: 'Ingresos del Mes', title: 'Ingresos y gastos del mes', text: 'Estas dos tarjetas resumen el mes elegido: cuánto entra y cuánto sale en total, incluyendo movimientos pendientes y recurrentes ya programados.' },
+        { tab: 'calendar', prep: 'calendarGrid', onclick: "setCalendarMode('grid')", title: 'Vista Cuadrícula o Lista', text: 'Cuadrícula muestra el mes completo de un vistazo. Lista muestra cada movimiento en una fila con su día, cuenta, categoría y estado. Cambia entre ambas cuando quieras; es el mismo mes.' },
+        { tab: 'calendar', prep: 'calendarGrid', sel: 'input[placeholder="Buscar movimiento..."]', title: 'Busca un movimiento', text: 'Escribe parte del concepto o de la categoría, por ejemplo «nómina» o «comida», y el calendario filtra solo las coincidencias de ese mes. Borra el texto para ver todo otra vez.' },
+        { tab: 'calendar', prep: 'calendarGrid', onclick: 'openDayDetailModal(', title: 'Lee cada día', text: 'Cada casilla es un día. Las etiquetas muestran hasta 3 montos: verde si entra, rojo si sale, y ✓ si ya está pagado o recibido. Si hay más, verás «+N». El día de hoy lleva un anillo azul.' },
+        { tab: 'calendar', prep: 'dayDetail', sel: '#day-detail-container', title: 'Detalle del día', text: 'Al tocar un día se abre esta ventana con todos sus movimientos: concepto, categoría, cuenta y monto. Toca un movimiento para editarlo. El botón circular de la izquierda marca esa ocurrencia como Pagado o Recibido, o la desmarca.' },
+        { tab: 'calendar', prep: 'dayDetail', find: 'Agregar en este día', title: 'Agrega en una fecha exacta', text: 'Con este botón creas un movimiento ya puesto en ese día, sin tener que cambiar la fecha a mano. Sirve igual para hoy, para un pago futuro o para registrar algo que olvidaste.' },
+        { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'La vista Lista', text: 'En Lista cada fila dice si está Pendiente, Pagado o Recibido. El círculo de la izquierda confirma solo esa ocurrencia —clave en recurrentes— y tocar la fila abre la edición completa del movimiento.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-expense', title: 'Gasto o Ingreso', text: 'Al registrar, primero elige Gasto o Ingreso. Justo debajo está la casilla de confirmación: márcala si ya lo pagaste o ya lo recibiste; si es un plan futuro, déjala sin marcar y quedará Pendiente.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#tx-title', title: 'Concepto y monto', text: 'Escribe un concepto claro, por ejemplo «Súper», «Nómina» o «Pago tarjeta Nu», y el monto en pesos. Un buen concepto hace que luego encuentres el movimiento con el buscador.' },
+        { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
+        { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
+        { tab: 'calendar', sel: 'button[aria-label="Nuevo movimiento"]', title: 'El botón +', text: 'Este botón flotante siempre está a la mano, en cualquier pestaña, para registrar un gasto o ingreso en segundos. Y recuerda: también puedes dictárselo a Muse por WhatsApp.' }
+      ]},
+      { id: 'accounts', icon: '👛', name: 'Cuentas', desc: 'Débito, efectivo, tarjetas, transferencias y pagos', steps: [
+        { tab: 'accounts', sel: '#bottom-nav [data-tab="accounts"]', title: 'Tus Cuentas', text: 'Aquí vive tu dinero real: cuentas de débito y ahorro, efectivo y tarjetas de crédito. Todo movimiento del Calendario apunta a una de estas cuentas o tarjetas.' },
+        { tab: 'accounts', onclick: "setDonutMode('debit')", title: 'La dona de saldos', text: 'La gráfica circular cambia con estos tres botones: Débito suma tu dinero disponible, Créd. Disp. suma lo que aún puedes usar de tus tarjetas y Créd. Usado suma tu deuda. La leyenda dice qué porcentaje es cada cuenta.' },
+        { tab: 'accounts', onclick: 'openTransferModal()', title: 'Transferir o Pagar Tarjeta', text: 'Este botón mueve dinero entre tus cuentas de débito o paga una tarjeta de crédito desde una cuenta de débito. Es la forma correcta de registrar un pago de tarjeta para que bajen deuda y saldo a la vez.' },
+        { tab: 'accounts', prep: 'transfer', find: 'Cuenta Origen (Débito)', title: 'Origen y destino', text: 'Elige la Cuenta Origen, de donde sale el dinero, y la Cuenta Destino o la TDC a pagar. Cada opción muestra su saldo o su deuda para que no te equivoques de cuenta.' },
+        { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Monto y confirmación', text: 'Escribe el monto y toca Confirmar Operación. FINORA descuenta del origen y suma al destino, o baja la deuda de la tarjeta. Revisa bien antes de confirmar: es un movimiento real de saldos.' },
+        { tab: 'accounts', find: 'Cuentas de Débito / Ahorro', title: 'Débito, ahorro y efectivo', text: 'Cada tarjeta de esta lista es una cuenta: banco, vales, efectivo o ahorro. Muestra su saldo actual y, si tiene rendimiento, cuánto genera al mes y al año. Toca una cuenta para editarla.' },
+        { tab: 'accounts', onclick: 'openDebitAccountModal()', title: 'Agregar una cuenta', text: 'Con Agregar creas una cuenta nueva: otro banco, efectivo, vales de despensa o un apartado de ahorro. Después podrás elegirla al registrar movimientos.' },
+        { tab: 'accounts', prep: 'debitNew', sel: '#acc-name', title: 'Datos de la cuenta', text: 'Pon Nombre, Saldo actual real de hoy y Rendimiento anual si la cuenta genera intereses (0 si no). Abajo eliges Apariencia y Color: ícono, emoji o imagen, para reconocerla de un vistazo. Guardar Cuenta la crea.' },
+        { tab: 'accounts', find: 'Tarjetas de Crédito', title: 'Tus tarjetas de crédito', text: 'Cada tarjeta muestra límite, día de corte, día límite de pago, cuánto tienes disponible (Disp.) y cuánto debes (Usado). Toca una tarjeta para corregir cualquiera de esos datos.' },
+        { tab: 'accounts', onclick: 'openCreditCardModal()', title: 'Nueva TDC', text: 'Con Nueva TDC agregas una tarjeta. Tenerla aquí te deja registrar compras a crédito, programar sus pagos en el Calendario y recibir avisos de corte y vencimiento en la campana.' },
+        { tab: 'accounts', prep: 'creditNew', sel: '#cc-name', title: 'Datos de la tarjeta', text: 'Nombre, Límite crédito, Deuda actual, Día corte y Día límite pago. El corte es cuando cierra el estado de cuenta; el día límite es tu fecha máxima para pagar. También eliges su apariencia y guardas con Guardar Tarjeta.' },
+        { tab: 'accounts', find: 'Rendimientos Pasivos Netos', title: 'Rendimientos pasivos', text: 'Si tus cuentas o metas tienen rendimiento, aquí ves cuánto interés compuesto generan al día, semana, mes y año, y cuánto llevas invertido. Es una proyección según el porcentaje que configuraste.' },
+        { tab: 'accounts', sel: '#bottom-nav [data-tab="accounts"]', title: 'Editar y eliminar', text: 'Para editar, toca la cuenta o tarjeta en su lista. Dentro del formulario, Eliminar la borra; en débito solo aparece si tienes más de una cuenta. Ojo: borrar una cuenta no borra tus movimientos, pero revisa antes de hacerlo.' }
+      ]},
+      { id: 'summary', icon: '📊', name: 'Resumen', desc: 'Periodos, comparativas, gráfica y categorías', steps: [
+        { tab: 'summary', sel: '#bottom-nav [data-tab="summary"]', title: 'Tu Resumen', text: 'Resumen convierte tus movimientos en respuestas: cuánto entró, cuánto salió, si vas ganando o perdiendo y en qué se va tu dinero. No registras nada aquí; todo sale del Calendario.' },
+        { tab: 'summary', onclick: "setSummaryPeriodMode('day')", title: 'Elige el periodo', text: 'Día, Semana, Mes Activo o Año. Mes Activo es el mes que elegiste en el carrusel del Calendario. Cambiar el periodo recalcula todas las tarjetas y la gráfica de abajo.' },
+        { tab: 'summary', find: 'Ingresos', title: 'Ingresos, Gastos y Balance', text: 'Verde es lo que entró en el periodo, rojo lo que salió y Balance es la resta. Balance positivo significa que entró más de lo que salió; negativo, que gastaste más de lo que entró en ese periodo.' },
+        { tab: 'summary', find: 'Comparativa', title: 'Comparativa con el periodo anterior', text: 'FINORA compara tu balance contra el periodo anterior equivalente y te dice la diferencia: si mejoraste o empeoraste y por cuánto. Úsalo para ver si tus ajustes están funcionando.' },
+        { tab: 'summary', find: 'Comparativa Mensual', title: 'Gráfica mensual', text: 'Cada mes tiene dos barras: verde de ingresos y roja de gastos. De un vistazo ves tus meses fuertes y tus meses de gasto alto dentro del año elegido.' },
+        { tab: 'summary', onclick: 'selectSummaryChartMonth(', title: 'Toca un mes para bajar al detalle', text: 'Al tocar un mes de la gráfica se abre su desglose por semanas, con ingresos y gastos de cada semana. Es el camino rápido de «este mes gasté mucho» a «fue en esta semana».' },
+        { tab: 'summary', prep: 'summaryDrill', find: 'Semanas de', title: 'Semanas y días', text: 'Toca una semana y luego un día para ver los movimientos exactos de ese día. Tocar un movimiento lo abre para editarlo, igual que en el Calendario. Con Cerrar desglose vuelves a la gráfica.' },
+        { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo: cada categoría con su monto y porcentaje del gasto total. Si una categoría se come tu presupuesto, aquí se nota primero.' },
+        { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'Arriba siempre ves la proyección acumulada del mes activo y el balance del mes. Si la proyección baja mes con mes, es señal de ajustar gastos o pagos antes de que apriete.' },
+        { tab: 'summary', sel: '#bottom-nav [data-tab="summary"]', title: 'Cómo usarlo cada semana', text: 'Un hábito simple: revisa Semana para tu gasto reciente, Mes Activo para tus pagos fuertes y Gastos por Categoría para decidir un solo ajuste. FINORA hace las cuentas; tú decides el cambio.' }
+      ]},
+      { id: 'categories', icon: '🏷️', name: 'Categorías', desc: 'Crear, editar, apariencia y uso al registrar', steps: [
+        { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Tus Categorías', text: 'Las categorías ordenan tus movimientos: Comida, Transporte, Nómina, Pago tarjeta… Gracias a ellas el Resumen puede decirte en qué gastas y el buscador del Calendario encuentra todo.' },
+        { tab: 'categories', onclick: "setCategoryTypeTab('expense')", title: 'Gastos e Ingresos', text: 'Hay dos listas separadas: categorías de Gasto y categorías de Ingreso. Cambia con estos botones. Una categoría de gasto no se mezcla con las de ingreso al clasificar.' },
+        { tab: 'categories', onclick: 'openCategoryModal()', title: 'Nueva categoría', text: 'Con Nueva creas la tuya: Suscripciones, Gimnasio, Mascota, lo que necesites. Se crea en la lista que tengas abierta, Gastos o Ingresos, aunque puedes cambiar el tipo dentro del formulario.' },
+        { tab: 'categories', prep: 'categoryNew', sel: '#cat-name', title: 'Nombre y tipo', text: 'Escribe un nombre corto y claro y confirma el Tipo: Gasto o Ingreso. Nombres cortos se leen mejor en el Calendario, en la lista y en la gráfica de categorías.' },
+        { tab: 'categories', prep: 'categoryNew', find: 'Apariencia y Color', title: 'Ícono, emoji o imagen', text: 'Elige cómo se ve: un Ícono de la lista, un Emoji o una Imagen/logo que subas. Después escoge el color, incluso con la rueda de color y brillo. La vista previa te muestra cómo quedará su insignia.' },
+        { tab: 'categories', prep: 'categoryNew', find: 'Guardar Categoría', title: 'Guardar', text: 'Guardar Categoría la deja lista para usarla al registrar movimientos. Desde ese momento aparecerá en el selector de Categoría del formulario de movimiento.' },
+        { tab: 'categories', onclick: "openCategoryModal('", title: 'Editar o eliminar', text: 'Toca cualquier categoría de la lista para editar su nombre, tipo o apariencia. Dentro verás Eliminar si quieres borrarla. Piensa antes de borrar una que ya usas en muchos movimientos.' },
+        { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Dónde se usan', text: 'Al registrar un gasto o ingreso eliges su categoría; en el Calendario cada movimiento muestra su insignia, y en Resumen los Gastos por Categoría suman todo. FINORA no pone límites de presupuesto por categoría: el control lo llevas tú con el Resumen.' }
+      ]},
+      { id: 'goals', icon: '🎯', name: 'Metas', desc: 'Crear metas, abonar, rendimiento y progreso', steps: [
+        { tab: 'goals', sel: '#bottom-nav [data-tab="goals"]', title: 'Tus Metas de ahorro', text: 'Aquí apartas dinero con un objetivo: fondo de emergencia, un viaje, un gusto. Cada meta lleva su saldo, su progreso y, si quieres, rendimiento compuesto diario.' },
+        { tab: 'goals', onclick: 'openGoalModal()', title: 'Nueva Meta', text: 'Con este botón creas una meta. Puedes tener varias a la vez, cada una con su monto, su fecha y su rendimiento.' },
+        { tab: 'goals', prep: 'goalNew', sel: '#goal-name', title: 'Nombre y monto objetivo', text: 'Pon un nombre que te motive y el Monto objetivo total que quieres juntar. Un objetivo concreto se cumple más fácil que un «ahorrar algo».' },
+        { tab: 'goals', prep: 'goalNew', sel: '#goal-saved', title: 'Ahorrado inicial', text: 'Si ya tienes algo apartado para esta meta, escríbelo como Ahorrado inicial. Si empiezas de cero, déjalo en 0 y ve abonando poco a poco.' },
+        { tab: 'goals', prep: 'goalNew', sel: '#goal-yield', title: 'Rendimiento y fecha objetivo', text: 'Si tu dinero está en una cuenta que genera intereses, pon el Rendimiento anual y la Fecha objetivo. FINORA calcula el interés compuesto día con día y te muestra una vista previa de cuánto alcanzarías y en cuántos días.' },
+        { tab: 'goals', prep: 'goalNew', find: 'Apariencia y Color', title: 'Apariencia y guardar', text: 'Elige ícono, emoji o imagen y color para reconocer tu meta, y toca Guardar Meta. Al editar una meta existente también verás Eliminar dentro del formulario.' },
+        { tab: 'goals', find: 'Saldo actual', title: 'Lee tu progreso', text: 'Cada meta muestra saldo actual contra objetivo, porcentaje completado, capital aportado, fecha objetivo con días restantes y, si hay rendimiento, interés de hoy, de mañana y ganado total, además de la proyección final.' },
+        { tab: 'goals', onclick: 'openDepositGoalModal(', title: 'Abonar a tu meta', text: 'El botón + Abonar suma dinero a la meta. Es el paso que convierte la intención en avance: abona cada nómina, aunque sea poco.' },
+        { tab: 'goals', prep: 'goalDeposit', find: 'Descontar de cuenta', title: 'De dónde sale el abono', text: 'Elige la cuenta de débito de la que se descuenta y el Monto a abonar, y confirma. FINORA baja el saldo de esa cuenta y sube el de tu meta, para que tu dinero no se duplique en las cuentas.' },
+        { tab: 'goals', sel: '#bottom-nav [data-tab="goals"]', title: 'Editar tu meta', text: 'Toca el nombre de la meta para editar objetivo, fecha o rendimiento. Si tu situación cambia, ajusta la meta en vez de abandonarla: bajar el monto o mover la fecha también es avanzar.' }
+      ]},
+      { id: 'settings', icon: '⚙️', name: 'Ajustes', desc: 'Tema, fondo, instalación, avisos, respaldos y tutoriales', steps: [
+        { sel: 'button[title="Configuración"]', title: 'El engrane de Ajustes', text: 'Este engrane, arriba a la derecha, abre Configuración: apariencia, instalación, tutoriales, respaldos y la clave opcional de IA. Los avisos viven en la campana, y también te los explico en este recorrido.' },
+        { prep: 'settings', find: 'Tema Visual', title: 'Tema Visual', text: 'Alterna entre Modo Oscuro y Modo Blanco con este botón. El cambio se aplica al instante y se guarda en tu cuenta.' },
+        { prep: 'settings', find: 'Imagen de Fondo Personalizada', title: 'Fondo personalizado', text: 'Sube una imagen como fondo de FINORA. Si ya tienes una, puedes Quitarla y ajustar el Bloom / Blur: Nítido, Suave, Medio o Intenso, para que el texto se siga leyendo bien.' },
+        { prep: 'settings', onclick: 'promptInstallPWA()', title: 'Instalar App (PWA)', text: 'Instala FINORA en tu celular o computadora como app, con su icono y pantalla completa, sin pasar por tienda. Si el navegador no ofrece instalar, FINORA te dice cómo hacerlo desde su menú.' },
+        { prep: 'settings', find: 'Tutoriales de FINORA', title: 'Tutoriales', text: 'Aquí están los 7 tutoriales para repetir cualquiera cuando quieras, con su marca de Visto o Pendiente. Es el mismo centro que sale la primera vez que entras.' },
+        { prep: 'settings', onclick: 'downloadSelfContainedHTML()', title: 'Exportar HTML (Backup)', text: 'Descarga una copia completa de FINORA en un solo archivo HTML con tus datos de ese momento. Sirve como respaldo de emergencia que puedes abrir en cualquier navegador.' },
+        { prep: 'settings', sel: '#cfg-gemini-key', title: 'API Key de Gemini (opcional)', text: 'Si tienes tu propia clave de Gemini, pégala aquí y guarda para usar el Asistente IA con ella. Es opcional: sin clave, FINORA sigue funcionando y el asistente usa su modo local. Nunca compartas tu clave con nadie.' },
+        { prep: 'settings', onclick: 'exportDataJSON()', title: 'Exportar e Importar JSON', text: 'Exportar JSON descarga todos tus datos en un archivo de respaldo. Importar JSON los restaura desde un archivo así. Ojo: importar reemplaza tus datos actuales, así que exporta antes si tienes dudas.' },
+        { sel: 'button[title="Recordatorios y Avisos"]', title: 'La campana de avisos', text: 'La campana abre Recordatorios y Avisos: vencidos, hoy, mañana y próximos, con el número de urgentes en rojo. Los avisos vencidos se pueden borrar con su papelera sin borrar el movimiento.' },
+        { prep: 'notifications', find: 'Notificaciones del Dispositivo', title: 'Notificaciones del dispositivo', text: 'Activa aquí los avisos de este celular o computadora, pruébalos con Probar y elige con cuánta anticipación quieres que te avise: 1, 3 o 7 días. El permiso es por dispositivo, no por cuenta.' },
+        { prep: 'notifications', sel: '#push-closed-section', title: 'Avisos aunque esté cerrada', text: 'Esta sección activa las notificaciones push: FINORA te avisa de pagos y cortes aunque la app esté cerrada. Actívala en cada dispositivo donde quieras recibirlas.' },
+        { prep: 'notifications', find: 'Nuevo Recordatorio', title: 'Recordatorios propios', text: 'Crea recordatorios libres con texto, fecha y hora, por ejemplo «revisar estado de cuenta». Abajo ves todos tus pendientes y los marcas Completar cuando los hagas. Los movimientos próximos se avisan solos, sin crear recordatorio.' },
+        { sel: 'button[title="Configuración"]', title: 'Ajustes en resumen', text: 'Apariencia e instalación en el engrane; avisos y recordatorios en la campana; respaldos con Exportar JSON o HTML. Haz un respaldo de vez en cuando y tus datos estarán seguros.' }
+      ]},
+      { id: 'profile', icon: '👤', name: 'Tu icono y perfil', desc: 'Foto, nombre, Nube Activa y sesión de Google', steps: [
+        { sel: 'button[onclick="openProfileModal()"]', title: 'Tu icono, arriba a la izquierda', text: 'Este botón con tu foto o tus iniciales, tu nombre y un lápiz abre tu Perfil del Espacio. Es tu identidad dentro de FINORA.' },
+        { sel: 'button[onclick="openProfileModal()"]', title: 'Nombre y estado de sincronización', text: 'Debajo de tu nombre dice Nube Activa en verde si iniciaste sesión con Google y tus datos se sincronizan entre dispositivos, o Modo Local en gris si solo se guardan en este navegador.' },
+        { prep: 'profile', sel: '#prof-name', title: 'Nombre del perfil', text: 'Aquí cambias el nombre que FINORA muestra arriba. Es solo el nombre visible de tu espacio; no cambia tu cuenta de Google ni tus datos.' },
+        { prep: 'profile', find: 'Cambiar foto de perfil', title: 'Foto de perfil', text: 'Toca aquí para subir una foto desde tu dispositivo. FINORA la comprime y la pone en tu icono de arriba a la izquierda. Sin foto, muestra tus iniciales.' },
+        { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Guardar Perfil aplica el nombre nuevo. La foto se actualiza en cuanto la subes. Todo queda guardado en tu cuenta si estás en Nube Activa.' },
+        { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube o cierras sesión. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
+        { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'Junto a Google está el botón verde de WhatsApp para dictarle a Muse tus gastos e ingresos y que los registre en tu FINORA. A su lado, la estrella abre el Asistente IA dentro de la app.' },
+        { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Recuerda: icono y nombre son tu perfil visible; Nube Activa significa datos sincronizados con tu cuenta de Google; Modo Local significa datos solo en este dispositivo. Si cambias de celular, inicia sesión con Google y todo vuelve.' }
+      ]}
     ];
     let finoraTourState = null;
 
-    function finoraTourVisibleSteps() {
-      return FINORA_TOUR_STEPS.filter(step => {
-        const el = document.querySelector(step.selector);
-        if (!el) return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
+    function finoraTutorialProgress() {
+      try { return JSON.parse(localStorage.getItem(FINORA_TUTORIALS_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function finoraSaveTutorialProgress(patch) {
+      try { localStorage.setItem(FINORA_TUTORIALS_KEY, JSON.stringify({ ...finoraTutorialProgress(), ...patch })); } catch (e) {}
+    }
+    function finoraTutorialSettingsHtml() {
+      const progress = finoraTutorialProgress();
+      const rows = FINORA_TUTORIALS.map((t, i) => `
+        <button type="button" onclick="closeModal(); setTimeout(() => startFinoraTutorial('${t.id}'), 300)" class="w-full flex items-center gap-2.5 py-2 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left active:scale-[0.99] transition">
+          <span class="text-base shrink-0">${t.icon}</span>
+          <span class="flex-1 min-w-0">
+            <span class="block text-xs font-bold text-white truncate">${i + 1}. ${t.name}</span>
+            <span class="block text-[10px] text-zinc-400 truncate">${t.desc} • ${t.steps.length} pasos</span>
+          </span>
+          <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 ${progress[t.id] ? 'bg-emeraldAccent/20 text-emeraldAccent' : 'bg-amber-500/15 text-amber-400'}">${progress[t.id] ? 'Visto ✓' : 'Pendiente'}</span>
+        </button>`).join('');
+      return `
+        <div class="glass-pill rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-bold text-white flex items-center gap-1.5"><i data-lucide="sparkles" class="w-4 h-4 text-emeraldAccent"></i> Tutoriales de FINORA</div>
+          <div class="text-[10px] text-zinc-400">Recorridos guiados por sección. Repite el que quieras, cuando quieras.</div>
+          <div class="space-y-1.5">${rows}</div>
+        </div>`;
+    }
+
+    function finoraTourEnsureStyle() {
+      if (document.getElementById('finora-tour-style')) return;
+      const style = document.createElement('style');
+      style.id = 'finora-tour-style';
+      style.textContent = `
+        #finora-tour{position:fixed;inset:0;z-index:120;font-family:Inter,system-ui,sans-serif}
+        #finora-tour-blocker{position:absolute;inset:0;background:transparent}
+        #finora-tour-ring{position:fixed;border:3px solid #25D366;border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 18px rgba(37,211,102,.85);pointer-events:none;transition:all .3s ease}
+        #finora-tour-card{position:fixed;width:min(330px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:all .3s ease}
+        #finora-tour-card h4{margin:0 0 6px;font-size:15px;font-weight:800}
+        #finora-tour-card p{margin:0;font-size:13px;line-height:1.5;color:#d4d4d8}
+        #finora-tour-count{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#25D366;margin-bottom:6px}
+        #finora-tour-actions{display:flex;gap:8px;margin-top:14px;align-items:center}
+        #finora-tour-actions button{border:0;border-radius:12px;padding:9px 14px;font-size:12px;font-weight:800;cursor:pointer}
+        #finora-tour-skip{background:transparent;color:#a1a1aa;margin-right:auto;padding-left:2px}
+        #finora-tour-back{background:rgba(255,255,255,.1);color:#fff}
+        #finora-tour-next{background:#25D366;color:#06281a}
+        #finora-tour-actions button:disabled{opacity:.35;cursor:default}
+        #finora-tutorials-center{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;padding:12px;font-family:Inter,system-ui,sans-serif}
+        @media(min-width:640px){#finora-tutorials-center{align-items:center}}
+        #finora-tutorials-panel{width:min(440px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:24px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
+        .finora-tutorial-row{width:100%;display:flex;align-items:center;gap:10px;padding:10px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:#fff;text-align:left;cursor:pointer}
+        .finora-tutorial-row:active{transform:scale(.99)}
+      `;
+      document.head.appendChild(style);
+    }
+
+    function openFinoraTutorialCenter() {
+      finoraTourEnsureStyle();
+      document.getElementById('finora-tutorials-center')?.remove();
+      const progress = finoraTutorialProgress();
+      const done = FINORA_TUTORIALS.filter(t => progress[t.id]).length;
+      const root = document.createElement('div');
+      root.id = 'finora-tutorials-center';
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-modal', 'true');
+      root.setAttribute('aria-label', 'Tutoriales de FINORA');
+      root.innerHTML = `
+        <div id="finora-tutorials-panel">
+          <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#25D366">Tutoriales de FINORA • ${done} de ${FINORA_TUTORIALS.length} vistos</div>
+          <h3 style="margin:6px 0 4px;font-size:18px;font-weight:800">Aprende FINORA por partes</h3>
+          <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#d4d4d8">Son 7 recorridos guiados, uno por sección, con cada botón explicado. Hazlos en el orden que quieras, uno hoy y otro mañana; tu avance se guarda en este dispositivo. También los encuentras siempre en Ajustes ⚙️.</p>
+          <div style="display:grid;gap:8px">
+            ${FINORA_TUTORIALS.map((t, i) => `
+              <button type="button" class="finora-tutorial-row" data-tutorial="${t.id}">
+                <span style="font-size:20px">${t.icon}</span>
+                <span style="flex:1;min-width:0">
+                  <span style="display:block;font-size:13px;font-weight:800">${i + 1}. ${t.name}</span>
+                  <span style="display:block;font-size:11px;color:#a1a1aa">${t.desc} • ${t.steps.length} pasos</span>
+                </span>
+                <span style="font-size:10px;font-weight:800;color:${progress[t.id] ? '#34d399' : '#fbbf24'}">${progress[t.id] ? 'Visto ✓' : 'Pendiente'}</span>
+              </button>`).join('')}
+          </div>
+          <button type="button" id="finora-tutorials-later" style="width:100%;margin-top:14px;border:0;border-radius:14px;padding:11px;font-size:13px;font-weight:800;background:rgba(255,255,255,.1);color:#fff;cursor:pointer">Ahora no, seguir a FINORA</button>
+        </div>`;
+      document.body.appendChild(root);
+      root.querySelectorAll('[data-tutorial]').forEach(btn => btn.addEventListener('click', () => startFinoraTutorial(btn.getAttribute('data-tutorial'))));
+      root.querySelector('#finora-tutorials-later').addEventListener('click', () => {
+        finoraSaveTutorialProgress({ centerSeen: true });
+        root.remove();
       });
     }
 
-    function startFinoraTour() {
-      if (finoraTourState) return;
-      const steps = finoraTourVisibleSteps();
-      if (!steps.length) return;
-      if (!document.getElementById('finora-tour-style')) {
-        const style = document.createElement('style');
-        style.id = 'finora-tour-style';
-        style.textContent = `
-          #finora-tour{position:fixed;inset:0;z-index:120;font-family:Inter,system-ui,sans-serif}
-          #finora-tour-blocker{position:absolute;inset:0;background:transparent}
-          #finora-tour-ring{position:fixed;border:3px solid #25D366;border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 18px rgba(37,211,102,.85);pointer-events:none;transition:all .3s ease}
-          #finora-tour-card{position:fixed;width:min(320px,calc(100vw - 24px));background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:all .3s ease}
-          #finora-tour-card h4{margin:0 0 6px;font-size:15px;font-weight:800}
-          #finora-tour-card p{margin:0;font-size:13px;line-height:1.45;color:#d4d4d8}
-          #finora-tour-count{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#25D366;margin-bottom:6px}
-          #finora-tour-actions{display:flex;gap:8px;margin-top:14px;align-items:center}
-          #finora-tour-actions button{border:0;border-radius:12px;padding:9px 14px;font-size:12px;font-weight:800;cursor:pointer}
-          #finora-tour-skip{background:transparent;color:#a1a1aa;margin-right:auto;padding-left:2px}
-          #finora-tour-back{background:rgba(255,255,255,.1);color:#fff}
-          #finora-tour-next{background:#25D366;color:#06281a}
-          #finora-tour-actions button:disabled{opacity:.35;cursor:default}
-        `;
-        document.head.appendChild(style);
+    function finoraTourPrepare(step) {
+      if (step.tab && appState.activeTab !== step.tab) switchTab(step.tab);
+      switch (step.prep) {
+        case 'calendarGrid': closeModal(); if (appState.calendarMode !== 'grid') setCalendarMode('grid'); break;
+        case 'calendarList': closeModal(); if (appState.calendarMode !== 'list') setCalendarMode('list'); break;
+        case 'dayDetail': openDayDetailModal(TODAY_STR); break;
+        case 'txNew': openTransactionModal(); break;
+        case 'transfer': openTransferModal(); break;
+        case 'debitNew': openDebitAccountModal(); break;
+        case 'creditNew': openCreditCardModal(); break;
+        case 'categoryNew': openCategoryModal(); break;
+        case 'goalNew': openGoalModal(); break;
+        case 'goalDeposit': if (appState.goals?.length) openDepositGoalModal(appState.goals[0].id); else closeModal(); break;
+        case 'settings': openSettingsModal(); break;
+        case 'profile': openProfileModal(); break;
+        case 'notifications': openNotificationsModal(); break;
+        case 'summaryDrill': closeModal(); selectSummaryChartMonth(appState.selectedMonth); break;
+        default: closeModal();
       }
+    }
+
+    function finoraTourResolve(step) {
+      let el = null;
+      if (step.sel) el = document.querySelector(step.sel);
+      if (!el && step.onclick) {
+        el = [...document.querySelectorAll('[onclick]')].find(n => (n.getAttribute('onclick') || '').includes(step.onclick) && !n.closest('#finora-tour,#finora-tutorials-center'));
+      }
+      if (!el && step.find) {
+        const scope = document.querySelectorAll('#modal-box *, #app-header *, #main-content *');
+        let best = null, bestArea = Infinity;
+        scope.forEach(n => {
+          const txt = (n.innerText || '').trim();
+          if (!txt.includes(step.find)) return;
+          const r = n.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          const area = r.width * r.height;
+          if (area < bestArea) { best = n; bestArea = area; }
+        });
+        el = best;
+      }
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return (r.width > 0 && r.height > 0) ? el : null;
+    }
+
+    function startFinoraTutorial(id) {
+      const tutorial = FINORA_TUTORIALS.find(t => t.id === id) || FINORA_TUTORIALS[0];
+      document.getElementById('finora-tutorials-center')?.remove();
+      if (finoraTourState) endFinoraTour(false, false);
+      finoraTourEnsureStyle();
       const root = document.createElement('div');
       root.id = 'finora-tour';
       root.setAttribute('role', 'dialog');
       root.setAttribute('aria-modal', 'true');
-      root.setAttribute('aria-label', 'Tutorial de bienvenida de FINORA');
+      root.setAttribute('aria-label', `Tutorial de ${tutorial.name} de FINORA`);
       root.innerHTML = `
         <div id="finora-tour-blocker"></div>
         <div id="finora-tour-ring"></div>
@@ -7039,17 +7228,17 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           <h4 id="finora-tour-title"></h4>
           <p id="finora-tour-text"></p>
           <div id="finora-tour-actions">
-            <button type="button" id="finora-tour-skip">Saltar</button>
+            <button type="button" id="finora-tour-skip">Salir</button>
             <button type="button" id="finora-tour-back">Atrás</button>
             <button type="button" id="finora-tour-next">Siguiente</button>
           </div>
         </div>`;
       document.body.appendChild(root);
-      finoraTourState = { steps, index: 0, root, timer: null };
-      root.querySelector('#finora-tour-skip').addEventListener('click', endFinoraTour);
+      finoraTourState = { tutorial, steps: tutorial.steps, index: 0, root, timer: null };
+      root.querySelector('#finora-tour-skip').addEventListener('click', () => endFinoraTour(false, false));
       root.querySelector('#finora-tour-back').addEventListener('click', () => showFinoraTourStep(finoraTourState.index - 1));
       root.querySelector('#finora-tour-next').addEventListener('click', () => {
-        if (finoraTourState.index >= finoraTourState.steps.length - 1) endFinoraTour();
+        if (finoraTourState.index >= finoraTourState.steps.length - 1) endFinoraTour(true, true);
         else showFinoraTourStep(finoraTourState.index + 1);
       });
       document.addEventListener('keydown', finoraTourKeys);
@@ -7059,34 +7248,35 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       showFinoraTourStep(0);
     }
 
+    function startFinoraTour() { openFinoraTutorialCenter(); }
+
     function finoraTourKeys(event) {
       if (!finoraTourState) return;
-      if (event.key === 'Escape') endFinoraTour();
+      if (event.key === 'Escape') endFinoraTour(false, false);
       else if (event.key === 'ArrowRight') document.getElementById('finora-tour-next')?.click();
       else if (event.key === 'ArrowLeft') document.getElementById('finora-tour-back')?.click();
     }
 
     function showFinoraTourStep(index) {
       if (!finoraTourState) return;
-      // Salta pasos cuyo elemento ya no exista o no se vea.
       let i = Math.max(0, Math.min(index, finoraTourState.steps.length - 1));
       const direction = index >= finoraTourState.index ? 1 : -1;
+      let target = null;
       while (i >= 0 && i < finoraTourState.steps.length) {
-        const el = document.querySelector(finoraTourState.steps[i].selector);
-        const r = el?.getBoundingClientRect();
-        if (el && r.width > 0 && r.height > 0) break;
+        finoraTourPrepare(finoraTourState.steps[i]);
+        target = finoraTourResolve(finoraTourState.steps[i]);
+        if (target) break;
         i += direction;
       }
-      if (i < 0 || i >= finoraTourState.steps.length) return endFinoraTour();
+      if (i < 0 || i >= finoraTourState.steps.length) return endFinoraTour(false, true);
       finoraTourState.index = i;
       const step = finoraTourState.steps[i];
-      document.getElementById('finora-tour-count').textContent = `Paso ${i + 1} de ${finoraTourState.steps.length}`;
+      document.getElementById('finora-tour-count').textContent = `${finoraTourState.tutorial.icon} Tutorial ${finoraTourState.tutorial.name} • Paso ${i + 1} de ${finoraTourState.steps.length}`;
       document.getElementById('finora-tour-title').textContent = step.title;
       document.getElementById('finora-tour-text').textContent = step.text;
       document.getElementById('finora-tour-back').disabled = i === 0;
-      document.getElementById('finora-tour-next').textContent = i === finoraTourState.steps.length - 1 ? 'Terminar' : 'Siguiente';
-      const target = document.querySelector(step.selector);
-      target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      document.getElementById('finora-tour-next').textContent = i === finoraTourState.steps.length - 1 ? 'Terminar ✓' : 'Siguiente';
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
       setTimeout(positionFinoraTour, 80);
       setTimeout(positionFinoraTour, 380);
       document.getElementById('finora-tour-next')?.focus({ preventScroll: true });
@@ -7095,7 +7285,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     function positionFinoraTour() {
       if (!finoraTourState) return;
       const step = finoraTourState.steps[finoraTourState.index];
-      const target = document.querySelector(step.selector);
+      const target = finoraTourResolve(step);
       const ring = document.getElementById('finora-tour-ring');
       const card = document.getElementById('finora-tour-card');
       if (!target || !ring || !card) return;
@@ -7106,36 +7296,39 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       ring.style.top = `${r.top - pad}px`;
       ring.style.width = `${r.width + pad * 2}px`;
       ring.style.height = `${r.height + pad * 2}px`;
-      const cardW = Math.min(320, window.innerWidth - 24);
-      const cardH = card.offsetHeight || 190;
+      const cardW = Math.min(330, window.innerWidth - 24);
+      const cardH = card.offsetHeight || 210;
       let left = r.left + r.width / 2 - cardW / 2;
       left = Math.max(12, Math.min(left, window.innerWidth - cardW - 12));
       const spaceBelow = window.innerHeight - r.bottom;
-      let top = spaceBelow > cardH + 28 ? r.bottom + 16 : r.top - cardH - 16;
+      const spaceAbove = r.top;
+      let top = spaceBelow >= cardH + 28 ? r.bottom + 16 : (spaceAbove >= cardH + 28 ? r.top - cardH - 16 : (spaceBelow > spaceAbove ? window.innerHeight - cardH - 12 : 12));
       top = Math.max(12, Math.min(top, window.innerHeight - cardH - 12));
       card.style.left = `${left}px`;
       card.style.top = `${top}px`;
     }
 
-    function endFinoraTour() {
-      try { localStorage.setItem(FINORA_TOUR_KEY, '1'); } catch (e) {}
-      if (!finoraTourState) return;
-      clearInterval(finoraTourState.timer);
-      document.removeEventListener('keydown', finoraTourKeys);
-      window.removeEventListener('resize', positionFinoraTour);
-      window.removeEventListener('scroll', positionFinoraTour, true);
-      finoraTourState.root.remove();
-      finoraTourState = null;
+    function endFinoraTour(completed = false, backToCenter = false) {
+      if (finoraTourState) {
+        if (completed) finoraSaveTutorialProgress({ [finoraTourState.tutorial.id]: true, centerSeen: true });
+        clearInterval(finoraTourState.timer);
+        document.removeEventListener('keydown', finoraTourKeys);
+        window.removeEventListener('resize', positionFinoraTour);
+        window.removeEventListener('scroll', positionFinoraTour, true);
+        finoraTourState.root.remove();
+        finoraTourState = null;
+      }
+      closeModal();
+      if (backToCenter) setTimeout(openFinoraTutorialCenter, 250);
     }
 
     function maybeStartFinoraTour(attempt = 0) {
-      try { if (localStorage.getItem(FINORA_TOUR_KEY)) return; } catch (e) { return; }
+      if (finoraTutorialProgress().centerSeen) return;
       const modal = document.getElementById('modal-backdrop');
       const modalOpen = modal && !modal.classList.contains('hidden');
       if (modalOpen && attempt < 6) return setTimeout(() => maybeStartFinoraTour(attempt + 1), 2000);
-      if (!modalOpen) startFinoraTour();
+      if (!modalOpen) openFinoraTutorialCenter();
     }
-
     Object.assign(window, {
       switchTab,
       selectMonth,
@@ -7197,6 +7390,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       saveProfileName,
       openSettingsModal,
       startFinoraTour,
+      startFinoraTutorial,
+      openFinoraTutorialCenter,
       saveGeminiKeyFromSettings,
       toggleThemeMode,
       handleThemeBgImageFile,
