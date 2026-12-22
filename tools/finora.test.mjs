@@ -630,7 +630,7 @@ test('IA: crear sin límite o sin nombre da error claro, no genérico', () => {
   assert.match(withDays.text, /corte día 3 · pago día 13/);
   assert.doesNotMatch(withDays.text, /no dijiste/);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['crear por chat una tarjeta de crédito', 'Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125', 'si ya existe una con ese nombre no la duplica']) {
+  for (const topic of ['crear por chat una tarjeta de crédito', 'Siempre te muestra vista previa antes de guardar', 'si ya existe una con ese nombre no la duplica']) {
     assert.ok(allText.includes(topic), `tutorial IA crear sin «${topic}»`);
   }
 });
@@ -693,7 +693,7 @@ test('IA: Gemini 404 en un modelo prueba el siguiente; diagnóstico compacto', a
   assert.match(html, /max-h-\[46vh\]/);
   assert.doesNotMatch(html, /Liquidez actual en débito:/);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['ponle el día 15 y pago día 28', 'corrígela por el mismo chat sin guardar todavía', 'resumen del diagnóstico es compacto']) {
+  for (const topic of ['corrígela por el mismo chat sin guardar todavía', 'resumen del diagnóstico es compacto']) {
     assert.ok(allText.includes(topic), `tutorial IA corrección sin «${topic}»`);
   }
 });
@@ -725,7 +725,7 @@ test('IA: saludos y «¿qué haces?» en local, vista previa pendiente se conser
   assert.equal(bbva.cutDay, 10);
   assert.equal(bbva.payDay, 20);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['«¿qué haces?» o «ayuda» te los responde en local sin Gemini', 'vista previa pendiente no se pierde']) {
+  for (const topic of ['Saludos y preguntas casuales te los responde en local sin Gemini', 'vista previa pendiente no se pierde']) {
     assert.ok(allText.includes(topic), `tutorial IA casual sin «${topic}»`);
   }
 });
@@ -989,6 +989,19 @@ test('IA30-30 estados «aún no lo recibí»/«no lo he recibido», monto $0 y G
   assert.equal(gem.ok, true);
   assert.equal(calls.length, 2);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  assert.ok(allText.includes('interrupciones como «jajaja» o «espera»'), 'tutorial IA interrupciones');
-  assert.ok(allText.includes('«límite 2000»'), 'tutorial IA dato faltante');
+  assert.ok(allText.includes('También entiende interrupciones sin perderla'), 'tutorial IA interrupciones');
+  assert.ok(allText.includes('si le falta un dato al crear algo se lo respondes en el siguiente mensaje'), 'tutorial IA dato faltante');
+});
+
+test('IA: presentación corta y respuestas casuales sin ejemplos personales', () => {
+  const w = makeWorld();
+  assert.match(html, /Hola, soy FINORA IA\. Puedo registrar movimientos y crear tarjetas, cuentas y categorías\. Antes de guardar te muestro una vista previa para que confirmes\./);
+  assert.match(html, /placeholder="Escribe tu mensaje\.\.\."/);
+  for (const msg of ['Hola', 'Que haces?', 'ayuda', 'Quien eres?', 'que puedes hacer']) {
+    const r = w.parseAndCreateLocalAITransaction(msg);
+    assert.ok(r && r.text.length < 220, `respuesta breve: ${msg}`);
+    assert.doesNotMatch(r.text, /BBVA|suegra|día 15|día 28|Gasto de \d+|comida con Mercado Pago|por ejemplo|ej\./i, `sin ejemplos: ${msg}`);
+  }
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
+  assert.doesNotMatch(allText, /BBVA|suegra|ponle el día 15/i, 'tutorial IA sin ejemplos personales');
 });

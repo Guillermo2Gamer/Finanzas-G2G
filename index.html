@@ -7024,7 +7024,7 @@
       if (aiChatHistory.length === 0) {
         aiChatHistory.push({
           role: 'assistant',
-          text: 'Hola, soy FINORA IA. Puedes pedirme registrar movimientos (ej. "Gasto de 280 en comida con Mercado Pago") o crear una tarjeta, cuenta o categoría (ej. "Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125"). Si no dices fecha, uso hoy, no el mes que estés viendo. Nunca asumo si ya lo recibiste o pagaste, y para crear algo siempre te muestro vista previa antes de guardar. Si quieres corregir esa vista previa, dime por ejemplo «ponle el día 15 y pago día 28» y la actualizo sin guardar todavía.'
+          text: 'Hola, soy FINORA IA. Puedo registrar movimientos y crear tarjetas, cuentas y categorías. Antes de guardar te muestro una vista previa para que confirmes.'
         });
       }
 
@@ -7064,7 +7064,7 @@
             </div>
 
             <form onsubmit="sendAIChatMessage(event)" class="flex items-center gap-2 pt-1">
-              <input type="text" id="ai-chat-input" placeholder="Ej. Gasto de 450 en súper hoy..." autocomplete="off"
+              <input type="text" id="ai-chat-input" placeholder="Escribe tu mensaje..." autocomplete="off"
                 class="glass-input flex-1 px-3.5 py-2.5 rounded-xl text-xs" />
               <button type="submit" id="btn-send-ai" class="p-2.5 rounded-xl bg-gradient-to-br from-electricBlue to-violetAccent text-white shadow-md active:scale-95 transition shrink-0" aria-label="Enviar">
                 <i data-lucide="send" class="w-4 h-4"></i>
@@ -7381,9 +7381,9 @@
 
       if (isCredit) {
         const name = finoraAIEntityName(promptText, /tarjeta\s+(?:de\s+)?cr[eé]dito|tdc/i);
-        if (!name) return { error: 'No guardé nada todavía: me falta el nombre de la tarjeta de crédito. Dime el nombre y su límite, por ejemplo: «BBVA con límite de $2,000».', draft: { kind: 'credit-card', name: '' } };
+        if (!name) return { error: 'No guardé nada todavía: me falta el nombre de la tarjeta de crédito. Dime el nombre y su límite.', draft: { kind: 'credit-card', name: '' } };
         const limit = finoraAIEntityAmount(norm, 'tope\\s*(?:limite)?|limite\\s*(?:de\\s*credito)?|credito\\s+de');
-        if (!limit || limit <= 0) return { error: `No guardé nada todavía: para crear la tarjeta de crédito «${name}» me falta su límite. Dime solo el límite, por ejemplo: «límite 2000», y te muestro la vista previa.`, draft: { kind: 'credit-card', name } };
+        if (!limit || limit <= 0) return { error: `No guardé nada todavía: para crear la tarjeta de crédito «${name}» me falta su límite. Dime solo el límite y te muestro la vista previa.`, draft: { kind: 'credit-card', name } };
         const used = finoraAIEntityAmount(norm, 'me\\s+he\\s+gastado|ya\\s+gaste|gastado|usado|deuda\\s*(?:actual)?|debo') ?? 0;
         const cutM = norm.match(/\bcorte\s*(?:el\s*)?(?:dia\s*)?(\d{1,2})\b/);
         const payM = norm.match(/\bpago\s*(?:el\s*)?(?:dia\s*)?(\d{1,2})\b/);
@@ -7402,7 +7402,7 @@
 
       if (isCategory) {
         const name = finoraAIEntityName(promptText, /categor[ií]a\s+(?:de\s+(?:gasto|ingreso)\s+)?/i);
-        if (!name) return { error: 'No guardé nada todavía: me falta el nombre de la categoría. Dime el nombre, por ejemplo: «Mascotas de gasto».', draft: { kind: 'category', name: '' } };
+        if (!name) return { error: 'No guardé nada todavía: me falta el nombre de la categoría. Dime el nombre y si es de gasto o ingreso.', draft: { kind: 'category', name: '' } };
         const type = /\bingreso\b/.test(norm) ? 'income' : 'expense';
         if (!/\b(gasto|ingreso)\b/.test(norm)) warnings.push('no dijiste si es de gasto o de ingreso; propongo gasto, editable después en Categorías');
         const budget = finoraAIEntityAmount(norm, 'presupuesto(?:\\s+mensual)?|limite\\s+mensual|tope\\s+mensual');
@@ -7413,7 +7413,7 @@
       }
 
       const name = finoraAIEntityName(promptText, /(?:tarjeta|cuenta)\s+(?:de\s+)?(?:d[eé]bito|ahorro)?/i);
-      if (!name) return { error: 'No guardé nada todavía: me falta el nombre de la cuenta o tarjeta de débito. Dime el nombre y su saldo, por ejemplo: «BBVA con saldo de $500».', draft: { kind: 'debit-account', name: '' } };
+      if (!name) return { error: 'No guardé nada todavía: me falta el nombre de la cuenta o tarjeta de débito. Dime el nombre y su saldo.', draft: { kind: 'debit-account', name: '' } };
       const balance = finoraAIEntityAmount(norm, 'saldo(?:\\s+actual)?|tengo') ?? 0;
       if (appState.debitAccounts.some(a => finoraNormText(a.name) === finoraNormText(name))) {
         return { error: `No guardé nada: ya tienes una cuenta llamada «${name}», no la dupliqué. Si quieres cambiar su saldo, edítala en Cuentas.` };
@@ -7677,7 +7677,7 @@
           if (name && limit > 0) synthetic = `Crea una tarjeta de crédito ${name} con límite de ${limit}`;
           else if (name && !draft.name) {
             pendingAIAction.draft = { kind: 'credit-card', name };
-            return { text: `Va, «${name}». Todavía no guardé nada: ¿cuál es su límite? Dime por ejemplo: «límite 2000».` };
+            return { text: `Va, «${name}». Todavía no guardé nada: ¿cuál es su límite?` };
           }
         } else if (draft.kind === 'category') {
           const name = finoraAIEntityName(promptText, /^\s*(?:se\s+llama|llamad[ao])?\s*/i);
@@ -7797,7 +7797,7 @@
     // («hola, gasto de 200…» sigue su camino normal).
     function finoraAICasualReply(promptText) {
       const norm = finoraNormText(promptText).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
-      const help = 'Puedo registrar movimientos («Gasto de 200 en comida con Mercado Pago»), crear tarjetas, cuentas y categorías con vista previa, y corregir esa vista previa por chat («ponle el día 15 y pago día 28»).';
+      const help = 'Puedo registrar movimientos, crear tarjetas, cuentas y categorías, y corregir la vista previa por chat antes de guardar.';
       if (/^(hola|buenas|hey|que tal|buenos dias|buenas tardes|buenas noches)( finora| ia)?$/.test(norm)) {
         return `¡Hola! Soy FINORA IA. ${help}`;
       }
@@ -7861,7 +7861,7 @@
       if (!actions.length) {
         if (/\b(gasto|gaste|ingreso|recibi|pague)\b/.test(finoraNormText(promptText))
           && /(?:\$\s*0+(?:[.,]0+)?\b|\bde\s+0+(?:[.,]0+)?\b)/.test(finoraNormText(promptText))) {
-          return { text: 'No guardé nada: el monto es $0. Dime el monto real, por ejemplo: «Gasto de 200 en comida con Mercado Pago».' };
+          return { text: 'No guardé nada: el monto es $0. Dime el monto real.' };
         }
         return null;
       }
@@ -7928,14 +7928,14 @@
             `Liquidez débito=${formatCurrency(appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0))}, Deuda TDC=${formatCurrency(appState.creditCards.reduce((s, c) => s + (Number(c.used) || 0), 0))}.`,
             `Cuentas existentes: ${accountNames}. Categorías existentes: ${categoryNames}. Nunca inventes cuentas ni categorías que no estén en esas listas.`,
             'Si el usuario pide registrar un movimiento y no se pudo interpretar con seguridad, NO digas que lo guardaste: pide monto, concepto, cuenta y fecha (si no dice fecha, es hoy). Nunca asumas que ya lo recibió o pagó: si no dice explícitamente ya recibí/ya pagué, o pendiente/futuro, pregunta ¿Ya lo recibiste/pagaste o aún no? antes de guardar.',
-            'Crear tarjetas de crédito/débito, cuentas y categorías lo hace el motor local de FINORA con vista previa y confirmación; tú NO puedes crearlas ni decir que las creaste. Si pide crear algo y falta un dato, pide exactamente ese dato: nombre y límite (y usado, corte y pago si los tiene) para crédito, nombre y saldo para débito/cuenta, nombre y si es gasto o ingreso para categoría. Ejemplo: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125».'
+            'Crear tarjetas de crédito/débito, cuentas y categorías lo hace el motor local de FINORA con vista previa y confirmación; tú NO puedes crearlas ni decir que las creaste. Si pide crear algo y falta un dato, pide exactamente ese dato: nombre y límite (y usado, corte y pago si los tiene) para crédito, nombre y saldo para débito/cuenta, nombre y si es gasto o ingreso para categoría.'
           ].join('\n');
           const gem = await finoraGeminiGenerate({
             contents: [{ parts: [{ text: `${contextSummary}\n\nUsuario: ${text}` }] }]
           });
           const aiReply = finoraGeminiText(gem.data).trim();
           if (!gem.ok || !aiReply) {
-            aiChatHistory.push({ role: 'assistant', text: `Gemini no respondió${gem.status ? ` (HTTP ${gem.status})` : ''} y no guardé nada.${[400, 401, 403].includes(gem.status) ? ' Revisa tu API Key en Ajustes, o' : ' Inténtalo otra vez, o'} dime el movimiento y lo hago local: «Gasto de 200 en comida con Mercado Pago».` });
+            aiChatHistory.push({ role: 'assistant', text: `Gemini no respondió${gem.status ? ` (HTTP ${gem.status})` : ''} y no guardé nada.${[400, 401, 403].includes(gem.status) ? ' Revisa tu API Key en Ajustes, o' : ' Inténtalo otra vez, o'} dime el movimiento y lo hago local.` });
           } else {
             aiChatHistory.push({ role: 'assistant', text: aiReply });
           }
@@ -7946,7 +7946,7 @@
         const current = finoraAICurrentMonthInfo();
         const totalDebit = appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
         const totalDebt = appState.creditCards.reduce((s, c) => s + (Number(c.used) || 0), 0);
-        const fallbackReply = `En ${MONTH_NAMES_FULL[current.month]} ${current.year} (mes actual) tienes ingresos por ${formatCurrency(current.proj.monthIncome)}, gastos por ${formatCurrency(current.proj.monthExpense)}, liquidez en débito de ${formatCurrency(totalDebit)} y deuda en TDC de ${formatCurrency(totalDebt)}. Para registrar, dime por ejemplo: «Gasto de 200 en comida con Mercado Pago».`;
+        const fallbackReply = `En ${MONTH_NAMES_FULL[current.month]} ${current.year} (mes actual) tienes ingresos por ${formatCurrency(current.proj.monthIncome)}, gastos por ${formatCurrency(current.proj.monthExpense)}, liquidez en débito de ${formatCurrency(totalDebit)} y deuda en TDC de ${formatCurrency(totalDebt)}.`;
         aiChatHistory.push({ role: 'assistant', text: fallbackReply });
       }
 
@@ -9064,7 +9064,7 @@
         { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Guardar Perfil aplica el nombre nuevo. La foto se actualiza en cuanto la subes. Todo queda guardado en tu cuenta si estás en Nube Activa.' },
         { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube, o abres el cierre de sesión, donde eliges conservar o borrar los datos de este dispositivo. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
         { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'Junto a Google está el botón verde de WhatsApp para dictarle a Muse tus gastos e ingresos y que los registre en tu FINORA. A su lado, la estrella abre el Asistente IA dentro de la app.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje: «Gasto de 200 en comida con Mercado Pago» o «Ingreso de 100 de suegra en efectivo». Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices, por ejemplo «ya recibí» o «ya pagué»; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125», «Crea una cuenta BBVA con saldo de $500» o «Crea una categoría de gasto Mascotas». Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía: «ponle el día 15 y pago día 28», «mejor límite 3,000» o «monto 150», y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Saludos y preguntas casuales como «hola», «¿qué haces?» o «ayuda» te los responde en local sin Gemini, y si tienes una vista previa pendiente no se pierde: te la recuerda para confirmar o cancelar. También entiende interrupciones como «jajaja» o «espera» sin perderla, y si le falta un dato al crear algo (por ejemplo el límite de una tarjeta) se lo respondes en el siguiente mensaje («límite 2000») y te muestra la vista previa. Nada se guarda sin tu sí.' },
+        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje lo que quieres registrar o crear. Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría. Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Saludos y preguntas casuales te los responde en local sin Gemini, y si tienes una vista previa pendiente no se pierde: te la recuerda para confirmar o cancelar. También entiende interrupciones sin perderla, y si le falta un dato al crear algo se lo respondes en el siguiente mensaje y te muestra la vista previa. Nada se guarda sin tu sí.' },
         { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Recuerda: icono y nombre son tu perfil visible; Nube Activa significa datos sincronizados con tu cuenta de Google; Modo Local significa datos solo en este dispositivo. Si cambias de celular, inicia sesión con Google y todo vuelve.' }
       ]}
     ];
