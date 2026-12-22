@@ -2683,6 +2683,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         notificationsEnabled: false,
         notificationAdvanceDays: 3,
         dismissedNotificationKeys: {},
+        categoryBudgets: {},
         lastNotifiedDate: '',
         lastUpdated: Date.now()
       };
@@ -2741,7 +2742,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         goals: Array.isArray(data.goals) ? data.goals : [],
         reminders: Array.isArray(data.reminders) ? data.reminders : [],
         notificationAdvanceDays: [1, 3, 7].includes(Number(data.notificationAdvanceDays)) ? Number(data.notificationAdvanceDays) : 3,
-        dismissedNotificationKeys: normalizeDismissedNotificationKeys(data.dismissedNotificationKeys)
+        dismissedNotificationKeys: normalizeDismissedNotificationKeys(data.dismissedNotificationKeys),
+        categoryBudgets: normalizeCategoryBudgets(data.categoryBudgets)
       };
     }
 
@@ -3130,6 +3132,22 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     function isOccurrenceConfirmed(tx, occurrenceDate) {
+      if (modalTxType === 'expense') {
+        const prevTx = editId ? appState.transactions.find(t => t.id === editId) : null;
+        const changed = !prevTx || prevTx.title !== title || Number(prevTx.amount) !== amount
+          || prevTx.date !== date || prevTx.accountId !== accountId || (prevTx.accountType || 'debit') !== accountType;
+        if (changed) {
+          const dups = finoraFindDuplicateCandidates({ type: modalTxType, title, amount, accountType, accountId, date }, editId);
+          if (dups.length) {
+            const detail = dups.slice(0, 3).map(o => `• ${o.title} ${formatCurrency(o.amount)} (${o.occurrenceDate})`).join('\n');
+            if (!window.confirm(`⚠ Posible duplicado: ya tienes un gasto igual cerca de esta fecha:\n${detail}\n\n¿Guardar de todos modos?`)) {
+              if (submitBtn) submitBtn.disabled = false;
+              return;
+            }
+          }
+        }
+      }
+
       if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
       const key = getOccurrenceKey(tx.id, occurrenceDate);
       if (key in appState.confirmedOccurrences) {
@@ -3988,6 +4006,249 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
     }
 
+
+    // ===== Fase 4: presupuesto por categoría, filtros, duplicados, foto de ticket =====
+    let finoraTxFilters = { account: '', category: '', min: '', max: '', month: '' };
+    let finoraFiltersOpen = false;
+    let finoraTicketThumb = '';
+
+    function normalizeCategoryBudgets(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+      const clean = {};
+      Object.entries(value).forEach(([k, v]) => {
+        const n = Math.round((Number(v) || 0) * 100) / 100;
+        if (k && n > 0) clean[k] = n;
+      });
+      return clean;
+    }
+    function finoraCategoryBudget(catId) {
+      return Number(appState.categoryBudgets?.[catId]) || 0;
+    }
+    function finoraCategorySpent(catId, year, month) {
+      return getMonthOccurrences(year, month)
+        .filter(o => o.type === 'expense' && o.categoryId === catId)
+        .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+    }
+    function finoraBudgetStatus(catId, year, month) {
+      const limit = finoraCategoryBudget(catId);
+      const spent = finoraCategorySpent(catId, year, month);
+      const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+      return { limit, spent, pct, level: limit <= 0 ? 'none' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok' };
+    }
+    function setCategoryBudget(catId, value) {
+      if (!appState.categoryBudgets || typeof appState.categoryBudgets !== 'object') appState.categoryBudgets = {};
+      const n = Math.round((parseFloat(value) || 0) * 100) / 100;
+      if (n > 0) appState.categoryBudgets[catId] = n; else delete appState.categoryBudgets[catId];
+      saveState();
+      renderAll();
+      showToast(n > 0 ? 'Presupuesto guardado' : 'Presupuesto quitado', 'success');
+    }
+
+    function finoraFiltersActive() {
+      return Boolean(finoraTxFilters.account || finoraTxFilters.category || finoraTxFilters.min !== '' || finoraTxFilters.max !== '' || finoraTxFilters.month);
+    }
+    function toggleFinoraFilters() { finoraFiltersOpen = !finoraFiltersOpen; renderMainView(); }
+    function setFinoraTxFilter(key, value) { finoraTxFilters[key] = value; renderMainView(); }
+    function clearFinoraTxFilters() {
+      finoraTxFilters = { account: '', category: '', min: '', max: '', month: '' };
+      appState.calendarSearch = '';
+      renderMainView();
+    }
+    function finoraTxMatchesFilters(o, q) {
+      const f = finoraTxFilters;
+      const amount = Number(o.amount) || 0;
+      if (f.account && `${o.accountType || 'debit'}:${o.accountId}` !== f.account) return false;
+      if (f.category && o.categoryId !== f.category) return false;
+      if (f.min !== '' && amount < Number(f.min)) return false;
+      if (f.max !== '' && amount > Number(f.max)) return false;
+      if (q) {
+        const cat = appState.categories.find(c => c.id === o.categoryId);
+        const acc = appState.debitAccounts.find(a => a.id === o.accountId) || appState.creditCards.find(c => c.id === o.accountId);
+        const hay = finoraNormText(`${o.title || ''} ${cat?.name || ''} ${acc?.name || ''} ${amount}`);
+        if (!hay.includes(finoraNormText(q))) return false;
+      }
+      return true;
+    }
+    function finoraFiltersHtml(resultCount) {
+      if (!finoraFiltersOpen) return '';
+      const f = finoraTxFilters;
+      const accOpts = [...appState.debitAccounts.map(a => [`debit:${a.id}`, a.name]), ...appState.creditCards.map(c => [`credit:${c.id}`, c.name])];
+      const sel = 'glass-input px-2 py-1.5 rounded-xl text-[11px] min-w-0';
+      return `<div class="glass-card rounded-2xl px-2.5 py-2 flex flex-wrap items-center gap-1.5">
+        <select aria-label="Filtrar por cuenta" onchange="setFinoraTxFilter('account', this.value)" class="${sel} flex-1">
+          <option value="">Cuenta: todas</option>
+          ${accOpts.map(([v, l]) => `<option value="${v}" ${f.account === v ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}
+        </select>
+        <select aria-label="Filtrar por categoría" onchange="setFinoraTxFilter('category', this.value)" class="${sel} flex-1">
+          <option value="">Categoría: todas</option>
+          ${appState.categories.map(c => `<option value="${c.id}" ${f.category === c.id ? 'selected' : ''}>${escapeHTML(c.name)}</option>`).join('')}
+        </select>
+        <input type="number" min="0" step="0.01" placeholder="Mín $" value="${escapeHTML(f.min)}" onchange="setFinoraTxFilter('min', this.value)" class="${sel} w-[76px]" />
+        <input type="number" min="0" step="0.01" placeholder="Máx $" value="${escapeHTML(f.max)}" onchange="setFinoraTxFilter('max', this.value)" class="${sel} w-[76px]" />
+        <input type="month" aria-label="Filtrar por mes" value="${escapeHTML(f.month)}" onchange="setFinoraTxFilter('month', this.value)" class="${sel}" />
+        <span class="text-[10px] text-zinc-400 font-bold">${resultCount} resultado${resultCount === 1 ? '' : 's'}</span>
+        <button type="button" onclick="clearFinoraTxFilters()" class="px-2 py-1.5 rounded-xl bg-white/5 text-[11px] font-bold text-zinc-300">Limpiar</button>
+      </div>`;
+    }
+
+    // Posibles duplicados del mes elegido: mismo monto y misma cuenta el mismo día.
+    function finoraDuplicateGroups(year = appState.selectedYear, month = appState.selectedMonth) {
+      const groups = new Map();
+      getMonthOccurrences(year, month).filter(o => o.type === 'expense').forEach(o => {
+        const key = `${o.occurrenceDate}|${Math.round((Number(o.amount) || 0) * 100)}|${o.accountType || 'debit'}:${o.accountId}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(o);
+      });
+      return [...groups.values()].filter(g => g.length >= 2)
+        .sort((a, b) => a[0].occurrenceDate.localeCompare(b[0].occurrenceDate));
+    }
+    function finoraDuplicatesRowHtml() {
+      const groups = finoraDuplicateGroups();
+      if (!groups.length) return '';
+      const first = groups[0][0];
+      const acc = appState.debitAccounts.find(a => a.id === first.accountId) || appState.creditCards.find(c => c.id === first.accountId);
+      const extra = groups.length > 1 ? ` · +${groups.length - 1} grupo${groups.length > 2 ? 's' : ''} más` : '';
+      return `<button type="button" onclick="openFinoraDuplicatesModal()" class="w-full glass-card rounded-2xl px-3 py-2 flex items-center gap-2 text-left border border-amber-500/40">
+        <span class="text-amber-400 text-sm shrink-0">⚠</span>
+        <span class="text-[11px] font-bold text-amber-300 truncate">Posibles duplicados: ${groups[0].length}× ${formatCurrency(first.amount)} el ${first.day} ${MONTH_NAMES_SHORT[appState.selectedMonth]}${acc ? ` (${escapeHTML(acc.name)})` : ''}${extra}</span>
+        <span class="ml-auto text-zinc-500 shrink-0">›</span>
+      </button>`;
+    }
+    function openFinoraDuplicatesModal() {
+      const groups = finoraDuplicateGroups();
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-extrabold text-white">⚠ Posibles duplicados</h3>
+          <button type="button" onclick="closeModal()" class="p-1.5 rounded-xl bg-white/5 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <p class="text-[11px] text-zinc-400 mb-3">Mismo monto y misma cuenta el mismo día. Toca uno para revisarlo o eliminarlo si fue cobro repetido.</p>
+        <div class="space-y-3">${groups.map(g => `
+          <div class="space-y-1.5">
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">${g.length}× ${formatCurrency(g[0].amount)} · ${g[0].day} ${MONTH_NAMES_FULL[appState.selectedMonth]}</div>
+            ${g.map(o => `<button type="button" onclick="openTransactionModal('${o.id}')" class="w-full glass-pill rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-left">
+              <span class="text-xs font-bold text-white truncate">${escapeHTML(o.title)}</span>
+              <span class="text-xs font-extrabold text-coralAccent shrink-0">-${formatCurrency(o.amount)}</span>
+            </button>`).join('')}
+          </div>`).join('') || '<p class="text-xs text-zinc-400">Sin duplicados en este mes.</p>'}
+        </div>`);
+    }
+    // Al guardar: gasto igual (monto y cuenta o concepto) en ±3 días.
+    function finoraFindDuplicateCandidates(candidate, editId) {
+      if (candidate.type !== 'expense') return [];
+      const candDate = parseLocalDate(candidate.date);
+      const titleNorm = finoraNormText(candidate.title);
+      const seen = new Set();
+      const found = [];
+      for (let off = -1; off <= 1; off++) {
+        const d = new Date(candDate.getFullYear(), candDate.getMonth() + off, 1);
+        getMonthOccurrences(d.getFullYear(), d.getMonth()).forEach(o => {
+          if (o.type !== 'expense' || o.id === editId) return;
+          if (Math.round((Number(o.amount) || 0) * 100) !== Math.round(candidate.amount * 100)) return;
+          const diff = Math.abs(Math.round((parseLocalDate(o.occurrenceDate) - candDate) / 86400000));
+          if (diff > 3) return;
+          const sameAccount = (o.accountType || 'debit') === candidate.accountType && o.accountId === candidate.accountId;
+          const oTitle = finoraNormText(o.title);
+          const sameTitle = Boolean(titleNorm && oTitle && (oTitle === titleNorm || oTitle.includes(titleNorm) || titleNorm.includes(oTitle)));
+          if (!sameAccount && !sameTitle) return;
+          const key = `${o.id}::${o.occurrenceDate}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          found.push(o);
+        });
+      }
+      return found;
+    }
+
+    // Foto de ticket: se lee con Gemini (clave del dispositivo) y NO se guarda
+    // la imagen ni en la nube ni en el estado; solo rellena el formulario.
+    function finoraParseTicketResponse(text) {
+      const raw = String(text || '').replace(/```json|```/gi, '').trim();
+      const start = raw.indexOf('{'); const end = raw.lastIndexOf('}');
+      if (start < 0 || end <= start) return null;
+      try {
+        const data = JSON.parse(raw.slice(start, end + 1));
+        const amount = Math.round((parseFloat(String(data.amount ?? data.monto ?? '').replace(/[^0-9.]/g, '')) || 0) * 100) / 100;
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(data.date || data.fecha || '') ? (data.date || data.fecha) : '';
+        return {
+          amount: amount > 0 ? amount : null,
+          title: String(data.title || data.concepto || data.comercio || '').trim().slice(0, 60),
+          date,
+          categoryGuess: String(data.category || data.categoria || '').trim()
+        };
+      } catch (_) { return null; }
+    }
+    function finoraTicketStatus(msg, tone = 'text-zinc-400') {
+      const el = document.getElementById('tx-ticket-status');
+      if (el) { el.textContent = msg; el.className = `text-[10px] ${tone}`; }
+    }
+    async function handleFinoraTicketPhoto(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const img = new Image();
+          const url = URL.createObjectURL(file);
+          img.onload = () => {
+            try {
+              const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(img.width * scale));
+              canvas.height = Math.max(1, Math.round(img.height * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              URL.revokeObjectURL(url);
+              resolve(canvas.toDataURL('image/jpeg', 0.82));
+            } catch (e) { reject(e); }
+          };
+          img.onerror = reject;
+          img.src = url;
+        });
+        finoraTicketThumb = dataUrl;
+        const thumb = document.getElementById('tx-ticket-thumb');
+        if (thumb) { thumb.src = dataUrl; thumb.classList.remove('hidden'); }
+        if (!appState.geminiApiKey) {
+          finoraTicketStatus('Foto lista solo en este dispositivo (no se guarda). Para que FINORA la lea, agrega tu clave Gemini en Ajustes; mientras, escribe monto y concepto a mano.', 'text-amber-400');
+          return;
+        }
+        finoraTicketStatus('Leyendo tu ticket…');
+        const base64 = dataUrl.split(',')[1] || '';
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(appState.geminiApiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [
+            { text: 'Lee este ticket de compra en México y responde SOLO un JSON sin explicación: {"amount": total pagado en pesos como número, "title": comercio o concepto corto, "date": "YYYY-MM-DD" o "", "category": una de Comida, Despensa y Súper, Transporte, Servicios y Hogar, Otros}. Si un dato no se ve, usa null o "".' },
+            { inline_data: { mime_type: 'image/jpeg', data: base64 } }
+          ] }] })
+        });
+        const data = await resp.json();
+        const parsed = finoraParseTicketResponse(data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join(''));
+        if (!parsed || (!parsed.amount && !parsed.title)) {
+          finoraTicketStatus('No pude leer el ticket. Escribe monto y concepto a mano; la foto no se guardó.', 'text-amber-400');
+          return;
+        }
+        if (parsed.title) document.getElementById('tx-title').value = parsed.title;
+        if (parsed.amount) { document.getElementById('tx-amount').value = parsed.amount.toFixed(2); onTxSplitTotalInput(); }
+        if (parsed.date) {
+          const dateInput = document.getElementById('tx-start-date');
+          const dateLabel = document.getElementById('dp-label-tx-start-date');
+          if (dateInput) dateInput.value = parsed.date;
+          if (dateLabel) dateLabel.textContent = formatHumanDate(parsed.date);
+        }
+        if (parsed.categoryGuess) {
+          const guess = finoraNormText(parsed.categoryGuess);
+          const cat = appState.categories.find(c => c.type === 'expense' && (finoraNormText(c.name).includes(guess) || guess.includes(finoraNormText(c.name).split(' ')[0])));
+          if (cat) {
+            document.getElementById('tx-category').value = cat.id;
+            const lbl = document.getElementById('dd-label-tx-category');
+            if (lbl) lbl.textContent = `${cat.name} (Gasto)`;
+          }
+        }
+        finoraTicketStatus('Ticket leído: revisa concepto, monto y fecha, y guarda tú. No se guardó nada ni la foto.', 'text-emeraldAccent');
+      } catch (_) {
+        finoraTicketStatus('No se pudo procesar la foto. Escribe el gasto a mano.', 'text-amber-400');
+      }
+    }
+
     function setCalendarMode(mode) {
       appState.calendarMode = mode;
       saveState(true);
@@ -4002,14 +4263,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     function renderCalendarView() {
       const y = appState.selectedYear;
       const m = appState.selectedMonth;
-      const allOccs = getMonthOccurrences(y, m);
-      const q = (appState.calendarSearch || '').trim().toLowerCase();
-      const occs = q
-        ? allOccs.filter(o => {
-            const cat = appState.categories.find(c => c.id === o.categoryId);
-            return (o.title || '').toLowerCase().includes(q) || (cat?.name || '').toLowerCase().includes(q);
-          })
-        : allOccs;
+      const q = (appState.calendarSearch || '').trim();
+      const monthMatch = /^(\d{4})-(\d{2})$/.exec(finoraTxFilters.month || '');
+      const allOccs = monthMatch
+        ? getMonthOccurrences(Number(monthMatch[1]), Number(monthMatch[2]) - 1)
+        : getMonthOccurrences(y, m);
+      const occs = allOccs.filter(o => finoraTxMatchesFilters(o, q));
 
       const controls = `
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4026,10 +4285,14 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <input type="text" value="${escapeHTML(appState.calendarSearch || '')}" oninput="onCalendarSearchInput(this.value)"
               placeholder="Buscar movimiento..." class="glass-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs" />
           </div>
+          <button type="button" onclick="toggleFinoraFilters()" title="Filtros" class="px-2.5 py-1.5 rounded-xl text-xs font-bold shrink-0 ${finoraFiltersActive() ? 'bg-electricBlue text-white' : 'glass-card text-zinc-300'}">
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+          </button>
         </div>
+        ${finoraFiltersHtml(occs.length)}
       `;
 
-      if (appState.calendarMode === 'list') {
+      if (appState.calendarMode === 'list' || monthMatch) {
         const listHtml = occs.length === 0
           ? (appState.transactions.length === 0
               ? finoraEmptyStateHtml('Tu calendario está vacío', 'Agrega tu primer ingreso o gasto, o deja que la configuración inicial cree tu cuenta y tu nómina en 1 minuto.', 'Agregar mi primer movimiento', 'openTransactionModal()')
@@ -4069,7 +4332,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 </div>
               `;
             }).join('');
-        return `${controls}<div class="space-y-2">${listHtml}</div>`;
+        return `${controls}${finoraDuplicatesRowHtml()}<div class="space-y-2">${listHtml}</div>`;
       }
 
       const firstDayWeek = new Date(y, m, 1).getDay();
@@ -4379,15 +4642,32 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
         ${filtered.length === 0 ? finoraEmptyStateHtml('Sin categorías aquí', 'Crea tu primera categoría para ordenar tus movimientos y ver en el Resumen en qué se va tu dinero.', 'Crear categoría', 'openCategoryModal()') : ''}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          ${filtered.map(cat => `
-            <div onclick="openCategoryModal('${cat.id}')" class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition">
-              <div class="flex items-center gap-3 min-w-0">
-                ${renderBadgeVisual(cat)}
-                <span class="text-xs font-bold text-white truncate">${escapeHTML(cat.name)}</span>
+          ${filtered.map(cat => {
+            const b = cat.type === 'expense' ? finoraBudgetStatus(cat.id, appState.selectedYear, appState.selectedMonth) : null;
+            const barColor = b?.level === 'over' ? '#EF4444' : b?.level === 'warn' ? '#F59E0B' : (cat.color || '#22C55E');
+            return `
+            <div class="glass-card rounded-2xl p-3 space-y-2">
+              <div onclick="openCategoryModal('${cat.id}')" class="flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  ${renderBadgeVisual(cat)}
+                  <span class="text-xs font-bold text-white truncate">${escapeHTML(cat.name)}</span>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-zinc-500 shrink-0"></i>
               </div>
-              <i data-lucide="chevron-right" class="w-4 h-4 text-zinc-500 shrink-0"></i>
-            </div>
-          `).join('')}
+              ${b ? `<div class="space-y-1">
+                <div class="flex items-center gap-1.5 text-[10px]">
+                  <span class="text-zinc-400 shrink-0">Presupuesto ${MONTH_NAMES_SHORT[appState.selectedMonth]}:</span>
+                  <b class="${b.level === 'over' ? 'text-coralAccent' : b.level === 'warn' ? 'text-amber-400' : 'text-zinc-200'}">${formatCurrency(b.spent)}</b>
+                  <span class="text-zinc-500">de</span>
+                  <input type="number" min="0" step="1" inputmode="decimal" value="${b.limit || ''}" placeholder="Sin límite"
+                    onclick="event.stopPropagation()" onchange="setCategoryBudget('${cat.id}', this.value)"
+                    class="glass-input w-[84px] px-2 py-1 rounded-lg text-[11px] font-bold" />
+                  ${b.limit > 0 ? `<span class="font-extrabold ${b.level === 'over' ? 'text-coralAccent' : b.level === 'warn' ? 'text-amber-400' : 'text-zinc-400'}">${b.pct}%${b.level === 'over' ? ' · ¡te pasaste!' : b.level === 'warn' ? ' · casi al límite' : ''}</span>` : ''}
+                </div>
+                ${b.limit > 0 ? `<div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, b.pct)}%; background:${barColor}"></div></div>` : ''}
+              </div>` : ''}
+            </div>`;
+          }).join('')}
         </div>
       `;
     }
@@ -4778,6 +5058,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       return `
         ${finoraMeAlcanzaHtml()}
         ${finoraValesHtml()}
+        ${finoraDuplicatesRowHtml()}
         ${appState.transactions.length === 0 ? finoraEmptyStateHtml('Tu resumen nace de tus movimientos', 'Cuando registres ingresos y gastos, aquí verás cuánto entró, cuánto salió y en qué se va tu dinero.', 'Agregar mi primer movimiento', 'openTransactionModal()') : ''}
         <div class="glass-card rounded-3xl p-3.5 space-y-2.5">
           <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl glass-pill">
@@ -5052,6 +5333,21 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         };
         addCardAlert(cc.cutDay, 'cut');
         addCardAlert(cc.payDay, 'pay');
+      });
+
+      // Presupuesto por categoría del mes actual: aviso en campana al 80% y al pasarse.
+      (appState.categories || []).filter(c => c.type === 'expense').forEach(cat => {
+        const b = finoraBudgetStatus(cat.id, today.getFullYear(), today.getMonth());
+        if (b.level !== 'warn' && b.level !== 'over') return;
+        const monthKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+        const dismissKey = `budget:${cat.id}:${monthKey}:${b.level}`;
+        if (dismissedKeys[dismissKey]) return;
+        sections.today.push({
+          id: dismissKey, section: 'today', when: 'Este mes', urgent: b.level === 'over',
+          title: b.level === 'over' ? `Presupuesto excedido: ${cat.name}` : `Presupuesto casi al límite: ${cat.name}`,
+          subtitle: `${formatCurrency(b.spent)} de ${formatCurrency(b.limit)} (${b.pct}%)`,
+          type: 'expense', dismissKey, dateStr: notifDateStr(today), sortKey: notifDateStr(today)
+        });
       });
 
       // Recordatorios personalizados, respetando fecha y hora.
@@ -5887,6 +6183,17 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <input type="number" id="tx-amount" step="0.01" min="0.01" required oninput="onTxSplitTotalInput()" value="${existing ? existing.amount : ''}" placeholder="0.00" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm font-bold" />
           </div>
 
+          <div id="tx-ticket-wrap" class="${modalTxType === 'expense' ? '' : 'hidden'}">
+            <div class="flex items-center gap-2">
+              <label for="tx-ticket-file" id="btn-tx-ticket" class="px-3 py-2 rounded-xl glass-pill text-[11px] font-bold text-zinc-200 cursor-pointer flex items-center gap-1.5 shrink-0">
+                <i data-lucide="camera" class="w-3.5 h-3.5 text-electricBlue"></i> Foto del ticket
+              </label>
+              <input type="file" id="tx-ticket-file" accept="image/*" capture="environment" onchange="handleFinoraTicketPhoto(event)" class="hidden" />
+              <img id="tx-ticket-thumb" alt="Ticket" class="hidden w-9 h-9 rounded-lg object-cover border border-white/15" />
+              <p id="tx-ticket-status" class="text-[10px] text-zinc-400">Se lee y rellena el formulario; la foto no se guarda.</p>
+            </div>
+          </div>
+
           <div>
             <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Cuenta o Tarjeta</label>
             ${renderCustomDropdown('tx-account', accountOptions, defaultAccVal, 'onTxSplitAccountChange()')}
@@ -6062,6 +6369,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         if (catLabel) catLabel.textContent = `${matchingCat.name} (${matchingCat.type === 'income' ? 'Ingreso' : 'Gasto'})`;
       }
       if (type !== 'expense') modalTxSplitEnabled = false;
+      document.getElementById('tx-ticket-wrap')?.classList.toggle('hidden', type !== 'expense');
       updateModalTxConfirmedUI();
       updateModalTxSplitUI();
     }
@@ -8501,7 +8809,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'calendar', find: 'Saldo Proyectado Acumulado', up: 2, title: 'Saldo proyectado', text: 'Es cuánto tendrías acumulado al cerrar el mes elegido si se cumplen los movimientos registrados. Abajo ves Débito Hoy (tu dinero actual en cuentas de débito y efectivo), Balance Mes y Balance del año.' },
         { tab: 'calendar', find: 'Ingresos del Mes', up: 2, title: 'Ingresos y gastos del mes', text: 'Estas dos tarjetas resumen el mes elegido: cuánto entra y cuánto sale en total, incluyendo movimientos pendientes y recurrentes ya programados.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: "setCalendarMode('grid')", title: 'Vista Cuadrícula o Lista', text: 'Cuadrícula muestra el mes completo de un vistazo. Lista muestra cada movimiento en una fila con su día, cuenta, categoría y estado. Cambia entre ambas cuando quieras; es el mismo mes.' },
-        { tab: 'calendar', prep: 'calendarGrid', sel: 'input[placeholder="Buscar movimiento..."]', title: 'Busca un movimiento', text: 'Escribe parte del concepto o de la categoría, por ejemplo «nómina» o «comida», y el calendario filtra solo las coincidencias de ese mes. Borra el texto para ver todo otra vez.' },
+        { tab: 'calendar', prep: 'calendarGrid', sel: 'input[placeholder="Buscar movimiento..."]', title: 'Busca un movimiento', text: 'Escribe parte del concepto, categoría, cuenta o monto, por ejemplo «nómina» o «comida». Con el botón de filtros acotas por cuenta, categoría, monto mínimo/máximo y mes. Limpiar quita todo.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: 'openDayDetailModal(', title: 'Lee cada día', text: 'Cada casilla es un día. Las etiquetas muestran hasta 3 montos: verde si entra, rojo si sale, y ✓ si ya está pagado o recibido. Si hay más, verás «+N». El día de hoy lleva un anillo azul.' },
         { tab: 'calendar', prep: 'dayDetail', sel: '#day-detail-container', title: 'Detalle del día', text: 'Al tocar un día se abre esta ventana con todos sus movimientos: concepto, categoría, cuenta y monto. Toca un movimiento para editarlo. El botón circular de la izquierda marca esa ocurrencia como Pagado o Recibido, o la desmarca.' },
         { tab: 'calendar', prep: 'dayDetail', find: 'Agregar en este día', title: 'Agrega en una fecha exacta', text: 'Con este botón creas un movimiento ya puesto en ese día, sin tener que cambiar la fecha a mano. Sirve igual para hoy, para un pago futuro o para registrar algo que olvidaste.' },
@@ -8509,6 +8817,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-expense', up: 1, place: 'bottom', title: 'Gasto o Ingreso', text: 'Al registrar, primero elige Gasto o Ingreso. Justo debajo está la casilla de confirmación: márcala si ya lo pagaste o ya lo recibiste; si es un plan futuro, déjala sin marcar y quedará Pendiente.' },
         { tab: 'calendar', prep: 'txNew', sel: '#tx-title', title: 'Concepto y monto', text: 'Escribe un concepto claro, por ejemplo «Súper», «Nómina» o «Pago tarjeta Nu», y el monto en pesos. Un buen concepto hace que luego encuentres el movimiento con el buscador.' },
         { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-ticket', title: 'Foto del ticket', text: 'Toca Foto del ticket y toma o elige la foto: con tu clave Gemini en Ajustes, FINORA lee monto, comercio y fecha y rellena el formulario para que revises y guardes tú. La foto no se guarda en la nube. Sin clave, escribe el gasto a mano.' },
+        { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'Posibles duplicados', text: 'Si el mismo monto se repite el mismo día en la misma cuenta, como un cobro triplicado de vending, FINORA te avisa en una fila amarilla en Lista y Resumen. Tócala para revisar cada uno. Y al guardar un gasto igual a otro cercano, te pregunta antes.' },
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-split', title: 'Pago dividido', text: 'Si un gasto lo pagaste con 2 cuentas o tarjetas, activa Pago dividido: elige la segunda cuenta y cuánto salió de cada una. FINORA lo guarda como un solo movimiento, descuenta cada parte de su cuenta y en la lista verás ambas partes.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
         { tab: 'calendar', sel: 'button[aria-label="Nuevo movimiento"]', title: 'El botón +', text: 'Este botón flotante siempre está a la mano, en cualquier pestaña, para registrar un gasto o ingreso en segundos. Y recuerda: también puedes dictárselo a Muse por WhatsApp.' }
@@ -8536,7 +8846,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'summary', find: 'Comparativa Mensual', title: 'Gráfica mensual', text: 'Cada mes tiene dos barras: verde de ingresos y roja de gastos. De un vistazo ves tus meses fuertes y tus meses de gasto alto dentro del año elegido.' },
         { tab: 'summary', onclick: 'selectSummaryChartMonth(', title: 'Toca un mes para bajar al detalle', text: 'Al tocar un mes de la gráfica se abre su desglose por semanas, con ingresos y gastos de cada semana. Es el camino rápido de «este mes gasté mucho» a «fue en esta semana».' },
         { tab: 'summary', prep: 'summaryDrill', find: 'Semanas de', title: 'Semanas y días', text: 'Toca una semana y luego un día para ver los movimientos exactos de ese día. Tocar un movimiento lo abre para editarlo, igual que en el Calendario. Con Cerrar desglose vuelves a la gráfica.' },
-        { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo: cada categoría con su monto y porcentaje del gasto total. Si una categoría se come tu presupuesto, aquí se nota primero.' },
+        { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo: cada categoría con su monto y porcentaje del gasto total. El presupuesto de cada categoría se pone en la pestaña Categorías, con barra y aviso al 80% y al pasarte.' },
         { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'En Resumen, arriba ves la proyección acumulada del mes activo y el balance del mes. Si la proyección baja mes con mes, es señal de ajustar gastos o pagos antes de que apriete.' },
         { tab: 'summary', find: '¿Me alcanza?', title: '¿Me alcanza?', text: 'Arriba del Resumen: dinero libre hasta tu próxima nómina ya descontando salidas y pagos de tarjetas a meses. Es una sola fila compacta: toca la tarjeta para ver el desglose entrada por entrada y salida por salida.' },
         { tab: 'summary', find: 'Dinero para tarjetas', title: 'Vales separados', text: 'Tu dinero para tarjetas es débito más efectivo. Los vales de despensa y restaurante van aparte porque no pagan tarjetas: así nunca cuentas dinero que no puedes usar para una mensualidad.' },
@@ -8550,7 +8860,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'categories', prep: 'categoryNew', find: 'Apariencia y Color', title: 'Ícono, emoji o imagen', text: 'Elige cómo se ve: un Ícono de la lista, un Emoji o una Imagen/logo que subas. Después escoge el color, incluso con la rueda de color y brillo. La vista previa te muestra cómo quedará su insignia.' },
         { tab: 'categories', prep: 'categoryNew', find: 'Guardar Categoría', title: 'Guardar', text: 'Guardar Categoría la deja lista para usarla al registrar movimientos. Desde ese momento aparecerá en el selector de Categoría del formulario de movimiento.' },
         { tab: 'categories', onclick: "openCategoryModal('", title: 'Editar o eliminar', text: 'Toca cualquier categoría de la lista para editar su nombre, tipo o apariencia. Dentro verás Eliminar si quieres borrarla. Piensa antes de borrar una que ya usas en muchos movimientos.' },
-        { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Dónde se usan', text: 'Al registrar un gasto o ingreso eliges su categoría; en el Calendario cada movimiento muestra su insignia, y en Resumen los Gastos por Categoría suman todo. FINORA no pone límites de presupuesto por categoría: el control lo llevas tú con el Resumen.' }
+        { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Dónde se usan', text: 'Al registrar un gasto o ingreso eliges su categoría; en el Calendario cada movimiento muestra su insignia, y en Resumen los Gastos por Categoría suman todo. Y en cada categoría de gasto puedes poner presupuesto mensual, como ves en el paso anterior.' },
+        { tab: 'categories', onclick: "setCategoryTypeTab('expense')", title: 'Presupuesto por categoría', text: 'En cada categoría de gasto escribe tu límite del mes, por ejemplo Comida $2,000. FINORA suma lo gastado, llena la barra, te avisa en amarillo al 80% y en rojo si te pasas, también en la campana. Déjalo vacío para no tener límite.' }
       ]},
       { id: 'goals', icon: '🎯', name: 'Metas', desc: 'Crear metas, abonar, rendimiento y progreso', steps: [
         { tab: 'goals', sel: '#bottom-nav [data-tab="goals"]', title: 'Tus Metas de ahorro', text: 'Aquí apartas dinero con un objetivo: fondo de emergencia, un viaje, un gusto. Cada meta lleva su saldo, su progreso y, si quieres, rendimiento compuesto diario.' },
@@ -8937,6 +9248,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       toggleFullScreen,
       setCalendarMode,
       onCalendarSearchInput,
+      toggleFinoraFilters,
+      setFinoraTxFilter,
+      clearFinoraTxFilters,
+      setCategoryBudget,
+      openFinoraDuplicatesModal,
+      handleFinoraTicketPhoto,
       setDonutMode,
       setSummaryPeriodMode,
       setSummaryWeek,
