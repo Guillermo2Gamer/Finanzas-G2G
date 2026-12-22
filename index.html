@@ -7792,35 +7792,107 @@
       return finoraAIPendingPreviewReply(`Actualicé la vista previa (${changes.join(', ')}), todavía no guardé nada:`);
     }
 
-    // Saludos y preguntas casuales: se responden en local, sin Gemini.
-    // Solo frases cortas completas, para no tragarse un comando real
-    // («hola, gasto de 200…» sigue su camino normal).
+    // Saludos, preguntas casuales y seguimientos («¿solo eso?»): se
+    // responden en local, sin Gemini, breve y sin ejemplos. Solo frases
+    // cortas completas, para no tragarse un comando real («hola, gasto
+    // de 200…» sigue su camino normal). Cada intención tiene variantes
+    // y nunca repite la respuesta anterior.
     function finoraAICasualReply(promptText) {
-      const norm = finoraNormText(promptText).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
-      const help = 'Puedo registrar movimientos, crear tarjetas, cuentas y categorías, y corregir la vista previa por chat antes de guardar.';
+      const raw = String(promptText || '');
+      const norm = finoraNormText(raw).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const pick = (variants) => {
+        const last = finoraAICasualReply._last || '';
+        const reply = variants.find(v => v !== last) || variants[0];
+        finoraAICasualReply._last = reply;
+        return reply;
+      };
+      // Capacidades reales completas, en breve y sin ejemplos.
+      const full = [
+        'No, hay más: diagnóstico del mes, presupuesto por categoría, aviso de duplicados, foto de ticket y avisos de vencimientos. Y aquí registro movimientos, creo tarjetas, cuentas y categorías, y corrijo la vista previa antes de guardar.',
+        'No. Aparte de registrar movimientos y crear tarjetas, cuentas y categorías con vista previa, FINORA trae diagnóstico, presupuesto por categoría, duplicados, lectura de ticket por foto y avisos.',
+        'Hay más: diagnóstico mensual, presupuesto, duplicados, ticket por foto y avisos, además de movimientos y creación de tarjetas, cuentas y categorías que puedes corregir antes de guardar.'
+      ];
+      const extras = [
+        'También está el diagnóstico del mes, el presupuesto por categoría y los avisos de vencimientos.',
+        'Y FINORA avisa si algo parece duplicado y lee la foto de tu ticket para rellenar el gasto.',
+        'Además puedes ver si te alcanza hasta tu próxima nómina y cuánto te queda de cada presupuesto.'
+      ];
+      if (/^(solo eso|eso es todo lo que puedes hacer|nada mas puedes hacer|solo puedes eso|no puedes mas|es todo lo que haces|y ya es todo|ya es todo|eso nada mas|nada mas que eso)$/.test(norm)
+        || (/^(eso es todo|nada mas|es todo|y ya)$/.test(norm) && raw.includes('?'))) {
+        return pick(full);
+      }
+      if (/^(que mas|que mas puedes hacer|que mas sabes hacer|que otra cosa|que otra cosa puedes hacer|que mas hay|tienes mas funciones|que funciones tienes|funciones|capacidades|y luego|y despues|dime mas|cuentame mas|sigue|continua|y que mas)$/.test(norm)) {
+        return pick(extras);
+      }
+      if (/^(ayuda|que puedes hacer|que sabes hacer|para que sirves|opciones|ejemplos)$/.test(norm)) {
+        return pick(full);
+      }
+      if (/^(como funciona|como funcionas|como es eso|por que|como asi)$/.test(norm)) {
+        return pick([
+          'Me pides algo, te muestro la vista previa y solo se guarda cuando confirmas. Nada se guarda sin tu sí.',
+          'Trabajo con tus cuentas y categorías de FINORA, y antes de guardar siempre te pido confirmación.'
+        ]);
+      }
       if (/^(hola|buenas|hey|que tal|buenos dias|buenas tardes|buenas noches)( finora| ia)?$/.test(norm)) {
-        return `¡Hola! Soy FINORA IA. ${help}`;
+        return pick([
+          '¡Hola! Soy FINORA IA, lista para ayudarte con tu dinero.',
+          '¡Hola! Aquí estoy para registrar y cuidar tus movimientos.'
+        ]);
       }
       if (/^(que haces|que estas haciendo|como estas|como vas|que onda|que cuentas)$/.test(norm)) {
-        return `Aquí, cuidando tu dinero y lista para registrar lo que me pidas. ${help}`;
-      }
-      if (/^(ayuda|que puedes hacer|que sabes hacer|para que sirves|opciones|ejemplos|que mas puedes hacer)$/.test(norm)) {
-        return help;
+        return pick([
+          'Aquí, cuidando tu dinero y lista para registrar lo que me pidas.',
+          'Revisando que todo cuadre; dime qué quieres registrar o crear.'
+        ]);
       }
       if (/^(quien eres|como te llamas|que eres)$/.test(norm)) {
-        return `Soy FINORA IA, tu asistente dentro de FINORA. ${help}`;
+        return pick([
+          'Soy FINORA IA, tu asistente dentro de FINORA.',
+          'Soy la asistente de FINORA para tus movimientos y cuentas.'
+        ]);
+      }
+      if (/^(en serio|de verdad|no me digas|a poco|orale|wow|guau|interesante|ah si)$/.test(norm)) {
+        return pick([
+          'En serio 😊 Y todo se confirma contigo antes de guardar.',
+          'Sí, y si algo no cuadra te pregunto antes de tocar tu dinero.'
+        ]);
+      }
+      if (/^(ok|vale|entendido|sale|perfecto|genial|bien|ah ok|mmm|aja|ya veo|de acuerdo|listo)$/.test(norm)) {
+        return pick([
+          'Va, aquí sigo.',
+          'Perfecto, dime cuando quieras registrar algo.',
+          'Sale, aquí estoy.'
+        ]);
+      }
+      if (/^(eso es todo|nada mas|es todo|y ya|ya quedo)$/.test(norm)) {
+        return pick([
+          'Eso es todo por ahora; aquí sigo si necesitas algo más.',
+          'Listo, tu dinero queda como lo dejaste.'
+        ]);
       }
       if (/^(gracias|muchas gracias|mil gracias|vale gracias|ok gracias)$/.test(norm)) {
-        return '¡De nada! Aquí sigo para lo que necesites de tu dinero.';
+        return pick([
+          '¡De nada! Aquí sigo para lo que necesites de tu dinero.',
+          'Con gusto 😊'
+        ]);
       }
       if (/^((ja|je|ji){2,}|😅|😂|🤣)$/.test(norm)) {
-        return 'Jajaja 😅 Aquí sigo, dime qué registramos.';
+        return pick([
+          'Jajaja 😅 Aquí sigo, dime qué registramos.',
+          'Jajaja, va. ¿Qué sigue?'
+        ]);
       }
       if (/^(espera|esperame|momento|un momento|aguanta|aguantame|pausa)$/.test(norm)) {
-        return 'Va, aquí te espero. No guardo nada mientras tanto.';
+        return pick([
+          'Va, aquí te espero. No guardo nada mientras tanto.',
+          'Claro, tómate tu tiempo; no toco nada.'
+        ]);
       }
       if (/^(adios|hasta luego|nos vemos|bye|chao)$/.test(norm)) {
-        return '¡Nos vemos! Tu dinero queda guardado en FINORA.';
+        return pick([
+          '¡Nos vemos! Tu dinero queda guardado en FINORA.',
+          'Hasta luego 😊'
+        ]);
       }
       return null;
     }
@@ -9064,7 +9136,7 @@
         { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Guardar Perfil aplica el nombre nuevo. La foto se actualiza en cuanto la subes. Todo queda guardado en tu cuenta si estás en Nube Activa.' },
         { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube, o abres el cierre de sesión, donde eliges conservar o borrar los datos de este dispositivo. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
         { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'Junto a Google está el botón verde de WhatsApp para dictarle a Muse tus gastos e ingresos y que los registre en tu FINORA. A su lado, la estrella abre el Asistente IA dentro de la app.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje lo que quieres registrar o crear. Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría. Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Saludos y preguntas casuales te los responde en local sin Gemini, y si tienes una vista previa pendiente no se pierde: te la recuerda para confirmar o cancelar. También entiende interrupciones sin perderla, y si le falta un dato al crear algo se lo respondes en el siguiente mensaje y te muestra la vista previa. Nada se guarda sin tu sí.' },
+        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje lo que quieres registrar o crear. Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría. Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Saludos, preguntas casuales y seguimientos como preguntar si eso es todo te los responde en local sin Gemini y sin ejemplos, resumiéndote también el diagnóstico, el presupuesto por categoría, los duplicados, la foto de ticket y los avisos; y si tienes una vista previa pendiente no se pierde: te la recuerda para confirmar o cancelar. También entiende interrupciones sin perderla, y si le falta un dato al crear algo se lo respondes en el siguiente mensaje y te muestra la vista previa. Nada se guarda sin tu sí.' },
         { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Recuerda: icono y nombre son tu perfil visible; Nube Activa significa datos sincronizados con tu cuenta de Google; Modo Local significa datos solo en este dispositivo. Si cambias de celular, inicia sesión con Google y todo vuelve.' }
       ]}
     ];

@@ -701,7 +701,7 @@ test('IA: Gemini 404 en un modelo prueba el siguiente; diagnóstico compacto', a
 
 test('IA: saludos y «¿qué haces?» en local, vista previa pendiente se conserva', () => {
   const w = makeWorld();
-  for (const [msg, re] of [['Hola', /¡Hola!/], ['Que haces?', /cuidando tu dinero/], ['¿Qué haces?', /cuidando tu dinero/], ['ayuda', /Puedo registrar movimientos/], ['gracias', /De nada/]]) {
+  for (const [msg, re] of [['Hola', /¡Hola!/], ['Que haces?', /cuidando tu dinero|todo cuadre/], ['¿Qué haces?', /cuidando tu dinero|todo cuadre/], ['ayuda', /diagnóstico/], ['gracias', /De nada/]]) {
     const r = w.parseAndCreateLocalAITransaction(msg);
     assert.ok(r && !r.actionId, `casual sin vista previa: ${msg}`);
     assert.match(r.text, re);
@@ -714,7 +714,7 @@ test('IA: saludos y «¿qué haces?» en local, vista previa pendiente se conser
   const casual = w.parseAndCreateLocalAITransaction('Que haces?');
   assert.ok(casual.actionId, 'recuerda la vista previa con botones');
   assert.notEqual(casual.actionId, edited.actionId);
-  assert.match(casual.text, /cuidando tu dinero/);
+  assert.match(casual.text, /cuidando tu dinero|todo cuadre/);
   assert.match(casual.text, /vista previa sigue pendiente/);
   assert.match(casual.text, /BBVA/);
   assert.match(casual.text, /corte día 10 · pago día 20/);
@@ -725,7 +725,7 @@ test('IA: saludos y «¿qué haces?» en local, vista previa pendiente se conser
   assert.equal(bbva.cutDay, 10);
   assert.equal(bbva.payDay, 20);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['Saludos y preguntas casuales te los responde en local sin Gemini', 'vista previa pendiente no se pierde']) {
+  for (const topic of ['seguimientos como preguntar si eso es todo te los responde en local sin Gemini', 'vista previa pendiente no se pierde']) {
     assert.ok(allText.includes(topic), `tutorial IA casual sin «${topic}»`);
   }
 });
@@ -999,9 +999,52 @@ test('IA: presentación corta y respuestas casuales sin ejemplos personales', ()
   assert.match(html, /placeholder="Escribe tu mensaje\.\.\."/);
   for (const msg of ['Hola', 'Que haces?', 'ayuda', 'Quien eres?', 'que puedes hacer']) {
     const r = w.parseAndCreateLocalAITransaction(msg);
-    assert.ok(r && r.text.length < 220, `respuesta breve: ${msg}`);
+    assert.ok(r && r.text.length < 300, `respuesta breve: ${msg}`);
     assert.doesNotMatch(r.text, /BBVA|suegra|día 15|día 28|Gasto de \d+|comida con Mercado Pago|por ejemplo|ej\./i, `sin ejemplos: ${msg}`);
   }
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
+  assert.doesNotMatch(allText, /BBVA|suegra|ponle el día 15/i, 'tutorial IA sin ejemplos personales');
+});
+
+test('IA: «¿solo eso?» y seguimientos casuales en local, sin repetir frase', () => {
+  const w = makeWorld();
+  // Caso Guille: tras «¿qué haces?» y «¿quién eres?», «Solo eso?» caía a
+  // Gemini (HTTP 503). Ahora responde en local con capacidades completas.
+  const seq = ['Que haces?', 'Quien eres?', 'Solo eso?'].map(m => w.parseAndCreateLocalAITransaction(m).text);
+  assert.match(seq[2], /diagnóstico/);
+  assert.match(seq[2], /presupuesto por categoría/);
+  assert.match(seq[2], /duplicados/);
+  assert.match(seq[2], /foto de ticket/);
+  assert.match(seq[2], /avisos/);
+  assert.match(seq[2], /movimientos/);
+  assert.match(seq[2], /vista previa/);
+  assert.equal(new Set(seq).size, 3, 'no repite la misma frase');
+  assert.equal(w.sandbox.__fetched, undefined, 'seguimiento casual no llama a Gemini');
+  // Variantes del seguimiento y otros casuales cortos.
+  let prev = '';
+  for (const msg of ['¿Solo eso?', 'solo eso', '¿Eso es todo?', '¿Qué más puedes hacer?', 'y luego?', 'dime más', 'en serio?', 'ok', 'entendido', '¿cómo funciona?', 'ayuda', 'ayuda', 'Solo eso?', 'Solo eso?']) {
+    const r = w.parseAndCreateLocalAITransaction(msg);
+    assert.ok(r && r.text, `casual local: ${msg}`);
+    assert.ok(r.text.length < 300, `breve: ${msg}`);
+    assert.notEqual(r.text, prev, `no repite la respuesta anterior: ${msg}`);
+    assert.doesNotMatch(r.text, /BBVA|suegra|día 15|día 28|Gasto de \d+|por ejemplo|ej\./i, `sin ejemplos: ${msg}`);
+    prev = r.text;
+  }
+  assert.equal(w.sandbox.__fetched, undefined, 'ningún casual llama a Gemini');
+  // «Eso es todo» sin pregunta es cierre, no lista de capacidades.
+  assert.doesNotMatch(w.parseAndCreateLocalAITransaction('eso es todo').text, /diagnóstico/);
+  // Con vista previa pendiente, el seguimiento la conserva con botones.
+  const w2 = makeWorld();
+  w2.parseAndCreateLocalAITransaction('Crea una tarjeta de crédito BBVA con límite de 2000 y me he gastado 125');
+  const r2 = w2.parseAndCreateLocalAITransaction('Solo eso?');
+  assert.ok(r2.actionId, 'recuerda la vista previa con botones');
+  assert.match(r2.text, /vista previa sigue pendiente/);
+  assert.equal(w2.appState.creditCards.length, 2, 'no guarda ni cancela');
+  // Un comando real que empieza casual sigue su camino normal.
+  const w3 = makeWorld();
+  const r3 = w3.parseAndCreateLocalAITransaction('hola, gasto de 200 en comida con Mercado Pago');
+  assert.ok(r3 && /vista previa|¿Ya lo pagaste/.test(r3.text), 'comando real no se traga como casual');
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
+  assert.ok(allText.includes('seguimientos como preguntar si eso es todo'), 'tutorial IA seguimiento');
   assert.doesNotMatch(allText, /BBVA|suegra|ponle el día 15/i, 'tutorial IA sin ejemplos personales');
 });
