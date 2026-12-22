@@ -2695,6 +2695,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     let isApplyingRemote = false;
     let modalTxType = 'expense';
     let modalTxConfirmed = false;
+    let modalTxSplitEnabled = false;
     let aiChatHistory = [];
 
     let auth = null;
@@ -3130,6 +3131,26 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     function isOccurrenceConfirmed(tx, occurrenceDate) {
+      let splits = null;
+      if (modalTxType === 'expense' && modalTxSplitEnabled) {
+        const splitRaw = document.getElementById('tx-split-account')?.value || '';
+        const [splitType, splitId] = splitRaw.split(':');
+        const firstAmount = Math.round((parseFloat(document.getElementById('tx-split-amount-1')?.value) || 0) * 100) / 100;
+        const secondAmount = Math.round((parseFloat(document.getElementById('tx-split-amount-2')?.value) || 0) * 100) / 100;
+        if (!splitId || `${splitType}:${splitId}` === accRaw) {
+          if (submitBtn) submitBtn.disabled = false;
+          return showToast('Pago dividido: elige dos cuentas distintas', 'error');
+        }
+        if (!(firstAmount > 0) || !(secondAmount > 0) || Math.abs(firstAmount + secondAmount - amount) > 0.01) {
+          if (submitBtn) submitBtn.disabled = false;
+          return showToast('Pago dividido: las dos partes deben ser mayores a 0 y sumar el monto total', 'error');
+        }
+        splits = [
+          { accountType, accountId, amount: firstAmount },
+          { accountType: splitType === 'credit' ? 'credit' : 'debit', accountId: splitId, amount: secondAmount }
+        ];
+      }
+
       if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
       const key = getOccurrenceKey(tx.id, occurrenceDate);
       if (key in appState.confirmedOccurrences) {
@@ -3138,10 +3159,63 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       return Boolean(tx.confirmed);
     }
 
+    // Pago dividido: un solo gasto, dos cuentas/tarjetas. splits suma el total.
+    function finoraValidSplits(tx) {
+      if (!tx || tx.type !== 'expense' || !Array.isArray(tx.splits) || tx.splits.length !== 2) return null;
+      const parts = tx.splits.map(part => ({
+        accountType: part?.accountType === 'credit' ? 'credit' : 'debit',
+        accountId: String(part?.accountId || ''),
+        amount: Math.round((Number(part?.amount) || 0) * 100) / 100
+      }));
+      if (parts.some(part => !part.accountId || !(part.amount > 0))) return null;
+      if (`${parts[0].accountType}:${parts[0].accountId}` === `${parts[1].accountType}:${parts[1].accountId}`) return null;
+      const total = Math.round((Number(tx.amount) || 0) * 100) / 100;
+      if (Math.abs(parts[0].amount + parts[1].amount - total) > 0.01) return null;
+      return parts;
+    }
+    function finoraSplitAccountName(part) {
+      const acc = part.accountType === 'credit'
+        ? appState.creditCards.find(c => c.id === part.accountId)
+        : appState.debitAccounts.find(a => a.id === part.accountId);
+      return acc?.name || 'Cuenta';
+    }
+    function finoraTxAccountLabel(tx, fallback = 'Cuenta') {
+      const parts = finoraValidSplits(tx);
+      if (!parts) return fallback;
+      return `Pago dividido: ${parts.map(part => `${finoraSplitAccountName(part)} ${formatCurrency(part.amount)}`).join(' + ')}`;
+    }
+    // Parte de un gasto pendiente que sí sale de dinero para tarjetas (débito/efectivo, sin vales ni crédito).
+    function finoraAffordExpenseAmount(o) {
+      const parts = finoraValidSplits(o);
+      if (parts) {
+        return parts.reduce((sum, part) => {
+          if (part.accountType !== 'debit') return sum;
+          const acc = appState.debitAccounts.find(a => a.id === part.accountId);
+          return acc && !finoraIsValesAccount(acc) ? sum + part.amount : sum;
+        }, 0);
+      }
+      if ((o.accountType || 'debit') !== 'debit') return 0;
+      const acc = appState.debitAccounts.find(a => a.id === o.accountId);
+      return acc && !finoraIsValesAccount(acc) ? (Number(o.amount) || 0) : 0;
+    }
+
     function applyConfirmedFinancialDelta(tx, isNowConfirmed) {
       const amt = Number(tx.amount) || 0;
       if (amt <= 0) return;
       const sign = isNowConfirmed ? 1 : -1;
+      const splitParts = finoraValidSplits(tx);
+      if (splitParts) {
+        splitParts.forEach(part => {
+          if (part.accountType === 'credit') {
+            const card = appState.creditCards.find(c => c.id === part.accountId);
+            if (card) card.used = Math.max(0, (Number(card.used) || 0) + sign * part.amount);
+          } else {
+            const acc = appState.debitAccounts.find(a => a.id === part.accountId);
+            if (acc) acc.balance = (Number(acc.balance) || 0) - sign * part.amount;
+          }
+        });
+        return;
+      }
 
       if (tx.accountType === 'credit') {
         const card = appState.creditCards.find(c => c.id === tx.accountId);
@@ -3460,7 +3534,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       return out.sort((a,b)=>a.occurrenceDate.localeCompare(b.occurrenceDate));
     }
     function finoraIsCardPaymentOcc(o){
-      if(o.type!=='expense'||(o.accountType||'debit')!=='debit')return false;
+      if(o.type!=='expense')return false;
+      if(!finoraValidSplits(o)&&(o.accountType||'debit')!=='debit')return false;
       const cat=appState.categories.find(c=>c.id===o.categoryId);
       const t=finoraNormText(o.title), c=finoraNormText(cat?.name);
       return /pago.*tarjeta|pago.*tdc/.test(t)||/pago.*tarjeta/.test(c);
@@ -3491,15 +3566,17 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const horizonStr=finoraDateStrOf(horizonDate);
       const overdueStart=parseLocalDate(todayStr); overdueStart.setDate(overdueStart.getDate()-30);
       const occs=finoraOccurrencesBetween(finoraDateStrOf(overdueStart),horizonStr).filter(o=>{
-        if(o.isConfirmed||(o.accountType||'debit')!=='debit')return false;
+        if(o.isConfirmed)return false;
+        if(o.type==='expense')return finoraAffordExpenseAmount(o)>0;
+        if((o.accountType||'debit')!=='debit')return false;
         const acc=appState.debitAccounts.find(a=>a.id===o.accountId);
         return acc&&!finoraIsValesAccount(acc);
       });
       const entradas=occs.filter(o=>o.type==='income'&&o.occurrenceDate>=todayStr&&!(nextIncome&&o.id===nextIncome.id&&o.occurrenceDate===nextIncome.occurrenceDate));
       const salidas=occs.filter(o=>o.type==='expense');
       const totalEntradas=entradas.reduce((s,o)=>s+(Number(o.amount)||0),0);
-      const totalSalidas=salidas.reduce((s,o)=>s+(Number(o.amount)||0),0);
-      const pagosTarjeta=salidas.filter(finoraIsCardPaymentOcc).reduce((s,o)=>s+(Number(o.amount)||0),0);
+      const totalSalidas=salidas.reduce((s,o)=>s+finoraAffordExpenseAmount(o),0);
+      const pagosTarjeta=salidas.filter(finoraIsCardPaymentOcc).reduce((s,o)=>s+finoraAffordExpenseAmount(o),0);
       const libre=money.paraTarjetas+totalEntradas-totalSalidas;
       const estado=libre<0?'rojo':(libre<500||(totalSalidas>0&&libre<totalSalidas*0.2)?'ambar':'verde');
       return {todayStr,horizonStr,nextIncome,money,entradas,salidas,totalEntradas,totalSalidas,pagosTarjeta,libre,estado};
@@ -3531,7 +3608,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
     function openFinoraMeAlcanzaDetail(){
       const r=finoraMeAlcanza();
-      const row=o=>`<div class="flex items-center justify-between gap-2 text-[11px] py-1"><span class="truncate text-zinc-300">${finoraShortDateEs(o.occurrenceDate)} • ${escapeHTML(o.title)}${o.occurrenceDate<r.todayStr?' <span class="text-amber-400 font-bold">(vencido)</span>':''}</span><span class="font-extrabold shrink-0 ${o.type==='income'?'text-emeraldAccent':'text-coralAccent'}">${o.type==='income'?'+':'-'}${formatCurrency(o.amount)}</span></div>`;
+      const row=o=>`<div class="flex items-center justify-between gap-2 text-[11px] py-1"><span class="truncate text-zinc-300">${finoraShortDateEs(o.occurrenceDate)} • ${escapeHTML(o.title)}${o.occurrenceDate<r.todayStr?' <span class="text-amber-400 font-bold">(vencido)</span>':''}</span><span class="font-extrabold shrink-0 ${o.type==='income'?'text-emeraldAccent':'text-coralAccent'}">${o.type==='income'?'+':'-'}${formatCurrency(o.type==='income'?o.amount:finoraAffordExpenseAmount(o))}</span></div>`;
       openModal(`<div class="flex items-center justify-between mb-3"><h3 class="text-base font-extrabold text-white">¿Me alcanza? Así se calcula</h3>
         <button type="button" onclick="closeModal()" class="p-1.5 rounded-xl bg-white/5 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
         <div class="space-y-3 text-xs">
@@ -4008,7 +4085,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                         </span>
                       </div>
                       <div class="text-[10px] text-zinc-400 truncate">
-                        Día ${o.day} • ${escapeHTML(acc?.name || 'Cuenta')} ${o.frequency === 'monthly_weekday' ? `• ${ORDINAL_LABELS[o.monthlyOrdinal || '1'] || '1er'} ${WEEKDAYS_FULL[Number(o.monthlyWeekday) || 0]}/mes` : (o.frequency !== 'once' ? '• Recurrente' : '')}
+                        Día ${o.day} • ${escapeHTML(finoraTxAccountLabel(o, acc?.name || 'Cuenta'))} ${o.frequency === 'monthly_weekday' ? `• ${ORDINAL_LABELS[o.monthlyOrdinal || '1'] || '1er'} ${WEEKDAYS_FULL[Number(o.monthlyWeekday) || 0]}/mes` : (o.frequency !== 'once' ? '• Recurrente' : '')}
                       </div>
                     </div>
                   </div>
@@ -5756,12 +5833,17 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       if (onChangeExpr === 'onTxFrequencyChange()') {
         onTxFrequencyChange();
       }
+      if (onChangeExpr === 'onTxSplitAccountChange()') {
+        onTxSplitAccountChange();
+      }
     }
 
     function openTransactionModal(editId = null, prefillDate = null) {
       const existing = editId ? appState.transactions.find(t => t.id === editId) : null;
       modalTxType = existing ? existing.type : 'expense';
       modalTxConfirmed = existing ? Boolean(existing.confirmed) : false;
+      const existingSplits = existing ? finoraValidSplits(existing) : null;
+      modalTxSplitEnabled = Boolean(existingSplits);
 
       const accountOptions = [
         ...appState.debitAccounts.map(a => ({ value: `debit:${a.id}`, label: `Débito • ${a.name}` })),
@@ -5771,6 +5853,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         ? `${existing.accountType || 'debit'}:${existing.accountId}`
         : (accountOptions[0]?.value || 'debit:acc-default');
 
+      const defaultSplitAccVal = existingSplits
+        ? `${existingSplits[1].accountType}:${existingSplits[1].accountId}`
+        : (accountOptions.find(o => o.value !== defaultAccVal)?.value || defaultAccVal);
       const matchingCat = appState.categories.find(c => c.type === modalTxType) || appState.categories[0];
       const defaultCatId = existing ? existing.categoryId : (matchingCat?.id || '');
       const catOptions = appState.categories.map(c => ({ value: c.id, label: `${c.name} (${c.type === 'income' ? 'Ingreso' : 'Gasto'})` }));
@@ -5830,12 +5915,37 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
           <div>
             <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Monto (MXN)</label>
-            <input type="number" id="tx-amount" step="0.01" min="0.01" required value="${existing ? existing.amount : ''}" placeholder="0.00" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm font-bold" />
+            <input type="number" id="tx-amount" step="0.01" min="0.01" required oninput="onTxSplitTotalInput()" value="${existing ? existing.amount : ''}" placeholder="0.00" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm font-bold" />
           </div>
 
           <div>
             <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Cuenta o Tarjeta</label>
-            ${renderCustomDropdown('tx-account', accountOptions, defaultAccVal)}
+            ${renderCustomDropdown('tx-account', accountOptions, defaultAccVal, 'onTxSplitAccountChange()')}
+          </div>
+
+          <div id="tx-split-wrap" class="${modalTxType === 'expense' ? '' : 'hidden'}">
+            <button type="button" id="btn-tx-split" onclick="toggleModalTxSplit()"
+              class="w-full py-2.5 px-3.5 rounded-2xl border flex items-center justify-between transition ${modalTxSplitEnabled ? 'bg-electricBlue/15 border-electricBlue/45 text-electricBlue' : 'glass-pill text-zinc-300'}">
+              <span class="text-xs font-bold">Pago dividido (2 cuentas/tarjetas)</span>
+              <span id="tx-split-box-icon" class="w-6 h-6 rounded-lg flex items-center justify-center ${modalTxSplitEnabled ? 'bg-electricBlue text-white' : 'bg-white/10 text-zinc-400'}">
+                <i data-lucide="${modalTxSplitEnabled ? 'check' : 'square'}" class="w-4 h-4"></i>
+              </span>
+            </button>
+            <div id="tx-split-fields" class="${modalTxSplitEnabled ? '' : 'hidden'} glass-pill rounded-2xl p-3 mt-2 space-y-2 border border-electricBlue/30">
+              <div>
+                <label class="text-[10px] text-zinc-400 font-semibold block mb-1">Monto en la primera cuenta</label>
+                <input type="number" id="tx-split-amount-1" step="0.01" min="0.01" inputmode="decimal" oninput="onTxSplitAmountInput(1)" value="${existingSplits ? existingSplits[0].amount : ''}" placeholder="0.00" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs font-bold" />
+              </div>
+              <div>
+                <label class="text-[10px] text-zinc-400 font-semibold block mb-1">Segunda cuenta o tarjeta</label>
+                ${renderCustomDropdown('tx-split-account', accountOptions, defaultSplitAccVal, 'onTxSplitAccountChange()')}
+              </div>
+              <div>
+                <label class="text-[10px] text-zinc-400 font-semibold block mb-1">Monto en la segunda cuenta</label>
+                <input type="number" id="tx-split-amount-2" step="0.01" min="0.01" inputmode="decimal" oninput="onTxSplitAmountInput(2)" value="${existingSplits ? existingSplits[1].amount : ''}" placeholder="0.00" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs font-bold" />
+              </div>
+              <p id="tx-split-help" class="text-[10px] text-zinc-500">Un solo movimiento: las dos partes deben sumar el monto total.</p>
+            </div>
           </div>
 
           <div>
@@ -5907,6 +6017,67 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
     }
 
+    function toggleModalTxSplit() {
+      modalTxSplitEnabled = !modalTxSplitEnabled;
+      if (modalTxSplitEnabled) {
+        const total = parseFloat(document.getElementById('tx-amount')?.value) || 0;
+        const a1 = document.getElementById('tx-split-amount-1');
+        const a2 = document.getElementById('tx-split-amount-2');
+        if (total > 0 && a1 && a2 && !a1.value && !a2.value) {
+          const first = Math.round(total * 50) / 100;
+          a1.value = first.toFixed(2);
+          a2.value = (Math.round((total - first) * 100) / 100).toFixed(2);
+        }
+      }
+      updateModalTxSplitUI();
+    }
+    function updateModalTxSplitUI() {
+      const wrap = document.getElementById('tx-split-wrap');
+      const fields = document.getElementById('tx-split-fields');
+      const btn = document.getElementById('btn-tx-split');
+      const icon = document.getElementById('tx-split-box-icon');
+      if (wrap) wrap.classList.toggle('hidden', modalTxType !== 'expense');
+      if (fields) fields.classList.toggle('hidden', !modalTxSplitEnabled);
+      if (btn) btn.className = `w-full py-2.5 px-3.5 rounded-2xl border flex items-center justify-between transition ${modalTxSplitEnabled ? 'bg-electricBlue/15 border-electricBlue/45 text-electricBlue' : 'glass-pill text-zinc-300'}`;
+      if (icon) {
+        icon.className = `w-6 h-6 rounded-lg flex items-center justify-center ${modalTxSplitEnabled ? 'bg-electricBlue text-white' : 'bg-white/10 text-zinc-400'}`;
+        icon.innerHTML = `<i data-lucide="${modalTxSplitEnabled ? 'check' : 'square'}" class="w-4 h-4"></i>`;
+        window.lucide?.createIcons({ nodes: [icon] });
+      }
+      onTxSplitAccountChange();
+    }
+    function onTxSplitAmountInput(which) {
+      const total = parseFloat(document.getElementById('tx-amount')?.value) || 0;
+      const mine = parseFloat(document.getElementById(`tx-split-amount-${which}`)?.value);
+      const other = document.getElementById(`tx-split-amount-${which === 1 ? 2 : 1}`);
+      if (other && total > 0 && Number.isFinite(mine)) {
+        other.value = (Math.round((total - mine) * 100) / 100).toFixed(2);
+      }
+      onTxSplitAccountChange();
+    }
+    function onTxSplitTotalInput() {
+      if (!modalTxSplitEnabled) return;
+      const total = parseFloat(document.getElementById('tx-amount')?.value) || 0;
+      const first = parseFloat(document.getElementById('tx-split-amount-1')?.value);
+      const second = document.getElementById('tx-split-amount-2');
+      if (second && total > 0 && Number.isFinite(first)) {
+        second.value = (Math.round((total - first) * 100) / 100).toFixed(2);
+      }
+      onTxSplitAccountChange();
+    }
+    function onTxSplitAccountChange() {
+      const help = document.getElementById('tx-split-help');
+      if (!help || !modalTxSplitEnabled) return;
+      const total = parseFloat(document.getElementById('tx-amount')?.value) || 0;
+      const a1 = parseFloat(document.getElementById('tx-split-amount-1')?.value) || 0;
+      const a2 = parseFloat(document.getElementById('tx-split-amount-2')?.value) || 0;
+      const same = document.getElementById('tx-account')?.value === document.getElementById('tx-split-account')?.value;
+      help.textContent = same
+        ? 'Elige dos cuentas distintas para dividir el pago.'
+        : `Partes: ${formatCurrency(a1)} + ${formatCurrency(a2)} = ${formatCurrency(a1 + a2)} de ${formatCurrency(total)} total.`;
+      help.className = `text-[10px] ${!same && Math.abs(a1 + a2 - total) <= 0.01 && a1 > 0 && a2 > 0 ? 'text-emeraldAccent' : 'text-amber-400'}`;
+    }
+
     function setModalTxType(type) {
       modalTxType = type;
       const expBtn = document.getElementById('btn-tx-expense');
@@ -5921,7 +6092,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         if (catInput) catInput.value = matchingCat.id;
         if (catLabel) catLabel.textContent = `${matchingCat.name} (${matchingCat.type === 'income' ? 'Ingreso' : 'Gasto'})`;
       }
+      if (type !== 'expense') modalTxSplitEnabled = false;
       updateModalTxConfirmedUI();
+      updateModalTxSplitUI();
     }
 
     function onTxFrequencyChange() {
@@ -5982,7 +6155,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         monthlyOrdinal,
         monthlyWeekday,
         date,
-        confirmed: modalTxConfirmed
+        confirmed: modalTxConfirmed,
+        ...(splits ? { splits } : {})
       };
 
       if (editId) {
@@ -6069,7 +6243,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                           ${confirmed ? (isInc ? 'Recibido' : 'Pagado') : 'Pendiente'}
                         </span>
                       </div>
-                      <div class="text-[10px] text-zinc-400 truncate">${escapeHTML(cat?.name || 'Categoría')} • ${escapeHTML(acc?.name || 'Cuenta')}</div>
+                      <div class="text-[10px] text-zinc-400 truncate">${escapeHTML(cat?.name || 'Categoría')} • ${escapeHTML(finoraTxAccountLabel(o, acc?.name || 'Cuenta'))}</div>
                     </div>
                   </div>
                   <span class="text-xs font-extrabold shrink-0 ${isInc ? 'text-emeraldAccent' : 'text-coralAccent'}">${isInc ? '+' : '-'}${formatCurrency(o.amount)}</span>
@@ -8346,6 +8520,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-expense', up: 1, place: 'bottom', title: 'Gasto o Ingreso', text: 'Al registrar, primero elige Gasto o Ingreso. Justo debajo está la casilla de confirmación: márcala si ya lo pagaste o ya lo recibiste; si es un plan futuro, déjala sin marcar y quedará Pendiente.' },
         { tab: 'calendar', prep: 'txNew', sel: '#tx-title', title: 'Concepto y monto', text: 'Escribe un concepto claro, por ejemplo «Súper», «Nómina» o «Pago tarjeta Nu», y el monto en pesos. Un buen concepto hace que luego encuentres el movimiento con el buscador.' },
         { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-split', title: 'Pago dividido', text: 'Si un gasto lo pagaste con 2 cuentas o tarjetas, activa Pago dividido: elige la segunda cuenta y cuánto salió de cada una. FINORA lo guarda como un solo movimiento, descuenta cada parte de su cuenta y en la lista verás ambas partes.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
         { tab: 'calendar', find: '¿Me alcanza?', title: '¿Me alcanza hasta mi nómina?', text: 'Esta tarjeta suma tu débito y efectivo (sin vales), más entradas pendientes y menos salidas y pagos de tarjetas hasta tu próxima nómina. Verde alcanza, amarillo justo y rojo no alcanza. Tócala para ver el cálculo completo.' },
         { tab: 'calendar', find: 'Registro rápido', title: 'Registro rápido por texto', text: 'Toca Registro rápido y escribe como mensaje: «gasté 200 comida mercado pago» o «ingreso 2300 nómina». FINORA entiende monto, concepto, cuenta y categoría, te muestra una vista previa editable y solo guarda cuando confirmas.' },
@@ -8797,6 +8972,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       finoraQuickRegisterPreview,
       finoraQuickRegisterSave,
       toggleModalTxConfirmed,
+      toggleModalTxSplit,
+      onTxSplitAmountInput,
+      onTxSplitTotalInput,
+      onTxSplitAccountChange,
       setModalTxType,
       onTxFrequencyChange,
       saveTransactionForm,
