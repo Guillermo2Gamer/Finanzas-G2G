@@ -3197,7 +3197,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const header = document.getElementById('app-header');
       if (!header) return;
 
-      const isCompact = !['calendar', 'accounts'].includes(appState.activeTab);
+      // La tarjeta de proyección solo va en Calendario (grande) y Resumen (compacta);
+      // en Cuentas, Categorías y Metas no se muestra (pedido de Guille).
+      const showProjectionCard = ['calendar', 'summary'].includes(appState.activeTab);
+      const isCompact = appState.activeTab === 'summary';
       const proj = calculateAccumulatedUntil(appState.selectedYear, appState.selectedMonth);
       const yieldStats = getPassiveYieldStats();
       const totalDebitNow = appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
@@ -3226,7 +3229,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       `;
 
       const topBar = `
-        <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center justify-between gap-2 ${showProjectionCard ? 'mb-2.5' : ''}">
           <button type="button" onclick="openProfileModal()" class="flex items-center gap-2.5 min-w-0 text-left group">
             ${avatarHtml}
             <div class="min-w-0">
@@ -3269,6 +3272,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           </div>
         </div>
       `;
+
+      if (!showProjectionCard) {
+        header.innerHTML = topBar;
+        return;
+      }
 
       if (isCompact) {
         header.innerHTML = `
@@ -7024,7 +7032,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'summary', onclick: 'selectSummaryChartMonth(', title: 'Toca un mes para bajar al detalle', text: 'Al tocar un mes de la gráfica se abre su desglose por semanas, con ingresos y gastos de cada semana. Es el camino rápido de «este mes gasté mucho» a «fue en esta semana».' },
         { tab: 'summary', prep: 'summaryDrill', find: 'Semanas de', title: 'Semanas y días', text: 'Toca una semana y luego un día para ver los movimientos exactos de ese día. Tocar un movimiento lo abre para editarlo, igual que en el Calendario. Con Cerrar desglose vuelves a la gráfica.' },
         { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo: cada categoría con su monto y porcentaje del gasto total. Si una categoría se come tu presupuesto, aquí se nota primero.' },
-        { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'Arriba siempre ves la proyección acumulada del mes activo y el balance del mes. Si la proyección baja mes con mes, es señal de ajustar gastos o pagos antes de que apriete.' },
+        { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'En Resumen, arriba ves la proyección acumulada del mes activo y el balance del mes. Si la proyección baja mes con mes, es señal de ajustar gastos o pagos antes de que apriete.' },
         { tab: 'summary', sel: '#bottom-nav [data-tab="summary"]', title: 'Cómo usarlo cada semana', text: 'Un hábito simple: revisa Semana para tu gasto reciente, Mes Activo para tus pagos fuertes y Gastos por Categoría para decidir un solo ajuste. FINORA hace las cuentas; tú decides el cambio.' }
       ]},
       { id: 'categories', icon: '🏷️', name: 'Categorías', desc: 'Crear, editar, apariencia y uso al registrar', steps: [
