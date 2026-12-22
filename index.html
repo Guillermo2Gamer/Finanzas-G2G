@@ -7148,7 +7148,7 @@
         if (mIdx < 0 || mIdx > 11 || !validDay(yr, mIdx, day)) {
           return { dateStr: formatDateYMD(baseNow), label: 'fecha no válida', explicit: true, valid: false };
         }
-        return { dateStr: formatDateYMD(new Date(yr, mIdx, day)), label: '', explicit: true, valid: true };
+        return { dateStr: formatDateYMD(new Date(yr, mIdx, day)), label: '', explicit: true, valid: true, yearExplicit: true };
       }
 
       // 15 de enero (de 2027) / enero 2027 / enero
@@ -7161,7 +7161,7 @@
         if (!validDay(yr, mIdx, day)) {
           return { dateStr: formatDateYMD(baseNow), label: 'fecha no válida', explicit: true, valid: false };
         }
-        return { dateStr: formatDateYMD(new Date(yr, mIdx, day)), label: '', explicit: true, valid: true };
+        return { dateStr: formatDateYMD(new Date(yr, mIdx, day)), label: '', explicit: true, valid: true, yearExplicit: Boolean(dayMonth ? dayMonth[3] : monthYear[2]) };
       }
 
       // "el día 15" / "el 15": ese día del mes actual real.
@@ -7288,6 +7288,20 @@
         : { cat: null, matched: false, ambiguous: `no hay categorías de ${txType === 'income' ? 'ingreso' : 'gasto'} creadas` };
     }
 
+    // Nombre limpio con mayúsculas: «viaje vallarta» -> «Viaje Vallarta»;
+    // siglas ya en mayúsculas se conservan.
+    function finoraAITitleCase(text) {
+      const small = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'a', 'en', 'con', 'para']);
+      return String(text || '').replace(/["“”«»']/g, '').replace(/\s+/g, ' ').trim().split(' ')
+        .map((w, i) => {
+          if (!w) return w;
+          if (w.length >= 2 && w === w.toUpperCase() && /[A-ZÁÉÍÓÚÜÑ]/.test(w)) return w;
+          const lower = w.toLowerCase();
+          if (i > 0 && small.has(finoraNormText(lower))) return lower;
+          return lower.charAt(0).toUpperCase() + lower.slice(1);
+        }).join(' ');
+    }
+
     // Concepto limpio: sin comando, monto, fecha, cuenta ni categoría, y sin
     // preposiciones sueltas ni duplicados tipo "Dede suegra efectivo".
     function cleanConceptText(rawClause, fallbackName, removeNames = []) {
@@ -7297,13 +7311,14 @@
         if (escaped) cleaned = cleaned.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), ' ');
       });
       cleaned = cleaned
-        .replace(/\b(?:agrega|agregar|agrefar|registra|registrar|anota|anotar|pon|poner|crea|crear|haz|hacer)\b/gi, ' ')
+        .replace(/\b(?:puedes|podrias|agrega|agregar|agrefar|registra|registrar|anota|anotar|pon|poner|crea|crear|haz|hacer|llamada|llamado|llamala|llamalo|que se llame|de nombre|pars)\b/gi, ' ')
         .replace(/\b(?:ya\s+(?:lo\s+|la\s+)?(?:recibi|pague)|todavia\s+no(?:\s+(?:lo|la))?\s*(?:recibi|pague|recibido|pagado)?|aun\s+no(?:\s+(?:lo|la))?\s*(?:recibi|pague|recibido|pagado)?|no\s+(?:lo\s+|la\s+)?he\s+(?:recibido|pagado)|no\s+(?:recibido|pagado)|recibido|recibida|pagado|pagada)\b/gi, ' ')
         .replace(/\b(?:meta\s+de\s+ahorro|meta|movimientos?|gasto|gaste|ingreso|ingrese|cobro|cobre|recibi|pago\s+recibido)\b/gi, ' ')
         .replace(/\b(?:para\s+el\s+dia\s+de\s+manana|el\s+dia\s+de\s+manana|pasado\s+manana|manana|hoy|ayer|antier)\b/gi, ' ')
         .replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ')
         .replace(/\b\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s*20\d{2}?\b/gi, ' ')
         .replace(/\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s*20\d{2}?\b/gi, ' ')
+        .replace(/\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b/gi, ' ')
         .replace(/\bel\s+(?:dia\s+)?\d{1,2}\b/gi, ' ')
         .replace(/\$?\s*\d[\d,]*(?:[.,]\d{1,2})?\s*(?:pesos|mxn|dolares)?/gi, ' ')
         .replace(/\b(?:me\s+pagaron|pendiente|credito|debito|tarjeta|tdc|cuenta|pago|ya|mi|tu|su|me|con|por|para|un|una|unos|unas|el|la|los|las|de|del|en|a|al|dede)\b/gi, ' ')
@@ -7315,7 +7330,7 @@
       const deduped = words.filter((w, i) => i === 0 || finoraNormText(w) !== finoraNormText(words[i - 1]));
       cleaned = deduped.join(' ').trim();
       if (!cleaned || cleaned.length < 2) return fallbackName;
-      return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+      return finoraAITitleCase(cleaned);
     }
 
     // Duplicados para la IA: mismo tipo y monto en ±3 días, misma cuenta o
@@ -7366,7 +7381,7 @@
       let rest = String(promptText).slice(m.index + m[0].length);
       rest = rest.replace(/^\s*(?:llamad[ao]|de nombre|que se llame|:|-)\s*/i, ' ');
       rest = rest.split(/\s+(?:con\s+)?(?:tope|l[ií]mite|saldo|corte|pago|usado|deuda|gastado|presupuesto|rendimiento)\b|\s+con\s+\$?\s*\d|\s+y\s+(?:me\s+he\s+|ya\s+)?(?:gastado|usado|debo|tengo)\b|\s+de\s+(?:gasto|ingreso)\b|[,;]/i)[0];
-      return rest.replace(/^\s*(?:de|la|el|una|un)\s+/i, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      return finoraAITitleCase(rest.replace(/^\s*(?:de|la|el|una|un)\s+/i, '').replace(/\s+/g, ' ').trim().slice(0, 80));
     }
 
     function finoraAIParseCreateEntity(promptText) {
@@ -7423,7 +7438,8 @@
 
     // Interpreta el mensaje SIN guardar nada. Cada acción trae sus dudas
     // (warnings): si hay alguna, se muestra vista previa para confirmar.
-    function finoraAIParseActions(promptText) {
+    function finoraAIParseActions(promptText, options) {
+      options = options || {};
       const clauses = splitPromptIntoClauses(promptText);
       const actions = [];
       const todayStr = getTodayStr();
@@ -7432,6 +7448,13 @@
         const norm = finoraNormText(clause);
         const isGoal = /\b(meta|metas|ahorrar\s+para|fondo\s+para)\b/.test(norm);
         const dateInfo = extractDateFromClause(clause);
+        // «para el 5 de mayo» dicho en diciembre es el mayo que viene, no el pasado.
+        if (dateInfo.explicit && dateInfo.valid && !dateInfo.yearExplicit
+          && dateInfo.dateStr < todayStr && /\b(para|pars)\b/.test(norm)) {
+          const d = parseLocalDate(dateInfo.dateStr);
+          d.setFullYear(d.getFullYear() + 1);
+          dateInfo.dateStr = formatDateYMD(d);
+        }
         const amounts = finoraAIAmounts(clause);
         const amount = amounts[0];
         const warnings = [];
@@ -7449,8 +7472,12 @@
           continue;
         }
 
-        const isIncome = /\b(ingreso|ingrese|cobro|cobre|recibi|nomina|sueldo|salario|bono|ganancia|venta|me\s+pagaron|deposito)\b/.test(norm);
-        const isExpense = /\b(gasto|gaste|compra|compre|pague|pago\s+de|cena|comida|super|uber|gasolina|renta|suscripcion)\b/.test(norm);
+        let isIncome = /\b(ingreso|ingrese|cobro|cobre|recibi|nomina|sueldo|salario|bono|ganancia|venta|me\s+pagaron|deposito)\b/.test(norm);
+        let isExpense = /\b(gasto|gaste|compra|compre|pague|pago\s+de|cena|comida|super|uber|gasolina|renta|suscripcion)\b/.test(norm);
+        // Movimiento genérico junto a crear su categoría: el tipo lo da la categoría.
+        if (options.categoryAction && /\bmovimientos?\b/.test(norm) && !isIncome && !isExpense) {
+          if (options.categoryAction.type === 'income') isIncome = true; else isExpense = true;
+        }
         if (!Number.isFinite(amount) || amount <= 0 || (!isIncome && !isExpense)) continue;
         // «Ingreso pago de nómina» es ingreso: el «pago de» no lo vuelve gasto.
         const strongIncome = /\b(ingreso|nomina|sueldo|salario|bono)\b/.test(norm)
@@ -7459,7 +7486,9 @@
         const txType = strongIncome || (isIncome && !isExpense) ? 'income' : 'expense';
 
         const accountMatch = finoraAIMatchAccount(clause);
-        const categoryMatch = finoraAIMatchCategory(clause, txType);
+        const categoryMatch = options.categoryAction
+          ? { cat: { id: options.categoryAction.existingId || `pending-category:${finoraNormText(options.categoryAction.name)}:${options.categoryAction.type}`, name: options.categoryAction.name }, matched: true, ambiguous: '' }
+          : finoraAIMatchCategory(clause, txType);
         if (accountMatch.ambiguous) warnings.push(accountMatch.ambiguous);
         if (categoryMatch.ambiguous) warnings.push(categoryMatch.ambiguous);
         if (!accountMatch.acc || !categoryMatch.cat) continue;
@@ -7469,7 +7498,7 @@
         const title = cleanConceptText(
           clause,
           categoryMatch.cat.name.split('/')[0].trim(),
-          [accountMatch.acc.name, categoryMatch.cat.name, unknownAccountWord]
+          options.categoryAction ? [accountMatch.acc.name, unknownAccountWord] : [accountMatch.acc.name, categoryMatch.cat.name, unknownAccountWord]
         );
         // Nunca asumir el estado. Solo es Recibido/Pagado si lo dice
         // explícitamente (ya recibí / ya pagué / recibido / pagado), y solo
@@ -7497,6 +7526,60 @@
         actions.push(candidate);
       }
       return actions;
+    }
+
+    // Un solo mensaje con crear categoría/tarjeta/cuenta Y un movimiento:
+    // vista previa con AMBAS acciones y el movimiento usa lo nuevo.
+    function finoraAIParseCombined(promptText) {
+      const clauses = splitPromptIntoClauses(promptText);
+      if (clauses.length < 2) return null;
+      let entity = null, entityIdx = -1;
+      clauses.forEach((clause, i) => {
+        if (entity) return;
+        if (!/\b(categoria|tarjeta|cuenta)\b/.test(finoraNormText(clause))) return;
+        const parsed = finoraAIParseCreateEntity(clause);
+        if (parsed) { entity = parsed; entityIdx = i; }
+      });
+      if (!entity) return null;
+      const rest = clauses.filter((_, i) => i !== entityIdx).join(' y ');
+      if (!/\b(movimientos?|gasto|gaste|ingreso|ingrese|cobro|recibi|pague)\b/.test(finoraNormText(rest))) return null;
+      if (!finoraAIAmounts(rest).length) return null;
+
+      if (entity.error) {
+        // La categoría ya existe: no es error, el movimiento la usa.
+        const catClause = clauses[entityIdx];
+        const name = finoraAIEntityName(catClause, /categor[ií]a\s+(?:de\s+(?:gasto|ingreso)\s+)?/i);
+        const type = /\bingreso\b/.test(finoraNormText(catClause)) ? 'income' : 'expense';
+        const existing = name && appState.categories.find(c => c.type === type && finoraNormText(c.name) === finoraNormText(name));
+        if (existing) {
+          const tx = finoraAIParseActions(rest, { categoryAction: { name: existing.name, type, existingId: existing.id } });
+          if (tx.length) {
+            tx.forEach(a => { if (a.kind === 'tx') a.warnings.push(`la categoría «${existing.name}» ya existe; el movimiento la usa, no se duplica`); });
+            return { actions: tx };
+          }
+        }
+        return entity;
+      }
+
+      const action = entity.action;
+      if (action.kind === 'category') {
+        const tx = finoraAIParseActions(rest, { categoryAction: action });
+        if (!tx.some(a => a.kind === 'tx')) return null;
+        action.warnings = (action.warnings || []).filter(w => !/gasto o de ingreso/.test(w));
+                tx.forEach(a => { if (a.kind === 'tx') a.warnings.push(`el movimiento usará la categoría nueva «${action.name}»`); });
+        return { actions: [action, ...tx] };
+      }
+      const tx = finoraAIParseActions(rest);
+      if (!tx.some(a => a.kind === 'tx')) return null;
+      tx.forEach(a => {
+        if (a.kind !== 'tx' || !a.warnings.some(w => /no dijiste cuenta/.test(w))) return;
+        a.accountType = action.kind === 'credit-card' ? 'credit' : 'debit';
+        a.accountId = `pending-account:${finoraNormText(action.name)}:${a.accountType}`;
+        a.accountName = action.name;
+        a.warnings = a.warnings.filter(w => !/no dijiste cuenta/.test(w));
+        a.warnings.push(`el movimiento usará la ${action.kind === 'credit-card' ? 'tarjeta' : 'cuenta'} nueva «${action.name}»`);
+      });
+      return { actions: [action, ...tx] };
     }
 
     function finoraAIActionSummary(action) {
@@ -7529,14 +7612,19 @@
         if (action.kind === 'category' && appState.categories.some(c => c.type === action.type && finoraNormText(c.name) === finoraNormText(action.name))) return null;
         if (action.kind !== 'tx') continue;
         if (action.confirmed === null) return null; // nunca guardar sin que diga el estado
-        const accExists = action.accountType === 'credit'
-          ? appState.creditCards.some(c => c.id === action.accountId)
-          : appState.debitAccounts.some(a => a.id === action.accountId);
-        const catExists = appState.categories.some(c => c.id === action.categoryId && c.type === action.type);
+        const accExists = String(action.accountId).startsWith('pending-account:')
+          ? actions.some(a => (a.kind === 'credit-card' || a.kind === 'debit-account') && finoraNormText(a.name) === finoraNormText(action.accountName))
+          : (action.accountType === 'credit'
+            ? appState.creditCards.some(c => c.id === action.accountId)
+            : appState.debitAccounts.some(a => a.id === action.accountId));
+        const catExists = String(action.categoryId).startsWith('pending-category:')
+          ? actions.some(a => a.kind === 'category' && a.type === action.type && finoraNormText(a.name) === finoraNormText(action.categoryName))
+          : appState.categories.some(c => c.id === action.categoryId && c.type === action.type);
         if (!accExists || !catExists) return null;
       }
       if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
       const summaries = [];
+      const createdIds = {};
       actions.forEach((action, i) => {
         if (action.kind === 'credit-card') {
           appState.creditCards.push({
@@ -7545,11 +7633,13 @@
             cutoffDay: action.cutDay, paymentDay: action.payDay,
             color: '#A855F7', icon: 'credit-card', customEmoji: '', customImage: ''
           });
+          createdIds[`account:${finoraNormText(action.name)}:credit`] = appState.creditCards[appState.creditCards.length - 1].id;
         } else if (action.kind === 'debit-account') {
           appState.debitAccounts.push({
             id: `acc-${Date.now()}-${i}`, name: action.name, balance: action.balance, annualYield: 0,
             color: '#5B9BF3', icon: 'landmark', customEmoji: '', customImage: ''
           });
+          createdIds[`account:${finoraNormText(action.name)}:debit`] = appState.debitAccounts[appState.debitAccounts.length - 1].id;
         } else if (action.kind === 'category') {
           const catId = `cat-${Date.now()}-${i}`;
           appState.categories.push({
@@ -7557,6 +7647,7 @@
             color: action.type === 'income' ? '#22C55E' : '#5B9BF3',
             icon: 'tag', customEmoji: '', customImage: ''
           });
+          createdIds[`category:${finoraNormText(action.name)}:${action.type}`] = catId;
           if (action.budget) {
             if (!appState.categoryBudgets || typeof appState.categoryBudgets !== 'object') appState.categoryBudgets = {};
             appState.categoryBudgets[catId] = action.budget;
@@ -7576,6 +7667,12 @@
             customImage: ''
           });
         } else {
+          if (String(action.categoryId).startsWith('pending-category:')) {
+            action.categoryId = createdIds[`category:${finoraNormText(action.categoryName)}:${action.type}`] || action.categoryId;
+          }
+          if (String(action.accountId).startsWith('pending-account:')) {
+            action.accountId = createdIds[`account:${finoraNormText(action.accountName)}:${action.accountType}`] || action.accountId;
+          }
           const tx = {
             id: `tx-${Date.now()}-${i}`,
             title: action.title,
@@ -7644,9 +7741,12 @@
         ? (onlyIncome ? '¿Ya lo recibiste o aún no?' : (onlyExpense ? '¿Ya lo pagaste o aún no?' : '¿Ya lo recibiste/pagaste o aún no?'))
         : '¿Lo creo así?';
       const warnings = actions.flatMap(a => a.warnings || []);
+      const accountQuestion = warnings.some(w => /no dijiste cuenta/.test(w))
+        ? '\n¿Con qué cuenta o tarjeta lo dejo? Dime otra o confirma la propuesta.'
+        : '';
       return {
         actionId: pendingAIAction.id,
-        text: `${prefix}\n${actions.map(finoraAIActionSummary).join('\n')}${warnings.length ? `\nOjo: ${warnings.join('; ')}.` : ''}\n${question}`
+        text: `${prefix}\n${actions.map(finoraAIActionSummary).join('\n')}${warnings.length ? `\nOjo: ${warnings.join('; ')}.` : ''}${accountQuestion}\n${question}`
       };
     }
 
@@ -7713,7 +7813,32 @@
           ? '¿Ese «no» es que aún no lo recibes/pagas, o que lo cancele? Todavía no guardé nada: toca Pendiente o Cancelar, o dime «pendiente» / «cancelar»:'
           : '¿Ese «no» es que lo cancele? Todavía no guardé nada: toca Cancelar, o dime «cancelar»:');
       }
-      const action = pendingAIAction.actions[0];
+      // Nombre entre comillas: corrige el nombre/concepto en local.
+      const quoted = String(promptText).match(/^\s*(?:mejor\s+|ll[aá]mala\s+|ll[aá]malo\s+|nombre\s+|concepto\s+)?["“«']([^"”»']{2,80})["”»']\s*[.!]?\s*$/i);
+      if (quoted) {
+        const newName = finoraAITitleCase(quoted[1]);
+        const acts = pendingAIAction.actions;
+        const goal = acts.find(a => a.kind === 'goal');
+        const txA = acts.find(a => a.kind === 'tx');
+        const named = acts.find(a => ['category', 'credit-card', 'debit-account'].includes(a.kind));
+        if (goal && acts.length === 1) goal.title = newName;
+        else if (named && txA && named.kind === 'category') {
+          named.name = newName;
+          txA.categoryName = newName;
+          if (String(txA.categoryId).startsWith('pending-category:')) txA.categoryId = `pending-category:${finoraNormText(newName)}:${named.type}`;
+          txA.warnings = (txA.warnings || []).map(w => w.replace(/categoría nueva «[^»]+»/, `categoría nueva «${newName}»`));
+        } else if (named && acts.length === 1) named.name = newName;
+        else if (txA) txA.title = newName;
+        else if (named) named.name = newName;
+        else return null;
+        return finoraAIPendingPreviewReply(`Actualicé la vista previa (nombre «${newName}»), todavía no guardé nada:`);
+      }
+      let action = pendingAIAction.actions[0];
+      if (pendingAIAction.actions.length > 1) {
+        const catA = pendingAIAction.actions.find(a => a.kind === 'category');
+        const txA = pendingAIAction.actions.find(a => a.kind === 'tx');
+        action = (/\b(categoria|presupuesto|limite mensual)\b/.test(norm) && catA) ? catA : (txA || action);
+      }
       const changes = [];
       const dayOf = (re) => { const m = norm.match(re); return m ? parseInt(m[1], 10) : null; };
       const validDay = (d) => d !== null && d >= 1 && d <= 31;
@@ -7746,6 +7871,16 @@
         const nameM = String(promptText).match(/\b(?:ll[aá]mala|ll[aá]malo|nombre)\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ]{2,40})$/i);
         if (nameM) { action.name = nameM[1].trim(); changes.push(`nombre «${action.name}»`); }
       } else if (action.kind === 'category') {
+        const nameM = String(promptText).match(/\b(?:ll[aá]mala|ll[aá]malo|nombre)\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ]{2,40})$/i);
+        if (nameM) {
+          action.name = finoraAITitleCase(nameM[1]);
+          const txA = pendingAIAction.actions.find(a => a.kind === 'tx');
+          if (txA && String(txA.categoryId).startsWith('pending-category:')) {
+            txA.categoryName = action.name;
+            txA.categoryId = `pending-category:${finoraNormText(action.name)}:${action.type}`;
+          }
+          changes.push(`nombre «${action.name}»`);
+        }
         const budget = finoraAIEntityAmount(norm, 'presupuesto(?:\\s+mensual)?|limite\\s+mensual|tope\\s+mensual|limite|tope');
         if (budget && budget > 0) { action.budget = budget; changes.push(`presupuesto mensual ${formatCurrency(budget)}`); }
         if (/\bsin\s+(limite|presupuesto|tope)\b/.test(norm)) { action.budget = null; changes.push('sin límite mensual'); }
@@ -7766,6 +7901,10 @@
           if (action.kind === 'tx') action.dateExplicit = true;
           changes.push(`fecha ${formatHumanDate(dateInfo.dateStr)}`);
         }
+        if (action.kind === 'goal') {
+          const nameM = String(promptText).match(/\b(?:ll[aá]mala|ll[aá]malo|nombre)\s+(.{2,60})$/i);
+          if (nameM) { action.title = finoraAITitleCase(nameM[1]); changes.push(`nombre «${action.title}»`); }
+        }
         if (action.kind === 'tx') {
           if (/\b(ya\s+(?:lo\s+|la\s+)?recibi|recibido|recibida|ya\s+(?:lo\s+|la\s+)?pague|pagado|pagada)\b/.test(norm)) {
             action.confirmed = true; changes.push(action.type === 'income' ? 'Recibido' : 'Pagado');
@@ -7784,7 +7923,7 @@
             changes.push(`categoría ${catMatch.cat.name}`);
             action.warnings = (action.warnings || []).filter(w => !/categoría/.test(w));
           }
-          const titleM = String(promptText).match(/\bconcepto\s+(.{2,60})$/i);
+          const titleM = String(promptText).match(/\b(?:concepto|ll[aá]mala|ll[aá]malo|nombre)\s+(.{2,60})$/i);
           if (titleM) { action.title = titleM[1].trim(); changes.push(`concepto «${action.title}»`); }
         }
       }
@@ -7916,6 +8055,15 @@
       const edited = finoraAIEditPendingPreview(promptText);
       if (edited) return edited;
       const hadPendingPreview = Boolean(pendingAIAction && pendingAIAction.actions?.length);
+      const combined = finoraAIParseCombined(promptText);
+      if (combined && combined.error) {
+        if (combined.draft) pendingAIAction = { id: `ai-${Date.now()}`, actions: [], draft: combined.draft, needsStateQuestion: false, confirmedLabel: '' };
+        return { text: combined.error };
+      }
+      if (combined && combined.actions?.length) {
+        pendingAIAction = { id: `ai-${Date.now()}`, actions: combined.actions, needsStateQuestion: false, confirmedLabel: '' };
+        return finoraAIPendingPreviewReply(`${hadPendingPreview ? 'Descarté la vista previa anterior sin guardar nada.\n' : ''}Antes de guardar, revisa esta vista previa (todavía no guardé nada):`);
+      }
       const entity = finoraAIParseCreateEntity(promptText);
       if (entity && entity.error) {
         if (entity.draft) pendingAIAction = { id: `ai-${Date.now()}`, actions: [], draft: entity.draft, needsStateQuestion: false, confirmedLabel: '' };
@@ -9136,7 +9284,7 @@
         { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Guardar Perfil aplica el nombre nuevo. La foto se actualiza en cuanto la subes. Todo queda guardado en tu cuenta si estás en Nube Activa.' },
         { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube, o abres el cierre de sesión, donde eliges conservar o borrar los datos de este dispositivo. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
         { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'Junto a Google está el botón verde de WhatsApp para dictarle a Muse tus gastos e ingresos y que los registre en tu FINORA. A su lado, la estrella abre el Asistente IA dentro de la app.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje lo que quieres registrar o crear. Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría. Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Saludos, preguntas casuales y seguimientos como preguntar si eso es todo te los responde en local sin Gemini y sin ejemplos, resumiéndote también el diagnóstico, el presupuesto por categoría, los duplicados, la foto de ticket y los avisos; y si tienes una vista previa pendiente no se pierde: te la recuerda para confirmar o cancelar. También entiende interrupciones sin perderla, y si le falta un dato al crear algo se lo respondes en el siguiente mensaje y te muestra la vista previa. Nada se guarda sin tu sí.' },
+        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje lo que quieres registrar o crear. Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito, una categoría y una meta; el nombre de la meta queda limpio y con mayúsculas, y puedes corregirlo entre comillas por el mismo chat sin guardar todavía. Si en un mismo mensaje pides crear una categoría y un movimiento, te muestro ambas acciones en una sola vista previa, el movimiento usa esa categoría nueva y, si falta la cuenta o el estado, te lo pregunto antes de guardar. Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Saludos, preguntas casuales y seguimientos como preguntar si eso es todo te los responde en local sin Gemini y sin ejemplos, resumiéndote también el diagnóstico, el presupuesto por categoría, los duplicados, la foto de ticket y los avisos; y si tienes una vista previa pendiente no se pierde: te la recuerda para confirmar o cancelar. También entiende interrupciones sin perderla, y si le falta un dato al crear algo se lo respondes en el siguiente mensaje y te muestra la vista previa. Nada se guarda sin tu sí.' },
         { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Recuerda: icono y nombre son tu perfil visible; Nube Activa significa datos sincronizados con tu cuenta de Google; Modo Local significa datos solo en este dispositivo. Si cambias de celular, inicia sesión con Google y todo vuelve.' }
       ]}
     ];

@@ -105,8 +105,8 @@ const FUNCTIONS = [
   'saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse', 'finoraConfirmedDates',
   'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
-  'finoraAIMatchAccount', 'finoraAIMatchCategory', 'cleanConceptText', 'finoraAIDuplicateCandidates',
-  'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIActionSummary', 'finoraAIApplyActions',
+  'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
+  'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
   'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'finoraAICasualReply', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
   'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate',
 ];
@@ -1047,4 +1047,69 @@ test('IA: «¿solo eso?» y seguimientos casuales en local, sin repetir frase', 
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
   assert.ok(allText.includes('seguimientos como preguntar si eso es todo'), 'tutorial IA seguimiento');
   assert.doesNotMatch(allText, /BBVA|suegra|ponle el día 15/i, 'tutorial IA sin ejemplos personales');
+});
+
+test('IA: movimiento + crear categoría en un mensaje, vista previa con ambas', () => {
+  const w = makeWorld(); w.appState.goals = [];
+  const r = w.parseAndCreateLocalAITransaction('Puedes crear un movimiento de viaje a Vallarta 10000 pesos pars el 5 de mayo y crear la categoría de viaje');
+  assert.ok(r.actionId, 'vista previa, no guarda directo');
+  assert.match(r.text, /Categoría de gasto «Viaje»/);
+  assert.match(r.text, /Gasto «Viaje Vallarta» \$10,000\.00/);
+  assert.match(r.text, /5 de Mayo 2027/);
+  assert.match(r.text, /· Viaje · Pendiente/);
+  assert.match(r.text, /¿Con qué cuenta o tarjeta lo dejo\?/);
+  assert.equal(w.appState.categories.some(c => c.name === 'Viaje'), false, 'todavía no crea la categoría');
+  assert.equal(w.appState.transactions.length, 0, 'todavía no crea el movimiento');
+  // Corregir la cuenta en la vista previa combinada, en local.
+  const r2 = w.parseAndCreateLocalAITransaction('con Nu');
+  assert.match(r2.text, /· Nu · Viaje · Pendiente/);
+  assert.match(r2.text, /Categoría de gasto «Viaje»/, 'la categoría sigue en la vista previa');
+  w.confirmPendingAIAction();
+  const cat = w.appState.categories.find(c => c.name === 'Viaje');
+  assert.ok(cat, 'categoría creada al confirmar');
+  assert.equal(w.appState.transactions.length, 1);
+  assert.equal(w.appState.transactions[0].categoryId, cat.id, 'movimiento usa la categoría nueva');
+  assert.equal(w.appState.transactions[0].date, '2027-05-05');
+  assert.equal(w.appState.transactions[0].confirmed, false);
+  assert.equal(w.appState.creditCards[0].used, 200, 'pendiente no mueve saldo');
+  // Si la categoría ya existe, la usa sin duplicarla.
+  const w2 = makeWorld();
+  w2.appState.categories.push({ id: 'viaje', name: 'Viaje', type: 'expense' });
+  const r3 = w2.parseAndCreateLocalAITransaction('Puedes crear un movimiento de viaje a Vallarta 10000 pesos pars el 5 de mayo y crear la categoría de viaje');
+  assert.ok(r3.actionId);
+  assert.match(r3.text, /ya existe; el movimiento la usa, no se duplica/);
+  w2.confirmPendingAIAction();
+  assert.equal(w2.appState.categories.filter(c => c.name === 'Viaje').length, 1);
+  assert.equal(w2.appState.transactions[0].categoryId, 'viaje');
+  // Sin fecha ni estado: pregunta cuenta y estado antes de guardar.
+  const w3 = makeWorld();
+  const r4 = w3.parseAndCreateLocalAITransaction('Crear un movimiento de viaje a Vallarta 10000 pesos y crear la categoría de viaje');
+  assert.match(r4.text, /¿Con qué cuenta o tarjeta lo dejo\?/);
+  assert.match(r4.text, /¿Ya lo pagaste o aún no\?/);
+  assert.equal(w3.appState.transactions.length, 0);
+});
+
+test('IA: meta «llamada viaje Vallarta» nombre limpio y corrección entre comillas', () => {
+  const w = makeWorld(); w.appState.goals = [];
+  const r = w.parseAndCreateLocalAITransaction('Crea una meta de 10000 llamada viaje Vallarta');
+  assert.ok(r.actionId);
+  assert.match(r.text, /Meta «Viaje Vallarta» por \$10,000\.00/);
+  assert.doesNotMatch(r.text, /Llamada/);
+  const r2 = w.parseAndCreateLocalAITransaction('"Viaje Vallarta"');
+  assert.ok(r2 && r2.actionId, 'corrección entre comillas en local, con botones');
+  assert.match(r2.text, /nombre «Viaje Vallarta»/);
+  assert.match(r2.text, /Meta «Viaje Vallarta»/);
+  assert.equal(w.sandbox.__fetched, undefined, 'no llama a Gemini');
+  assert.equal(w.appState.goals.length, 0, 'todavía no guarda');
+  w.confirmPendingAIAction();
+  assert.equal(w.appState.goals[0].name, 'Viaje Vallarta');
+  // Corregir a otro nombre entre comillas también actualiza la vista previa.
+  const w2 = makeWorld(); w2.appState.goals = [];
+  w2.parseAndCreateLocalAITransaction('Crea una meta de 5000 llamada vacaciones');
+  assert.match(w2.parseAndCreateLocalAITransaction('"Viaje Vallarta"').text, /Meta «Viaje Vallarta»/);
+  assert.equal(w2.sandbox.__fetched, undefined);
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
+  assert.ok(allText.includes('ambas acciones en una sola vista previa'), 'tutorial acciones combinadas');
+  assert.ok(allText.includes('corregirlo entre comillas'), 'tutorial nombre entre comillas');
+  assert.doesNotMatch(allText, /Vallarta|BBVA|suegra|ponle el día 15/i, 'tutorial sin ejemplos personales');
 });
