@@ -7821,8 +7821,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const fallbackUrl = new URL(window.location.href);
       fallbackUrl.searchParams.set('contacto', 'app-no-disponible');
       fallbackUrl.hash = '';
-      const intentUrl = 'intent://' + email +
-        '#Intent;scheme=mailto;action=android.intent.action.SENDTO' +
+      // Formato opaco: intent:correo#Intent;... reconstruye mailto:correo.
+      // intent://correo reconstruía mailto://correo, que Gmail no maneja.
+      const intentUrl = 'intent:' + email + '?subject=' + encodeURIComponent(subject) +
+        '#Intent;action=android.intent.action.SENDTO;scheme=mailto;package=com.google.android.gm' +
         ';S.android.intent.extra.SUBJECT=' + encodeURIComponent(subject) +
         ';S.browser_fallback_url=' + encodeURIComponent(fallbackUrl.toString()) +
         ';end';
