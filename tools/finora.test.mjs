@@ -369,3 +369,12 @@ test('accesibilidad: foco visible, aria en iconos, sin overflow-x', () => {
   assert.doesNotMatch(html, /html\.light-theme #custom-bg-layer \{ opacity:/);
   assert.match(html, /html\.light-theme \.glass-card \{\s*\n\s*background: rgba\(255, 255, 255, 0\.84\)/);
 });
+
+
+test('foto de ticket ofrece cámara y galería', () => {
+  assert.match(html, /Tomar foto/);
+  assert.match(html, /Elegir imagen/);
+  assert.match(html, /id="tx-ticket-file" accept="image\/\*" capture="environment"/);
+  assert.match(html, /id="tx-ticket-gallery" accept="image\/\*" onchange="handleFinoraTicketPhoto\(event\)"/);
+  assert.doesNotMatch(html, /id="tx-ticket-gallery"[^>]*capture=/);
+});

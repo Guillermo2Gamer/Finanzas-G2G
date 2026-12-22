@@ -5527,9 +5527,13 @@
           <div id="tx-ticket-wrap" class="${modalTxType === 'expense' ? '' : 'hidden'}">
             <div class="flex items-center gap-2">
               <label for="tx-ticket-file" id="btn-tx-ticket" class="px-3 py-2 rounded-xl glass-pill text-[11px] font-bold text-zinc-200 cursor-pointer flex items-center gap-1.5 shrink-0">
-                <i data-lucide="camera" class="w-3.5 h-3.5 text-electricBlue"></i> Foto del ticket
+                <i data-lucide="camera" class="w-3.5 h-3.5 text-electricBlue"></i> Tomar foto
               </label>
               <input type="file" id="tx-ticket-file" accept="image/*" capture="environment" onchange="handleFinoraTicketPhoto(event)" class="hidden" />
+              <label for="tx-ticket-gallery" id="btn-tx-ticket-gallery" class="px-3 py-2 rounded-xl glass-pill text-[11px] font-bold text-zinc-200 cursor-pointer flex items-center gap-1.5 shrink-0">
+                <i data-lucide="image" class="w-3.5 h-3.5 text-electricBlue"></i> Elegir imagen
+              </label>
+              <input type="file" id="tx-ticket-gallery" accept="image/*" onchange="handleFinoraTicketPhoto(event)" class="hidden" />
               <img id="tx-ticket-thumb" alt="Ticket" class="hidden w-9 h-9 rounded-lg object-cover border border-white/15" />
               <p id="tx-ticket-status" class="text-[10px] text-zinc-400">Se lee y rellena el formulario; la foto no se guarda.</p>
             </div>
@@ -8187,7 +8191,7 @@
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-expense', up: 1, place: 'bottom', title: 'Gasto o Ingreso', text: 'Al registrar, primero elige Gasto o Ingreso. Justo debajo está la casilla de confirmación: márcala si ya lo pagaste o ya lo recibiste; si es un plan futuro, déjala sin marcar y quedará Pendiente.' },
         { tab: 'calendar', prep: 'txNew', sel: '#tx-title', title: 'Concepto y monto', text: 'Escribe un concepto claro, por ejemplo «Súper», «Nómina» o «Pago tarjeta Nu», y el monto en pesos. Un buen concepto hace que luego encuentres el movimiento con el buscador.' },
         { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
-        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-ticket', title: 'Foto del ticket', text: 'Toca Foto del ticket y toma o elige la foto: con tu clave Gemini en Ajustes, FINORA lee monto, comercio y fecha y rellena el formulario para que revises y guardes tú. La foto no se guarda en la nube. Sin clave, escribe el gasto a mano.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-ticket', title: 'Foto del ticket', text: 'Toca Tomar foto para usar la cámara o Elegir imagen para escoger una foto ya guardada en tu galería: con tu clave Gemini en Ajustes, FINORA lee monto, comercio y fecha y rellena el formulario para que revises y guardes tú. La foto no se guarda en la nube. Sin clave, escribe el gasto a mano.' },
         { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'Posibles duplicados', text: 'Si el mismo monto se repite el mismo día en la misma cuenta, como un cobro triplicado de vending, FINORA te avisa en una fila amarilla en Lista y Resumen. Tócala para revisar cada uno. Y al guardar un gasto igual a otro cercano, te pregunta antes.' },
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-split', title: 'Pago dividido', text: 'Si un gasto lo pagaste con 2 cuentas o tarjetas, activa Pago dividido: elige la segunda cuenta y cuánto salió de cada una. FINORA lo guarda como un solo movimiento, descuenta cada parte de su cuenta y en la lista verás ambas partes.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
