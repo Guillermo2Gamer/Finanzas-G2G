@@ -359,4 +359,10 @@ test('accesibilidad: foco visible, aria en iconos, sin overflow-x', () => {
   assert.match(html, /aria-label="Cerrar"/);
   assert.match(html, /aria-label="Recordatorios y Avisos"/);
   assert.match(html, /aria-label="Configuración"/);
+  // Modo claro: contraste de textos, fondos y paneles propios
+  assert.match(html, /html\.light-theme \.text-amber-400/);
+  assert.match(html, /html\.light-theme \.text-electricBlue/);
+  assert.match(html, /html\.light-theme \.bg-white\\\/5/);
+  assert.match(html, /html\.light-theme \.finora-dd-menu/);
+  assert.match(html, /html\.light-theme #finora-tour-card/);
 });

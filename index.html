@@ -947,6 +947,26 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     html.light-theme .bg-coralAccent,
     html.light-theme .bg-violetAccent,
     html.light-theme .bg-emeraldAccent.text-white { color: #FFFFFF !important; }
+    /* Modo claro pulido: contraste en todas las vistas */
+    html.light-theme .text-zinc-500 { color: #475569 !important; }
+    html.light-theme .text-amber-300, html.light-theme .text-amber-400 { color: #B45309 !important; }
+    html.light-theme .text-electricBlue { color: #1D4ED8 !important; }
+    html.light-theme .text-violetAccent { color: #7E22CE !important; }
+    html.light-theme .bg-white\/5 { background-color: rgba(15,23,42,0.05) !important; }
+    html.light-theme .bg-white\/10 { background-color: rgba(15,23,42,0.08) !important; }
+    html.light-theme .bg-white\/\[0\.015\] { background-color: rgba(15,23,42,0.03) !important; }
+    html.light-theme .border-white\/10 { border-color: rgba(15,23,42,0.12) !important; }
+    html.light-theme .border-white\/15 { border-color: rgba(15,23,42,0.15) !important; }
+    html.light-theme .border-white\/25 { border-color: rgba(15,23,42,0.22) !important; }
+    html.light-theme .bg-black\/25, html.light-theme .bg-black\/30 { background-color: rgba(15,23,42,0.12) !important; }
+    html.light-theme input::placeholder, html.light-theme textarea::placeholder { color: #64748B !important; }
+    html.light-theme .hover\:text-white:hover { color: #0F172A !important; }
+    html.light-theme .hover\:bg-white\/10:hover { background-color: rgba(15,23,42,0.08) !important; }
+    html.light-theme #custom-bg-layer { opacity: 0.18 !important; }
+    .finora-dd-menu { background: #10131C; }
+    html.light-theme .finora-dd-menu { background: #FFFFFF; border-color: rgba(15,23,42,0.15) !important; box-shadow: 0 18px 44px rgba(15,23,42,0.22) !important; }
+    #finora-undo-bar { background: #1C1C26; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.18); }
+    html.light-theme #finora-undo-bar { background: #FFFFFF; color: #0F172A; border-color: rgba(15,23,42,0.16); box-shadow: 0 14px 40px rgba(15,23,42,0.22) !important; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     @keyframes fadeUp {
@@ -6101,8 +6121,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <span id="dd-label-${id}" style="white-space:normal;overflow-wrap:anywhere;line-height:1.25">${escapeHTML(selected.label)}</span>
             <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 shrink-0"></i>
           </button>
-          <div id="dd-menu-${id}" role="listbox" class="hidden absolute left-0 right-0 mt-1.5 rounded-2xl border border-white/15 p-1.5 max-h-60 overflow-y-auto space-y-1 shadow-2xl"
-            style="top:100%;z-index:90;background:#10131c;overscroll-behavior:contain">
+          <div id="dd-menu-${id}" role="listbox" class="finora-dd-menu hidden absolute left-0 right-0 mt-1.5 rounded-2xl border border-white/15 p-1.5 max-h-60 overflow-y-auto space-y-1 shadow-2xl"
+            style="top:100%;z-index:90;overscroll-behavior:contain">
             ${options.map(opt => {
               const isSel = String(opt.value) === String(selected.value);
               return `
@@ -8504,7 +8524,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       document.getElementById('finora-undo-bar')?.remove();
       const bar = document.createElement('div');
       bar.id = 'finora-undo-bar';
-      bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:130;display:flex;align-items:center;gap:10px;background:#1c1c26;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:10px 12px;box-shadow:0 14px 40px rgba(0,0,0,.5);font-family:Inter,system-ui,sans-serif;max-width:calc(100vw - 24px)';
+      bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:130;display:flex;align-items:center;gap:10px;border-radius:16px;padding:10px 12px;box-shadow:0 14px 40px rgba(0,0,0,.5);font-family:Inter,system-ui,sans-serif;max-width:calc(100vw - 24px)';
       bar.innerHTML = `<span style="font-size:12px;font-weight:700">${escapeHTML(label)}</span>
         <button type="button" onclick="finoraUndoLastSnapshot()" style="border:0;border-radius:10px;padding:7px 12px;background:#00E676;color:#06281a;font-size:12px;font-weight:900;cursor:pointer">Deshacer</button>
         <button type="button" aria-label="Cerrar" onclick="document.getElementById('finora-undo-bar')?.remove()" style="border:0;background:transparent;color:#a1a1aa;font-size:14px;cursor:pointer">✕</button>`;
@@ -9067,6 +9087,13 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         #finora-tutorials-panel{width:min(440px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:24px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
         .finora-tutorial-row{width:100%;display:flex;align-items:center;gap:10px;padding:10px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:#fff;text-align:left;cursor:pointer}
         .finora-tutorial-row:active{transform:scale(.99)}
+        html.light-theme #finora-tour-card,html.light-theme #finora-tutorials-panel{background:#fff;color:#0f172a;border-color:rgba(15,23,42,.14);box-shadow:0 18px 50px rgba(15,23,42,.25)}
+        html.light-theme #finora-tour-card p{color:#334155}
+        html.light-theme #finora-tour-count{color:#15803d}
+        html.light-theme #finora-tour-skip{color:#64748b}
+        html.light-theme #finora-tour-back{background:rgba(15,23,42,.08);color:#0f172a}
+        html.light-theme .finora-tutorial-row{background:rgba(15,23,42,.04);border-color:rgba(15,23,42,.1);color:#0f172a}
+        html.light-theme #finora-tutorials-later{background:rgba(15,23,42,.08)!important;color:#0f172a!important}
       `;
       document.head.appendChild(style);
     }
