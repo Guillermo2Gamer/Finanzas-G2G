@@ -7763,7 +7763,25 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const btn = document.getElementById('finora-security-toggle');
       if (body && body.classList.contains('hidden') && btn) toggleFinoraSecuritySettings(btn);
     }
+    function finoraMailAppHref() {
+      const email = 'soporte.finora.ia@gmail.com';
+      const subject = 'Soporte FINORA IA';
+      if (!/Android/i.test(navigator.userAgent || '')) {
+        return 'mailto:' + email + '?subject=' + encodeURIComponent(subject);
+      }
+      const fallbackUrl = new URL(window.location.href);
+      fallbackUrl.searchParams.set('contacto', 'app-no-disponible');
+      fallbackUrl.hash = '';
+      // Enlace directo (gesto del usuario), sin package: selector de Android.
+      // Formato opaco intent:correo reconstruye mailto:correo.
+      return 'intent:' + email + '?subject=' + encodeURIComponent(subject) +
+        '#Intent;action=android.intent.action.SENDTO;scheme=mailto' +
+        ';S.android.intent.extra.SUBJECT=' + encodeURIComponent(subject) +
+        ';S.browser_fallback_url=' + encodeURIComponent(fallbackUrl.toString()) +
+        ';end';
+    }
     function openFinoraContactModal() {
+      const mailAppHref = finoraMailAppHref();
       openModal(`
         <div class="space-y-3">
           <h3 class="text-base font-extrabold text-white">Contacto y soporte</h3>
@@ -7771,7 +7789,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           <input id="finora-contact-email" type="text" readonly value="soporte.finora.ia@gmail.com" onclick="this.select()" class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-center text-sm font-bold text-white outline-none" aria-label="Correo de soporte de FINORA" />
           <button type="button" onclick="copyFinoraContactEmail()" class="w-full py-2.5 rounded-xl bg-emeraldAccent text-zinc-900 text-xs font-extrabold">Copiar correo</button>
           <a href="https://mail.google.com/mail/?view=cm&fs=1&to=soporte.finora.ia@gmail.com&su=Soporte%20FINORA%20IA" target="_blank" rel="noopener" class="block w-full py-2.5 rounded-xl bg-white text-zinc-900 text-center text-xs font-extrabold">Abrir Gmail</a>
-          <button type="button" onclick="openFinoraMailApp()" class="w-full py-2.5 rounded-xl bg-white/10 text-white text-xs font-extrabold">Abrir app de correo</button>
+          <a href="${mailAppHref}" onclick="armFinoraMailAppFallback()" class="block w-full py-2.5 rounded-xl bg-white/10 text-white text-center text-xs font-extrabold">Abrir app de correo</a>
           <button type="button" onclick="closeModal()" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Cerrar</button>
         </div>`);
     }
@@ -7808,33 +7826,17 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         }
       }
     }
-    function openFinoraMailApp() {
-      const email = 'soporte.finora.ia@gmail.com';
-      const subject = 'Soporte FINORA IA';
-      if (!/Android/i.test(navigator.userAgent || '')) {
-        window.location.href = 'mailto:' + email + '?subject=' + encodeURIComponent(subject);
-        return;
-      }
-      // Brave/Android puede abrir mailto: en una pestaña en blanco. El intent
-      // SENDTO entrega el correo a la app elegida y, si no hay ninguna,
-      // browser_fallback_url regresa a FINORA para ofrecer copiar el correo.
-      const fallbackUrl = new URL(window.location.href);
-      fallbackUrl.searchParams.set('contacto', 'app-no-disponible');
-      fallbackUrl.hash = '';
-      // Formato opaco: intent:correo#Intent;... reconstruye mailto:correo.
-      // intent://correo reconstruía mailto://correo, que Gmail no maneja.
-      const intentUrl = 'intent:' + email + '?subject=' + encodeURIComponent(subject) +
-        '#Intent;action=android.intent.action.SENDTO;scheme=mailto;package=com.google.android.gm' +
-        ';S.android.intent.extra.SUBJECT=' + encodeURIComponent(subject) +
-        ';S.browser_fallback_url=' + encodeURIComponent(fallbackUrl.toString()) +
-        ';end';
+    function armFinoraMailAppFallback() {
+      // No preventDefault ni location: el enlace intent: navega por gesto
+      // directo del usuario (Brave bloquea intent desde JS). Solo armamos
+      // el aviso por si la página sigue visible y nada abrió.
+      if (!/Android/i.test(navigator.userAgent || '')) return;
       let leftPage = false;
       const markLeftPage = () => { leftPage = true; };
       const markHidden = () => { if (document.hidden) leftPage = true; };
       window.addEventListener('pagehide', markLeftPage, { once: true });
       window.addEventListener('blur', markLeftPage, { once: true });
       document.addEventListener('visibilitychange', markHidden);
-      window.location.href = intentUrl;
       setTimeout(async () => {
         document.removeEventListener('visibilitychange', markHidden);
         if (!leftPage && !document.hidden) {
@@ -8615,7 +8617,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       expandFinoraSecuritySettings,
       openFinoraContactModal,
       copyFinoraContactEmail,
-      openFinoraMailApp,
+      armFinoraMailAppFallback,
       finoraCreateManualSnapshot,
       finoraUndoLastSnapshot,
       openRestoreSnapshotConfirm,

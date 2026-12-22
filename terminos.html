@@ -58,7 +58,7 @@
   <p>
     <button type="button" id="copy-support-email" style="background:#00E676;color:#101018;border:0;border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer">Copiar correo</button>
     <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=soporte.finora.ia@gmail.com&amp;su=Soporte%20FINORA%20IA" target="_blank" rel="noopener" style="display:inline-block;background:#fff;color:#101018;border-radius:10px;padding:9px 14px;font-weight:800;text-decoration:none;margin-left:6px">Abrir Gmail</a>
-    <button type="button" id="open-support-mail-app" style="background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer;margin-left:6px">Abrir app de correo</button>
+    <a id="open-support-mail-app" href="mailto:soporte.finora.ia@gmail.com?subject=Soporte%20FINORA%20IA" style="display:inline-block;background:rgba(255,255,255,.12);color:#fff;border-radius:10px;padding:9px 14px;font-weight:800;text-decoration:none;margin-left:6px">Abrir app de correo</a>
   </p>
   <p id="copy-support-status" class="muted" aria-live="polite"></p>
   <script>
@@ -92,38 +92,37 @@
       }
     }
     document.getElementById('copy-support-email').addEventListener('click', copySupportEmail);
-    document.getElementById('open-support-mail-app').addEventListener('click', function () {
+    (function setupMailAppLink() {
       var email = 'soporte.finora.ia@gmail.com';
       var subject = 'Soporte FINORA IA';
-      if (!/Android/i.test(navigator.userAgent || '')) {
-        window.location.href = 'mailto:' + email + '?subject=' + encodeURIComponent(subject);
-        return;
-      }
+      var link = document.getElementById('open-support-mail-app');
+      if (!/Android/i.test(navigator.userAgent || '')) return;
       var fallbackUrl = new URL(window.location.href);
       fallbackUrl.searchParams.set('contacto', 'app-no-disponible');
       fallbackUrl.hash = '';
-      // Formato opaco: intent:correo#Intent;... reconstruye mailto:correo.
-      var intentUrl = 'intent:' + email + '?subject=' + encodeURIComponent(subject) +
-        '#Intent;action=android.intent.action.SENDTO;scheme=mailto;package=com.google.android.gm' +
+      // Enlace directo por gesto del usuario, sin package: selector Android.
+      link.href = 'intent:' + email + '?subject=' + encodeURIComponent(subject) +
+        '#Intent;action=android.intent.action.SENDTO;scheme=mailto' +
         ';S.android.intent.extra.SUBJECT=' + encodeURIComponent(subject) +
         ';S.browser_fallback_url=' + encodeURIComponent(fallbackUrl.toString()) +
         ';end';
-      var leftPage = false;
-      var markLeftPage = function () { leftPage = true; };
-      var markHidden = function () { if (document.hidden) leftPage = true; };
-      window.addEventListener('pagehide', markLeftPage, { once: true });
-      window.addEventListener('blur', markLeftPage, { once: true });
-      document.addEventListener('visibilitychange', markHidden);
-      window.location.href = intentUrl;
-      setTimeout(async function () {
-        document.removeEventListener('visibilitychange', markHidden);
-        if (!leftPage && !document.hidden) {
-          await copySupportEmail();
-          document.getElementById('copy-support-status').textContent =
-            'No se abrió una app de correo; copia el correo de arriba o abre Gmail.';
-        }
-      }, 2500);
-    });
+      link.addEventListener('click', function () {
+        var leftPage = false;
+        var markLeftPage = function () { leftPage = true; };
+        var markHidden = function () { if (document.hidden) leftPage = true; };
+        window.addEventListener('pagehide', markLeftPage, { once: true });
+        window.addEventListener('blur', markLeftPage, { once: true });
+        document.addEventListener('visibilitychange', markHidden);
+        setTimeout(async function () {
+          document.removeEventListener('visibilitychange', markHidden);
+          if (!leftPage && !document.hidden) {
+            await copySupportEmail();
+            document.getElementById('copy-support-status').textContent =
+              'No se abrió una app de correo; copia el correo de arriba o abre Gmail.';
+          }
+        }, 2500);
+      });
+    })();
     (function handleContactFallback() {
       var params = new URLSearchParams(window.location.search);
       if (params.get('contacto') !== 'app-no-disponible') return;
