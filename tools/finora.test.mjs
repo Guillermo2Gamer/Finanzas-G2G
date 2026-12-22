@@ -411,8 +411,13 @@ test('iconos locales sin CDN: subconjunto incrustado con fallback', () => {
   assert.match(html, /window\.lucide = \{ createIcons:/);
   assert.match(html, /MutationObserver/);
   // Iconos dinamicos de la captura (Lista por semanas) y catalogo
-  for (const name of ['check','circle','square','wallet','credit-card','utensils','car','home','landmark','gift','zap','briefcase','shopping-cart','piggy-bank','dollar-sign','heart','plane']) {
+  for (const name of ['check','circle','square','wallet','credit-card','utensils','car','home','landmark','gift','zap','briefcase','shopping-cart','piggy-bank','dollar-sign','heart','plane','dumbbell','wifi','arrow-left-right','banknote','award','shopping-basket','store','bus','gamepad-2','heart-pulse','graduation-cap','paw-print','shirt','wrench','phone','fuel','receipt','coffee','music','film','book-open','pill','bike','percent','scissors']) {
     assert.ok(html.includes(`"${name}":[[`), `icono incrustado ${name}`);
   }
   assert.match(html, /ICONS\[name\] \|\| ICONS\[FALLBACK\]/);
+  const catalog = JSON.parse(html.match(/const ICON_CATALOG = (\[.*?\]);/)[1]);
+  assert.equal(catalog.length, 48, 'picker con filas extra de iconos');
+  for (const name of catalog) assert.ok(html.includes(`"${name}":[[`), `icono del picker incrustado local ${name}`);
+  assert.match(html, /picker-tab-icon[^>]*max-h-44 overflow-y-auto/, 'picker con scroll');
+  assert.match(html, /ICON_LABELS/, 'etiquetas de iconos para accesibilidad');
 });
