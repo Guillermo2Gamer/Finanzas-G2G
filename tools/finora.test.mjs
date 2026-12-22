@@ -107,7 +107,7 @@ const FUNCTIONS = [
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'cleanConceptText', 'finoraAIDuplicateCandidates',
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIActionSummary', 'finoraAIApplyActions',
-  'confirmPendingAIAction', 'cancelPendingAIAction', 'parseAndCreateLocalAITransaction',
+  'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
   'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate',
 ];
 
@@ -138,6 +138,12 @@ function makeWorld() {
     window: { confirm: () => true },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     showToast: (msg, tone) => toasts.push({ msg, tone }),
+    fetch: async (url) => {
+      sandbox.__fetched = sandbox.__fetched || [];
+      sandbox.__fetched.push(String(url));
+      if (String(url).includes('gemini-2.5-flash:')) return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'hola' }] } }] }) };
+    },
     saveState: () => { sandbox.__saved = (sandbox.__saved || 0) + 1; },
     closeModal: () => { sandbox.__closed = true; },
     renderAll: () => { sandbox.__rendered = true; },
@@ -166,7 +172,7 @@ function makeWorld() {
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_TUTORIALS') +
+  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_GEMINI_MODELS') + '\n' + extractConst('FINORA_TUTORIALS') +
     '\n;globalThis.__api = { ' + FUNCTIONS.join(', ') + ', FINORA_TUTORIALS };';
   vm.runInContext(code, sandbox);
   return { ...sandbox.__api, sandbox, appState: sandbox.appState, fields, toasts };
@@ -626,5 +632,68 @@ test('IA: crear sin límite o sin nombre da error claro, no genérico', () => {
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
   for (const topic of ['crear por chat una tarjeta de crédito', 'Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125', 'si ya existe una con ese nombre no la duplica']) {
     assert.ok(allText.includes(topic), `tutorial IA crear sin «${topic}»`);
+  }
+});
+
+
+test('IA: corregir vista previa por chat «ponle el día 15 y pago día 28» sin Gemini', () => {
+  const w = makeWorld();
+  const reply = w.parseAndCreateLocalAITransaction('Crea una nueva tarjeta de crédito BBVA con tope límite de $2000 y me he gastado 125');
+  assert.ok(reply.actionId);
+  assert.match(reply.text, /pago día 20/);
+  const edited = w.parseAndCreateLocalAITransaction('Ponle el día 15 y pago día 28');
+  assert.ok(edited && edited.actionId, 'la corrección devuelve vista previa actualizada');
+  assert.notEqual(edited.actionId, reply.actionId);
+  assert.match(edited.text, /Actualicé la vista previa \(corte día 15, pago día 28\)/);
+  assert.match(edited.text, /corte día 15 · pago día 28/);
+  assert.doesNotMatch(edited.text, /no dijiste/);
+  assert.match(edited.text, /¿Lo creo así\?/);
+  assert.equal(w.appState.creditCards.length, 2, 'corregir no guarda todavía');
+  w.confirmPendingAIAction();
+  const bbva = w.appState.creditCards.find(c => c.name === 'BBVA');
+  assert.equal(bbva.cutDay, 15);
+  assert.equal(bbva.payDay, 28);
+});
+
+test('IA: corregir límite/usado y día inválido en vista previa', () => {
+  const w = makeWorld();
+  w.parseAndCreateLocalAITransaction('Crea una tarjeta de crédito BBVA con límite de $2000 y me he gastado 125');
+  const bad = w.parseAndCreateLocalAITransaction('Ponle corte día 40');
+  assert.match(bad.text, /entre 1 y 31/);
+  const edited = w.parseAndCreateLocalAITransaction('Mejor límite 3000 y usado 500');
+  assert.match(edited.text, /límite \$3,000\.00, usado \$500\.00, disponible \$2,500\.00/);
+  w.cancelPendingAIAction();
+  assert.equal(w.appState.creditCards.length, 2);
+});
+
+test('IA: corregir monto/cuenta/estado de un movimiento en vista previa', () => {
+  const w = makeWorld();
+  const reply = w.parseAndCreateLocalAITransaction('Crea un movimiento de ingreso de 100 de suegra en efectivo');
+  assert.ok(reply.actionId);
+  const edited = w.parseAndCreateLocalAITransaction('Monto 150, ya lo recibí');
+  assert.match(edited.text, /\$150\.00/);
+  assert.match(edited.text, /Recibido/);
+  assert.equal(w.appState.transactions.length, 0, 'corregir no guarda');
+  w.confirmPendingAIAction();
+  assert.equal(w.appState.transactions.length, 1);
+  assert.equal(w.appState.transactions[0].amount, 150);
+  assert.equal(w.appState.debitAccounts.find(a => a.id === 'efe').balance, 1950);
+});
+
+test('IA: Gemini 404 en un modelo prueba el siguiente; diagnóstico compacto', async () => {
+  const w = makeWorld();
+  const gem = await w.finoraGeminiGenerate({ contents: [{ parts: [{ text: 'hola' }] }] });
+  assert.equal(gem.ok, true);
+  assert.equal(gem.model, 'gemini-2.5-flash-lite');
+  assert.equal(w.finoraGeminiText(gem.data), 'hola');
+  assert.ok(w.sandbox.__fetched.length >= 2);
+  assert.ok(w.sandbox.__fetched.every(u => !u.includes('key=')), 'clave nunca en URL');
+  // Resumen compacto: 3 columnas y chat más alto, sin la lista larga.
+  assert.match(html, /grid grid-cols-3 gap-2 mt-1 text-center/);
+  assert.match(html, /max-h-\[46vh\]/);
+  assert.doesNotMatch(html, /Liquidez actual en débito:/);
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
+  for (const topic of ['ponle el día 15 y pago día 28', 'corrígela por el mismo chat sin guardar todavía', 'resumen del diagnóstico es compacto']) {
+    assert.ok(allText.includes(topic), `tutorial IA corrección sin «${topic}»`);
   }
 });

@@ -3580,16 +3580,15 @@
         }
         finoraTicketStatus('Leyendo tu ticket…');
         const base64 = dataUrl.split(',')[1] || '';
-        const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': appState.geminiApiKey },
-          body: JSON.stringify({ contents: [{ parts: [
-            { text: 'Lee este ticket de compra en México y responde SOLO un JSON sin explicación: {"amount": total pagado en pesos como número, "title": comercio o concepto corto, "date": "YYYY-MM-DD" o "", "category": una de Comida, Despensa y Súper, Transporte, Servicios y Hogar, Otros}. Si un dato no se ve, usa null o "".' },
-            { inline_data: { mime_type: 'image/jpeg', data: base64 } }
-          ] }] })
-        });
-        const data = await resp.json();
-        const parsed = finoraParseTicketResponse(data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join(''));
+        const gem = await finoraGeminiGenerate({ contents: [{ parts: [
+          { text: 'Lee este ticket de compra en México y responde SOLO un JSON sin explicación: {"amount": total pagado en pesos como número, "title": comercio o concepto corto, "date": "YYYY-MM-DD" o "", "category": una de Comida, Despensa y Súper, Transporte, Servicios y Hogar, Otros}. Si un dato no se ve, usa null o "".' },
+          { inline_data: { mime_type: 'image/jpeg', data: base64 } }
+        ] }] });
+        if (!gem.ok) {
+          finoraTicketStatus(`Gemini no respondió${gem.status ? ` (HTTP ${gem.status})` : ''}: escribe monto y concepto a mano; la foto no se guardó.`, 'text-amber-400');
+          return;
+        }
+        const parsed = finoraParseTicketResponse(finoraGeminiText(gem.data));
         if (!parsed || (!parsed.amount && !parsed.title)) {
           finoraTicketStatus('No pude leer el ticket. Escribe monto y concepto a mano; la foto no se guardó.', 'text-amber-400');
           return;
@@ -6983,6 +6982,34 @@
       return { now, year, month, todayStr: formatDateYMD(now), proj: calculateAccumulatedUntil(year, month) };
     }
 
+    // Gemini: si el modelo principal da 404 (clave/proyecto sin ese modelo),
+    // se prueban modelos Flash alternos antes de rendirse. La clave va en
+    // header, nunca en la URL.
+    const FINORA_GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-flash-latest'];
+    async function finoraGeminiGenerate(body) {
+      let last = { ok: false, status: 0, data: null, model: '' };
+      for (const model of FINORA_GEMINI_MODELS) {
+        let resp;
+        try {
+          resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': appState.geminiApiKey },
+            body: JSON.stringify(body)
+          });
+        } catch (_) {
+          return { ok: false, status: 0, data: null, model, network: true };
+        }
+        const data = await resp.json().catch(() => null);
+        if (resp.ok) return { ok: true, status: resp.status, data, model };
+        last = { ok: false, status: resp.status, data, model };
+        if (resp.status !== 404) break; // solo el 404 de modelo se reintenta con otro
+      }
+      return last;
+    }
+    function finoraGeminiText(data) {
+      return data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '';
+    }
+
     function openAIModal() {
       // Diagnóstico del mes REAL de hoy, no del mes que se esté viendo en el
       // calendario (Guille vio "Febrero 2027" estando en diciembre).
@@ -6995,7 +7022,7 @@
       if (aiChatHistory.length === 0) {
         aiChatHistory.push({
           role: 'assistant',
-          text: 'Hola, soy FINORA IA. Puedes pedirme registrar movimientos (ej. "Gasto de 280 en comida con Mercado Pago") o crear una tarjeta, cuenta o categoría (ej. "Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125"). Si no dices fecha, uso hoy, no el mes que estés viendo. Nunca asumo si ya lo recibiste o pagaste, y para crear algo siempre te muestro vista previa antes de guardar.'
+          text: 'Hola, soy FINORA IA. Puedes pedirme registrar movimientos (ej. "Gasto de 280 en comida con Mercado Pago") o crear una tarjeta, cuenta o categoría (ej. "Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125"). Si no dices fecha, uso hoy, no el mes que estés viendo. Nunca asumo si ya lo recibiste o pagaste, y para crear algo siempre te muestro vista previa antes de guardar. Si quieres corregir esa vista previa, dime por ejemplo «ponle el día 15 y pago día 28» y la actualizo sin guardar todavía.'
         });
       }
 
@@ -7008,18 +7035,19 @@
           <button type="button" onclick="closeModal()" aria-label="Cerrar" class="p-2.5 rounded-xl bg-white/5 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
 
-        <div class="space-y-3 text-xs text-zinc-200">
-          <div class="glass-pill rounded-2xl p-3 space-y-1.5">
-            <div class="font-bold text-electricBlue">Resumen de ${MONTH_NAMES_FULL[current.month]} ${current.year} (mes actual)</div>
-            <p>• Liquidez actual en débito: <b>${formatCurrency(totalDebit)}</b></p>
-            <p>• Deuda total en tarjetas de crédito: <b class="text-coralAccent">${formatCurrency(totalDebt)}</b></p>
-            <p>• Capacidad de ahorro este mes: <b class="${ratio >= 20 ? 'text-emeraldAccent' : 'text-amber-400'}">${ratio}%</b> (${formatCurrency(proj.monthNet)})</p>
+        <div class="space-y-2 text-xs text-zinc-200">
+          <div class="glass-pill rounded-2xl px-2.5 py-2">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="font-bold text-electricBlue text-[11px] truncate">Resumen de ${MONTH_NAMES_FULL[current.month]} ${current.year} (mes actual)</span>
+              <span class="text-[10px] ${ratio >= 20 ? 'text-emeraldAccent' : 'text-amber-400'} font-bold whitespace-nowrap">Ahorro ${ratio}%</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-1 text-center">
+              <div class="min-w-0"><div class="text-[9px] uppercase tracking-wide text-zinc-400">Liquidez</div><div class="font-extrabold text-[11px] truncate">${formatCurrency(totalDebit)}</div></div>
+              <div class="min-w-0"><div class="text-[9px] uppercase tracking-wide text-zinc-400">Deuda TDC</div><div class="font-extrabold text-[11px] text-coralAccent truncate">${formatCurrency(totalDebt)}</div></div>
+              <div class="min-w-0"><div class="text-[9px] uppercase tracking-wide text-zinc-400">Ahorro mes</div><div class="font-extrabold text-[11px] truncate">${formatCurrency(proj.monthNet)}</div></div>
+            </div>
+            <p class="text-[10px] text-zinc-400 leading-snug mt-1 truncate" title="${totalDebt > totalDebit ? 'Prioriza abonar a la tarjeta con mayor uso antes de su corte.' : 'Tu liquidez cubre tus compromisos; asigna excedente a tus metas.'}">${totalDebt > totalDebit ? 'Prioriza abonar a la tarjeta con mayor uso antes de su corte.' : 'Tu liquidez cubre tus compromisos; asigna excedente a tus metas.'}</p>
           </div>
-          <p class="text-[11px] text-zinc-400 leading-relaxed">
-            ${totalDebt > totalDebit
-              ? 'Tu deuda actual en tarjetas supera tu liquidez inmediata. Prioriza abonar a la tarjeta con mayor uso antes de su fecha de corte.'
-              : 'Tu liquidez cubre tus compromisos actuales. Considera asignar parte del excedente mensual a tus metas de ahorro con interés compuesto diario.'}
-          </p>
 
           <div class="border-t border-white/10 pt-3 space-y-2.5">
             <div class="flex items-center justify-between">
@@ -7029,7 +7057,7 @@
               <span class="text-[10px] text-zinc-400">${appState.geminiApiKey ? 'Gemini Conectado' : 'Motor Local Activo'}</span>
             </div>
 
-            <div id="ai-chat-messages" class="max-h-64 overflow-y-auto space-y-2 pr-1">
+            <div id="ai-chat-messages" class="max-h-[46vh] overflow-y-auto space-y-2 pr-1">
               ${renderAIChatMessagesHTML()}
             </div>
 
@@ -7584,10 +7612,127 @@
       refreshAIChatBox();
     }
 
+
+    // Respuesta con la vista previa pendiente (nuevo id: los botones quedan
+    // en el mensaje más reciente y desaparecen del anterior).
+    function finoraAIPendingPreviewReply(prefix) {
+      const actions = pendingAIAction.actions;
+      const unknownState = actions.filter(a => a.kind === 'tx' && a.confirmed === null);
+      pendingAIAction.needsStateQuestion = unknownState.length > 0;
+      const onlyIncome = unknownState.length > 0 && unknownState.every(a => a.type === 'income');
+      const onlyExpense = unknownState.length > 0 && unknownState.every(a => a.type === 'expense');
+      pendingAIAction.confirmedLabel = onlyIncome ? 'Recibido' : (onlyExpense ? 'Pagado' : 'Recibido/Pagado');
+      pendingAIAction.id = `ai-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+      const question = unknownState.length
+        ? (onlyIncome ? '¿Ya lo recibiste o aún no?' : (onlyExpense ? '¿Ya lo pagaste o aún no?' : '¿Ya lo recibiste/pagaste o aún no?'))
+        : '¿Lo creo así?';
+      const warnings = actions.flatMap(a => a.warnings || []);
+      return {
+        actionId: pendingAIAction.id,
+        text: `${prefix}\n${actions.map(finoraAIActionSummary).join('\n')}${warnings.length ? `\nOjo: ${warnings.join('; ')}.` : ''}\n${question}`
+      };
+    }
+
+    // Corregir la vista previa pendiente por chat, en local y sin guardar:
+    // «ponle el día 15 y pago día 28», «mejor límite 3000», «monto 150»,
+    // «con Efectivo», «ya lo recibí»… Nunca pasa por Gemini.
+    function finoraAIEditPendingPreview(promptText) {
+      if (!pendingAIAction || !pendingAIAction.actions?.length) return null;
+      const norm = finoraNormText(promptText);
+      // Un comando nuevo de crear/registrar reemplaza la vista previa.
+      if (/^\s*(crea|crear|agrega|agregar|registra|registrar|anade|nueva|nuevo)\b/.test(norm)
+        && /\b(tarjeta|cuenta|categoria|gasto|ingreso)\b/.test(norm)) return null;
+      if (/^\s*(confirmar|confirmo|guardar|guardalo|si|sí|dale|ok)\s*[.!]?\s*$/.test(norm)) {
+        if (pendingAIAction.needsStateQuestion) {
+          return finoraAIPendingPreviewReply('Antes de guardar dime el estado, todavía no guardé nada:');
+        }
+        confirmPendingAIAction();
+        return { text: '', alreadyReplied: true };
+      }
+      if (/^\s*(cancelar|cancela|no lo crees|no lo guardes)\s*[.!]?\s*$/.test(norm)) {
+        cancelPendingAIAction();
+        return { text: '', alreadyReplied: true };
+      }
+      const action = pendingAIAction.actions[0];
+      const changes = [];
+      const dayOf = (re) => { const m = norm.match(re); return m ? parseInt(m[1], 10) : null; };
+      const validDay = (d) => d !== null && d >= 1 && d <= 31;
+
+      if (action.kind === 'credit-card') {
+        let cut = dayOf(/\bcorte\s*(?:el\s*)?(?:dia\s*)?(\d{1,2})\b/);
+        const pay = dayOf(/\bpago\s*(?:el\s*)?(?:dia\s*)?(\d{1,2})\b/);
+        if (cut === null) {
+          // «ponle el día 15 y pago día 28»: el primer día suelto es el corte.
+          cut = dayOf(/\b(?:ponle|pon|que sea|mejor)\s+(?:el\s+)?dia\s*(\d{1,2})\b/);
+        }
+        if ((cut !== null && !validDay(cut)) || (pay !== null && !validDay(pay))) {
+          return { text: 'No cambié nada: el día de corte y el día de pago deben estar entre 1 y 31. La vista previa sigue como estaba.' };
+        }
+        if (cut !== null) { action.cutDay = cut; changes.push(`corte día ${cut}`); }
+        if (pay !== null) { action.payDay = pay; changes.push(`pago día ${pay}`); }
+        const limit = finoraAIEntityAmount(norm, 'tope\\s*(?:limite)?|limite\\s*(?:de\\s*credito)?');
+        if (limit && limit > 0) { action.limit = limit; changes.push(`límite ${formatCurrency(limit)}`); }
+        const used = finoraAIEntityAmount(norm, 'me\\s+he\\s+gastado|ya\\s+gaste|gastado|usado|deuda\\s*(?:actual)?|debo');
+        if (used !== null && used >= 0) { action.used = used; changes.push(`usado ${formatCurrency(used)}`); }
+        const nameM = String(promptText).match(/\b(?:llamala|llamalo|nombre)\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ]{2,40})$/i);
+        if (nameM) { action.name = nameM[1].trim(); changes.push(`nombre «${action.name}»`); }
+        if (changes.length) {
+          action.warnings = (action.warnings || []).filter(w => !/no dijiste.*(corte|pago)/.test(w) && !/supera el límite/.test(w));
+          if (action.used > action.limit) action.warnings.push(`lo usado (${formatCurrency(action.used)}) supera el límite (${formatCurrency(action.limit)}); revisa los montos`);
+        }
+      } else if (action.kind === 'debit-account') {
+        const balance = finoraAIEntityAmount(norm, 'saldo(?:\\s+actual)?|tengo');
+        if (balance !== null && balance >= 0) { action.balance = balance; changes.push(`saldo ${formatCurrency(balance)}`); }
+        const nameM = String(promptText).match(/\b(?:llamala|llamalo|nombre)\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ]{2,40})$/i);
+        if (nameM) { action.name = nameM[1].trim(); changes.push(`nombre «${action.name}»`); }
+      } else if (action.kind === 'category') {
+        const budget = finoraAIEntityAmount(norm, 'presupuesto(?:\\s+mensual)?|limite\\s+mensual|tope\\s+mensual|limite|tope');
+        if (budget && budget > 0) { action.budget = budget; changes.push(`presupuesto mensual ${formatCurrency(budget)}`); }
+        if (/\bsin\s+(limite|presupuesto|tope)\b/.test(norm)) { action.budget = null; changes.push('sin límite mensual'); }
+        if (/\bde\s+ingreso\b|\bingreso\b/.test(norm) && action.type !== 'income') { action.type = 'income'; changes.push('tipo ingreso'); }
+        else if (/\bde\s+gasto\b|\bgasto\b/.test(norm) && action.type !== 'expense') { action.type = 'expense'; changes.push('tipo gasto'); }
+        if (changes.length) action.warnings = (action.warnings || []).filter(w => !/gasto o de ingreso/.test(w));
+      } else if (action.kind === 'tx' || action.kind === 'goal') {
+        const amount = finoraAIEntityAmount(norm, 'monto|cantidad|mejor|ponle|pon|cambia(?:lo)?\\s+a|que\\s+sea');
+        if (amount && amount > 0) { action.amount = amount; changes.push(`monto ${formatCurrency(amount)}`); }
+        const dateInfo = extractDateFromClause(promptText);
+        if (dateInfo.explicit && dateInfo.valid && /\b(hoy|ayer|antier|manana|fecha|dia)\b/.test(norm)) {
+          action.date = dateInfo.dateStr;
+          if (action.kind === 'tx') action.dateExplicit = true;
+          changes.push(`fecha ${formatHumanDate(dateInfo.dateStr)}`);
+        }
+        if (action.kind === 'tx') {
+          if (/\b(ya\s+(?:lo\s+|la\s+)?recibi|recibido|recibida|ya\s+(?:lo\s+|la\s+)?pague|pagado|pagada)\b/.test(norm)) {
+            action.confirmed = true; changes.push(action.type === 'income' ? 'Recibido' : 'Pagado');
+          } else if (/\b(pendiente|aun\s+no|todavia\s+no|no\s+recibido|no\s+pagado)\b/.test(norm)) {
+            action.confirmed = false; changes.push('Pendiente');
+          }
+          const accMatch = finoraAIMatchAccount(promptText);
+          if (accMatch.matched && accMatch.acc.id !== action.accountId) {
+            action.accountId = accMatch.acc.id; action.accountType = accMatch.accountType; action.accountName = accMatch.acc.name;
+            changes.push(`cuenta ${accMatch.acc.name}`);
+            action.warnings = (action.warnings || []).filter(w => !/cuenta|Mercado Pago/.test(w));
+          }
+          const catMatch = finoraAIMatchCategory(promptText, action.type);
+          if (catMatch.matched && catMatch.cat.id !== action.categoryId) {
+            action.categoryId = catMatch.cat.id; action.categoryName = catMatch.cat.name;
+            changes.push(`categoría ${catMatch.cat.name}`);
+            action.warnings = (action.warnings || []).filter(w => !/categoría/.test(w));
+          }
+          const titleM = String(promptText).match(/\bconcepto\s+(.{2,60})$/i);
+          if (titleM) { action.title = titleM[1].trim(); changes.push(`concepto «${action.title}»`); }
+        }
+      }
+      if (!changes.length) return null;
+      return finoraAIPendingPreviewReply(`Actualicé la vista previa (${changes.join(', ')}), todavía no guardé nada:`);
+    }
+
     // Punto de entrada local: solo guarda directo si el estado fue explícito
     // y todo cuadra. Si no dijo recibido/pagado o pendiente, o hay ambigüedad
     // o duplicado, muestra vista previa y pregunta antes de guardar.
     function parseAndCreateLocalAITransaction(promptText) {
+      const edited = finoraAIEditPendingPreview(promptText);
+      if (edited) return edited;
       const entity = finoraAIParseCreateEntity(promptText);
       if (entity && entity.error) return { text: entity.error };
       if (entity && entity.action) {
@@ -7639,7 +7784,9 @@
 
       const localActionReply = parseAndCreateLocalAITransaction(text);
       if (localActionReply) {
-        aiChatHistory.push({ role: 'assistant', text: localActionReply.text, actionId: localActionReply.actionId || '' });
+        if (!localActionReply.alreadyReplied) {
+          aiChatHistory.push({ role: 'assistant', text: localActionReply.text, actionId: localActionReply.actionId || '' });
+        }
         refreshAIChatBox();
         if (btn) btn.disabled = false;
         if (!localActionReply.actionId) showToast('Movimiento guardado por IA', 'success');
@@ -7663,22 +7810,17 @@
             'Si el usuario pide registrar un movimiento y no se pudo interpretar con seguridad, NO digas que lo guardaste: pide monto, concepto, cuenta y fecha (si no dice fecha, es hoy). Nunca asumas que ya lo recibió o pagó: si no dice explícitamente ya recibí/ya pagué, o pendiente/futuro, pregunta ¿Ya lo recibiste/pagaste o aún no? antes de guardar.',
             'Crear tarjetas de crédito/débito, cuentas y categorías lo hace el motor local de FINORA con vista previa y confirmación; tú NO puedes crearlas ni decir que las creaste. Si pide crear algo y falta un dato, pide exactamente ese dato: nombre y límite (y usado, corte y pago si los tiene) para crédito, nombre y saldo para débito/cuenta, nombre y si es gasto o ingreso para categoría. Ejemplo: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125».'
           ].join('\n');
-          const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': appState.geminiApiKey },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: `${contextSummary}\n\nUsuario: ${text}` }] }]
-            })
+          const gem = await finoraGeminiGenerate({
+            contents: [{ parts: [{ text: `${contextSummary}\n\nUsuario: ${text}` }] }]
           });
-          const data = await resp.json().catch(() => null);
-          const aiReply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!resp.ok || !aiReply) {
-            aiChatHistory.push({ role: 'assistant', text: `Gemini no respondió${resp.ok ? ' con texto' : ` (HTTP ${resp.status})`}, así que no guardé nada. Revisa tu API Key o tu conexión e inténtalo otra vez. Para crear o registrar sin Gemini, dime por ejemplo: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125» o «Gasto de 200 en comida con Mercado Pago».` });
+          const aiReply = finoraGeminiText(gem.data).trim();
+          if (!gem.ok || !aiReply) {
+            aiChatHistory.push({ role: 'assistant', text: `Gemini no respondió${gem.status ? ` (HTTP ${gem.status})` : ''} y no guardé nada. Revisa tu API Key en Ajustes, o dime el movimiento o la creación y lo hago con el motor local, por ejemplo: «Gasto de 200 en comida con Mercado Pago».` });
           } else {
-            aiChatHistory.push({ role: 'assistant', text: aiReply.trim() });
+            aiChatHistory.push({ role: 'assistant', text: aiReply });
           }
         } catch (_) {
-          aiChatHistory.push({ role: 'assistant', text: 'No pude conectar con Gemini (red o API Key), así que no guardé nada. Revisa tu conexión o tu clave en Ajustes. Para crear o registrar sin Gemini, dime por ejemplo: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125».' });
+          aiChatHistory.push({ role: 'assistant', text: 'No pude conectar con Gemini y no guardé nada. Revisa tu conexión o tu clave en Ajustes, o dime el movimiento y lo registro con el motor local.' });
         }
       } else {
         const current = finoraAICurrentMonthInfo();
@@ -8802,7 +8944,7 @@
         { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Guardar Perfil aplica el nombre nuevo. La foto se actualiza en cuanto la subes. Todo queda guardado en tu cuenta si estás en Nube Activa.' },
         { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube, o abres el cierre de sesión, donde eliges conservar o borrar los datos de este dispositivo. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
         { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'Junto a Google está el botón verde de WhatsApp para dictarle a Muse tus gastos e ingresos y que los registre en tu FINORA. A su lado, la estrella abre el Asistente IA dentro de la app.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje: «Gasto de 200 en comida con Mercado Pago» o «Ingreso de 100 de suegra en efectivo». Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices, por ejemplo «ya recibí» o «ya pagué»; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125», «Crea una cuenta BBVA con saldo de $500» o «Crea una categoría de gasto Mascotas». Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Nada se guarda sin tu sí.' },
+        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje: «Gasto de 200 en comida con Mercado Pago» o «Ingreso de 100 de suegra en efectivo». Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices, por ejemplo «ya recibí» o «ya pagué»; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125», «Crea una cuenta BBVA con saldo de $500» o «Crea una categoría de gasto Mascotas». Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía: «ponle el día 15 y pago día 28», «mejor límite 3,000» o «monto 150», y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Nada se guarda sin tu sí.' },
         { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Recuerda: icono y nombre son tu perfil visible; Nube Activa significa datos sincronizados con tu cuenta de Google; Modo Local significa datos solo en este dispositivo. Si cambias de celular, inicia sesión con Google y todo vuelve.' }
       ]}
     ];
