@@ -1,7 +1,7 @@
 // FINORA IA — Service Worker real (push + caché).
 // Antes el SW se creaba como Blob en tiempo de ejecución, lo que no permite
 // recibir Web Push ni instalar la PWA de forma fiable.
-const CACHE_NAME = 'finora-ia-cache-v1';
+const CACHE_NAME = 'finora-ia-cache-v2';
 
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 
@@ -17,10 +17,15 @@ self.addEventListener('activate', (e) => {
 // guardar copia y servir desde caché si no hay conexión.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  // Solo mismo origen: nunca cachear respuestas de Firebase/Google ni errores.
+  if (url.origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy)).catch(() => {});
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy)).catch(() => {});
+      }
       return res;
     }).catch(() => caches.match(e.request))
   );

@@ -102,7 +102,7 @@ const FUNCTIONS = [
   'finoraBudgetStatus', 'finoraFiltersActive', 'finoraTxMatchesFilters',
   'finoraFiltersHtml', 'finoraDuplicateGroups', 'finoraFindDuplicateCandidates',
   'renderCustomDropdown', 'finoraPreserveLocalUi', 'finoraCloudStatePayload',
-  'saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse',
+  'saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse', 'finoraConfirmedDates',
 ];
 
 function makeWorld() {

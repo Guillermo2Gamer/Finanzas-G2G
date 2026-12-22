@@ -10,7 +10,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test finora.test.mjs push-sender.test.mjs",
+    "test": "node --test finora.test.mjs finora.integral.test.mjs push-sender.test.mjs",
     "test:finora": "node --test finora.test.mjs"
   }
 }

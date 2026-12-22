@@ -386,51 +386,56 @@ async function main() {
   let users = 0, sentPushes = 0, removedSubs = 0, usersWithAlerts = 0;
 
   for (const subDoc of subsSnap.docs) {
-    const uid = subDoc.id;
-    const subsMap = (subDoc.data() || {}).subscriptions || {};
-    const entries = Object.entries(subsMap).filter(([, s]) => s && s.endpoint && s.keys);
-    if (entries.length === 0) continue;
-    users++;
+    try {
+      const uid = subDoc.id;
+      const subsMap = (subDoc.data() || {}).subscriptions || {};
+      const entries = Object.entries(subsMap).filter(([, s]) => s && s.endpoint && s.keys);
+      if (entries.length === 0) continue;
+      users++;
 
-    let payload = null;
-    let dueAlerts = [];
-    let sentMap = {};
-    if (testMode) {
-      payload = { title: 'FINORA IA', body: 'Notificación de prueba de FINORA', tag: 'finora-push-test', url: './' };
-    } else {
-      const userSnap = await db.collection('usuarios').doc(uid).get();
-      const state = userSnap.exists ? (userSnap.data() || {}).state : null;
-      if (!state) continue;
-      const stateSnap = await db.collection('pushState').doc(uid).get();
-      sentMap = pruneSentMap(stateSnap.exists ? (stateSnap.data() || {}).sent : {}, now);
-      dueAlerts = selectDuePushAlerts(getNotificationAlerts(state, now), sentMap);
-      if (dueAlerts.length === 0) continue;
-      usersWithAlerts++;
-      payload = buildPushPayload(dueAlerts);
-    }
+      let payload = null;
+      let dueAlerts = [];
+      let sentMap = {};
+      if (testMode) {
+        payload = { title: 'FINORA IA', body: 'Notificación de prueba de FINORA', tag: 'finora-push-test', url: './' };
+      } else {
+        const userSnap = await db.collection('usuarios').doc(uid).get();
+        const state = userSnap.exists ? (userSnap.data() || {}).state : null;
+        if (!state) continue;
+        const stateSnap = await db.collection('pushState').doc(uid).get();
+        sentMap = pruneSentMap(stateSnap.exists ? (stateSnap.data() || {}).sent : {}, now);
+        dueAlerts = selectDuePushAlerts(getNotificationAlerts(state, now), sentMap);
+        if (dueAlerts.length === 0) continue;
+        usersWithAlerts++;
+        payload = buildPushPayload(dueAlerts);
+      }
 
-    let delivered = 0;
-    for (const [subId, sub] of entries) {
-      try {
-        await webpush.sendNotification(
-          { endpoint: sub.endpoint, keys: sub.keys },
-          JSON.stringify(payload),
-          { TTL: 60 * 60 * 12, urgency: 'high' }
-        );
-        delivered++;
-        sentPushes++;
-      } catch (err) {
-        if (err && (err.statusCode === 404 || err.statusCode === 410)) {
-          await subDoc.ref.update({ [`subscriptions.${subId}`]: admin.firestore.FieldValue.delete() }).catch(() => {});
-          removedSubs++;
+      let delivered = 0;
+      for (const [subId, sub] of entries) {
+        try {
+          await webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: sub.keys },
+            JSON.stringify(payload),
+            { TTL: 60 * 60 * 12, urgency: 'high' }
+          );
+          delivered++;
+          sentPushes++;
+        } catch (err) {
+          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+            await subDoc.ref.update({ [`subscriptions.${subId}`]: admin.firestore.FieldValue.delete() }).catch(() => {});
+            removedSubs++;
+          }
         }
       }
-    }
 
-    if (!testMode && delivered > 0) {
-      for (const alert of dueAlerts) sentMap[pushKeyForAlert(alert)] = todayStr;
-      await db.collection('pushState').doc(uid).set(
-        { sent: sentMap, updatedAt: new Date().toISOString() }, { merge: true });
+      if (!testMode && delivered > 0) {
+        for (const alert of dueAlerts) sentMap[pushKeyForAlert(alert)] = todayStr;
+        await db.collection('pushState').doc(uid).set(
+          { sent: sentMap, updatedAt: new Date().toISOString() }, { merge: true });
+      }
+    } catch (err) {
+      // Un estado malformado de un usuario no debe tumbar el envío a los demás.
+      console.error('Usuario omitido por error:', err && err.message ? err.message : 'desconocido');
     }
   }
   console.log(`Usuarios con suscripción: ${users}; con avisos nuevos: ${usersWithAlerts}; pushes enviados: ${sentPushes}; suscripciones muertas limpiadas: ${removedSubs}; modo prueba: ${testMode ? 'sí' : 'no'}.`);
