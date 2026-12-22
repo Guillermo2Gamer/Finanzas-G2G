@@ -2591,8 +2591,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteField, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, reauthenticateWithPopup, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteField, deleteDoc, runTransaction, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyDeon1WJHtp-4wcaFBQOtSmrso9x04pL2Y",
@@ -2610,6 +2610,25 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     const FINORA_DEMO_BACKUP_KEY = 'finora_demo_backup_v1';
     let finoraOnboardingPreview = false;
     let finoraPendingSetupAfterAuth = false;
+    // Fase 2: confianza y seguridad
+    const FINORA_SNAPSHOTS_KEY = 'finora_snapshots_v1';
+    const FINORA_CONFLICT_KEY = 'finora_sync_conflict_v1';
+    const FINORA_DEVICE_KEY = 'finora_device_id_v1';
+    const FINORA_MAX_SNAPSHOTS = 8;
+    let finoraCloudBase = { version: 0, updatedAt: 0 };
+    let finoraCloudBaseKnown = false;
+    let finoraCloudReady = false;
+    let finoraCloudPaused = false;
+    let finoraLocalDirty = false;
+    let finoraLocalRevision = 0;
+    let finoraLastWrittenVersion = -1;
+    let finoraCloudWriteTimer = null;
+    let finoraCloudWriting = false;
+    let finoraCloudWriteQueued = false;
+    let finoraForceNextCloudWrite = false;
+    let finoraAccountDeleting = false;
+    let finoraDeletePreview = false;
+    let finoraDeleteStep = 1;
     const MONTH_NAMES_SHORT = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
     const MONTH_NAMES_FULL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
     const WEEKDAYS_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -2725,23 +2744,227 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       };
     }
 
+    function finoraDeviceId() {
+      try {
+        let id = localStorage.getItem(FINORA_DEVICE_KEY);
+        if (!id) {
+          id = 'dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+          localStorage.setItem(FINORA_DEVICE_KEY, id);
+        }
+        return id;
+      } catch (_) { return 'dev-unknown'; }
+    }
+    // La clave de Gemini es solo de este dispositivo: nunca sube a la nube ni va en el JSON.
+    function finoraCloudStatePayload(state = appState) {
+      const clone = JSON.parse(JSON.stringify(state));
+      delete clone.geminiApiKey;
+      return clone;
+    }
     function saveState(localOnly = false) {
       appState.lastUpdated = Date.now();
+      finoraLocalRevision += 1;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
       } catch (e) {
         showToast('Almacenamiento local lleno. Reduce el tamaño de imágenes.', 'error');
       }
-      if (!localOnly && !finoraIsDemoActive() && currentUser && db && !isApplyingRemote) {
-        const userRef = doc(db, 'usuarios', currentUser.uid);
-        setDoc(userRef, {
-          email: currentUser.email || '',
-          lastUpdated: appState.lastUpdated,
-          state: appState
-        }, { merge: true }).catch(err => console.error('Firestore sync error:', err));
+      if (!localOnly && !finoraIsDemoActive() && currentUser && db && !isApplyingRemote && !finoraAccountDeleting) {
+        finoraLocalDirty = true;
+        finoraScheduleCloudSync();
       }
     }
+    function finoraScheduleCloudSync() {
+      if (finoraCloudWriteTimer) clearTimeout(finoraCloudWriteTimer);
+      finoraCloudWriteTimer = setTimeout(() => { finoraFlushCloudSync(); }, 350);
+    }
+    async function finoraFlushCloudSync() {
+      if (!currentUser || !db || finoraIsDemoActive() || finoraAccountDeleting) return;
+      if (!finoraCloudReady) return; // espera la primera lectura para no pisar la nube a ciegas
+      if (finoraCloudPaused && !finoraForceNextCloudWrite) return;
+      if (finoraCloudWriting) { finoraCloudWriteQueued = true; return; }
+      finoraCloudWriting = true;
+      const force = finoraForceNextCloudWrite;
+      finoraForceNextCloudWrite = false;
+      const revisionAtStart = finoraLocalRevision;
+      const uid = currentUser.uid;
+      const deviceId = finoraDeviceId();
+      try {
+        const meta = await runTransaction(db, async (tx) => {
+          const ref = doc(db, 'usuarios', uid);
+          const snap = await tx.get(ref);
+          const remote = snap.exists() ? (snap.data() || {}) : null;
+          const remoteMeta = remote && remote.syncMeta ? remote.syncMeta : null;
+          const remoteVersion = remoteMeta ? (Number(remoteMeta.version) || 0) : 0;
+          const remoteUpdated = remote ? (Number(remote.lastUpdated) || 0) : 0;
+          const diverged = remote && finoraCloudBaseKnown && (
+            remoteVersion !== finoraCloudBase.version ||
+            (!remoteMeta && remoteUpdated && finoraCloudBase.updatedAt && remoteUpdated !== finoraCloudBase.updatedAt)
+          );
+          if (diverged && !force && (!remoteMeta || remoteMeta.deviceId !== deviceId)) {
+            const err = new Error('FINORA_SYNC_CONFLICT');
+            err.code = 'finora/sync-conflict';
+            throw err;
+          }
+          const nextMeta = {
+            version: Math.max(remoteVersion, finoraCloudBase.version) + 1,
+            updatedAt: Date.now(),
+            deviceId
+          };
+          tx.set(ref, {
+            email: currentUser.email || '',
+            lastUpdated: appState.lastUpdated,
+            state: finoraCloudStatePayload(),
+            syncMeta: nextMeta
+          }, { merge: true });
+          return nextMeta;
+        });
+        finoraCloudBase = { version: meta.version, updatedAt: meta.updatedAt };
+        finoraCloudBaseKnown = true;
+        finoraLastWrittenVersion = meta.version;
+        if (finoraLocalRevision === revisionAtStart) finoraLocalDirty = false;
+        try { localStorage.removeItem(FINORA_CONFLICT_KEY); } catch (_) {}
+        finoraCloudPaused = false;
+      } catch (err) {
+        if (err && err.code === 'finora/sync-conflict') {
+          await finoraRecordSyncConflict(uid);
+        } else {
+          console.error('Firestore sync error:', err);
+        }
+      } finally {
+        finoraCloudWriting = false;
+        if (finoraCloudWriteQueued) {
+          finoraCloudWriteQueued = false;
+          finoraScheduleCloudSync();
+        }
+      }
+    }
+    async function finoraRecordSyncConflict(uid) {
+      finoraCloudPaused = true;
+      try {
+        const snap = await getDoc(doc(db, 'usuarios', uid));
+        if (snap.exists()) {
+          const remote = snap.data() || {};
+          localStorage.setItem(FINORA_CONFLICT_KEY, JSON.stringify({
+            at: Date.now(),
+            uid,
+            remoteMeta: remote.syncMeta || { version: 0, updatedAt: Number(remote.lastUpdated) || 0, deviceId: '' },
+            remoteState: remote.state || null,
+            localState: finoraCloudStatePayload()
+          }));
+        }
+      } catch (e) { console.error('No se pudo guardar la copia del conflicto:', e); }
+      showToast('La nube cambió desde otro dispositivo. Revisa el conflicto antes de seguir sincronizando.', 'error');
+      setTimeout(openFinoraConflictModal, 400);
+    }
+    function finoraStoredConflict() {
+      try { return JSON.parse(localStorage.getItem(FINORA_CONFLICT_KEY) || 'null'); } catch (_) { return null; }
+    }
+    function openFinoraConflictModal() {
+      const conflict = finoraStoredConflict();
+      if (!conflict) return;
+      const when = conflict.remoteMeta && conflict.remoteMeta.updatedAt
+        ? new Date(conflict.remoteMeta.updatedAt).toLocaleString('es-MX') : 'hace un momento';
+      openModal(`
+        <div class="space-y-3">
+          <h3 class="text-base font-extrabold text-white">⚠️ Conflicto de sincronización</h3>
+          <p class="text-xs text-zinc-300 leading-relaxed">Tus datos en la nube cambiaron desde otro dispositivo (${escapeHTML(when)}) mientras este dispositivo también tenía cambios. <b class="text-white">No se sobrescribió nada.</b> Guardé una copia del conflicto en este dispositivo.</p>
+          <p class="text-xs text-zinc-400 leading-relaxed">Elige qué versión queda como principal. Antes de aplicar la de la nube, FINORA guarda un respaldo automático de lo que tienes aquí.</p>
+          <button type="button" onclick="resolveFinoraConflict('cloud')" class="w-full py-2.5 rounded-xl bg-electricBlue text-white text-xs font-extrabold">Usar la versión de la nube</button>
+          <button type="button" onclick="resolveFinoraConflict('local')" class="w-full py-2.5 rounded-xl bg-white/10 text-white text-xs font-bold">Conservar la de este dispositivo</button>
+          <button type="button" onclick="resolveFinoraConflict('later')" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Decidir después (pausa la sincronización)</button>
+        </div>`);
+    }
+    function resolveFinoraConflict(choice) {
+      const conflict = finoraStoredConflict();
+      if (!conflict) { closeModal(); return; }
+      if (choice === 'later') {
+        finoraCloudPaused = true;
+        closeModal();
+        return showToast('Sincronización en pausa. Resuelve el conflicto en Ajustes → Seguridad y privacidad.', 'info');
+      }
+      if (choice === 'cloud') {
+        finoraCreateSnapshot('Antes de usar la versión de la nube (conflicto)');
+        const localKey = appState.geminiApiKey || '';
+        appState = mergeWithDefaults(conflict.remoteState || {});
+        if (!appState.geminiApiKey && localKey) appState.geminiApiKey = localKey;
+        finoraCloudBase = {
+          version: Number(conflict.remoteMeta && conflict.remoteMeta.version) || 0,
+          updatedAt: Number(conflict.remoteMeta && conflict.remoteMeta.updatedAt) || 0
+        };
+        finoraCloudBaseKnown = true;
+        finoraLocalDirty = false;
+        finoraCloudPaused = false;
+        try {
+          localStorage.removeItem(FINORA_CONFLICT_KEY);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        } catch (_) {}
+        applyTheme();
+        closeModal();
+        renderAll();
+        return showToast('Versión de la nube aplicada. Tu versión anterior quedó en respaldos.', 'success');
+      }
+      // local: fuerza la escritura con una versión nueva, sin perder la copia del conflicto hasta confirmar
+      finoraCloudPaused = false;
+      finoraForceNextCloudWrite = true;
+      finoraLocalDirty = true;
+      closeModal();
+      finoraFlushCloudSync();
+      showToast('Conservando la versión de este dispositivo…', 'info');
+    }
 
+    function finoraAttachCloudListener(user) {
+      if (!user || !db) return;
+      if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+      finoraCloudReady = false;
+      finoraCloudBaseKnown = false;
+      finoraCloudBase = { version: 0, updatedAt: 0 };
+      const userRef = doc(db, 'usuarios', user.uid);
+      unsubscribeSnapshot = onSnapshot(userRef, (snap) => {
+        if (finoraAccountDeleting) return;
+        if (snap.exists()) {
+          const remoteData = snap.data() || {};
+          const meta = remoteData.syncMeta || { version: 0, updatedAt: Number(remoteData.lastUpdated) || 0, deviceId: '' };
+          const metaVersion = Number(meta.version) || 0;
+          // Eco de nuestra propia escritura: lo local ya es esa versión.
+          if (meta.deviceId && meta.deviceId === finoraDeviceId() && metaVersion === finoraLastWrittenVersion) {
+            finoraCloudBase = { version: metaVersion, updatedAt: Number(meta.updatedAt) || 0 };
+            finoraCloudBaseKnown = true;
+            finoraCloudReady = true;
+            return;
+          }
+          // Cambios locales sin subir + nube distinta a la base: conflicto, no pisar.
+          if (finoraLocalDirty && finoraCloudBaseKnown && metaVersion !== finoraCloudBase.version && meta.deviceId !== finoraDeviceId()) {
+            finoraCloudReady = true;
+            finoraRecordSyncConflict(user.uid);
+            return;
+          }
+          if (remoteData.state) {
+            const localKey = appState.geminiApiKey || '';
+            isApplyingRemote = true;
+            appState = mergeWithDefaults(remoteData.state);
+            if (!appState.geminiApiKey && localKey) appState.geminiApiKey = localKey;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
+            isApplyingRemote = false;
+            finoraCloudBase = { version: metaVersion, updatedAt: Number(meta.updatedAt) || Number(remoteData.lastUpdated) || 0 };
+            finoraCloudBaseKnown = true;
+            finoraCloudReady = true;
+            finoraLocalDirty = false;
+            applyTheme();
+            renderAll();
+            checkDeviceNotifications();
+            finoraOnAuthState(user);
+            return;
+          }
+          finoraCloudReady = true;
+        } else {
+          finoraCloudBase = { version: 0, updatedAt: 0 };
+          finoraCloudBaseKnown = true;
+          finoraCloudReady = true;
+          saveState(false);
+          finoraOnAuthState(user);
+        }
+      }, (err) => console.error('Firestore listener error:', err));
+    }
     if (auth) {
       onAuthStateChanged(auth, (user) => {
         currentUser = user;
@@ -2749,26 +2972,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           unsubscribeSnapshot();
           unsubscribeSnapshot = null;
         }
-        if (user && db) {
-          const userRef = doc(db, 'usuarios', user.uid);
-          unsubscribeSnapshot = onSnapshot(userRef, (snap) => {
-            if (snap.exists()) {
-              const remoteData = snap.data();
-              if (remoteData && remoteData.state) {
-                isApplyingRemote = true;
-                appState = mergeWithDefaults(remoteData.state);
-                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
-                isApplyingRemote = false;
-                applyTheme();
-                renderAll();
-                checkDeviceNotifications();
-                finoraOnAuthState(user);
-              }
-            } else {
-              saveState(false);
-              finoraOnAuthState(user);
-            }
-          });
+        finoraCloudReady = false;
+        finoraCloudBaseKnown = false;
+        if (user && db && !finoraAccountDeleting) {
+          finoraAttachCloudListener(user);
         }
         renderAll();
       });
@@ -2840,22 +3047,54 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
     }
 
-    async function signOutGoogleUser() {
-      if (!auth) return;
+    function finoraWipeLocalData() {
       try {
+        Object.keys(localStorage)
+          .filter(k => k.startsWith('finora_') || LEGACY_STORAGE_KEYS.includes(k))
+          .forEach(k => localStorage.removeItem(k));
+      } catch (_) {}
+      appState = createDefaultState();
+      finoraLocalDirty = false;
+      finoraCloudPaused = false;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
+    }
+    function openSignOutModal() {
+      if (!currentUser) return signInWithGoogle();
+      openModal(`
+        <div class="space-y-3">
+          <h3 class="text-base font-extrabold text-white">Cerrar sesión</h3>
+          <p class="text-xs text-zinc-300 leading-relaxed">Tu cuenta <b class="text-white">${escapeHTML(currentUser.email || '')}</b> y tus datos en la nube <b class="text-white">no se borran</b>. Al volver a entrar con Google, todo regresa.</p>
+          <div class="glass-pill rounded-2xl p-3 text-xs text-zinc-300 leading-relaxed">
+            <b class="text-white">Conservar en este dispositivo:</b> FINORA sigue mostrando tus datos en Modo Local. Útil en tu celular personal.<br/>
+            <b class="text-white">Borrar de este dispositivo:</b> quita la copia local, respaldos y tu clave de Gemini de aquí. Recomendado en computadoras compartidas.
+          </div>
+          <button type="button" onclick="signOutGoogleUser('keep')" class="w-full py-2.5 rounded-xl bg-electricBlue text-white text-xs font-extrabold">Cerrar sesión y conservar datos aquí</button>
+          <button type="button" onclick="signOutGoogleUser('wipe')" class="w-full py-2.5 rounded-xl bg-coralAccent/20 text-coralAccent text-xs font-bold">Cerrar sesión y borrar datos de este dispositivo</button>
+          <button type="button" onclick="closeModal()" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Cancelar</button>
+        </div>`);
+    }
+    async function signOutGoogleUser(mode) {
+      if (!auth) return;
+      if (!mode) return openSignOutModal();
+      try {
+        if (finoraLocalDirty) await finoraFlushCloudSync();
         if (unsubscribeSnapshot) {
           unsubscribeSnapshot();
           unsubscribeSnapshot = null;
         }
         await signOut(auth);
         currentUser = null;
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem(FINORA_DEMO_BACKUP_KEY);
-        LEGACY_STORAGE_KEYS.forEach(k => localStorage.removeItem(k));
-        appState = createDefaultState();
+        finoraCloudReady = false;
+        finoraCloudBaseKnown = false;
+        if (mode === 'wipe') {
+          finoraWipeLocalData();
+          showToast('Sesión cerrada y datos de este dispositivo borrados', 'success');
+        } else {
+          showToast('Sesión cerrada. Tus datos siguen en este dispositivo y en tu nube.', 'success');
+        }
         applyTheme();
+        closeModal();
         renderAll();
-        showToast('Sesión cerrada y datos locales limpios', 'success');
       } catch (_) {
         showToast('Error al cerrar sesión', 'error');
       }
@@ -3256,7 +3495,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <button type="button" onclick="jumpToToday()" title="Ir a hoy" class="p-2 rounded-xl glass-pill text-zinc-300 hover:text-white active:scale-95 transition">
               <i data-lucide="calendar-check" class="w-4 h-4"></i>
             </button>
-            <button type="button" onclick="${currentUser ? 'signOutGoogleUser()' : 'signInWithGoogle()'}"
+            <button type="button" onclick="${currentUser ? 'openSignOutModal()' : 'signInWithGoogle()'}"
               title="${currentUser ? 'Cerrar sesión de Google' : 'Iniciar sesión con Google'}"
               class="p-2 rounded-xl glass-pill flex items-center justify-center relative active:scale-95 transition ${currentUser ? 'ring-1 ring-emeraldAccent/50' : ''}">
               ${googleIconSvg}
@@ -5538,11 +5777,13 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           });
         }
       }
+      finoraCreateSnapshot('Antes de eliminar un movimiento');
       appState.transactions = appState.transactions.filter(t => t.id !== id);
       saveState();
       closeModal();
       renderAll();
       showToast('Movimiento eliminado', 'info');
+      finoraShowUndo('Movimiento eliminado');
     }
 
     function openDayDetailModal(dateStr) {
@@ -5650,6 +5891,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         return showToast('Saldo insuficiente en la cuenta origen', 'error');
       }
 
+      finoraCreateSnapshot('Antes de una transferencia o pago de tarjeta');
       if (dstType === 'debit') {
         const dstAcc = appState.debitAccounts.find(a => a.id === dstId);
         if (!dstAcc) {
@@ -5973,6 +6215,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
     function deleteDebitAccount(id) {
       if (appState.debitAccounts.length <= 1) return showToast('Debes conservar al menos una cuenta', 'error');
+      finoraCreateSnapshot('Antes de eliminar una cuenta');
       appState.debitAccounts = appState.debitAccounts.filter(a => a.id !== id);
       saveState();
       closeModal();
@@ -6055,6 +6298,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     function deleteCreditCard(id) {
+      finoraCreateSnapshot('Antes de eliminar una tarjeta');
       appState.creditCards = appState.creditCards.filter(c => c.id !== id);
       saveState();
       closeModal();
@@ -6117,6 +6361,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
     function deleteCategory(id) {
       if (appState.categories.length <= 1) return showToast('Debe existir al menos una categoría', 'error');
+      finoraCreateSnapshot('Antes de eliminar una categoría');
       appState.categories = appState.categories.filter(c => c.id !== id);
       saveState();
       closeModal();
@@ -6242,6 +6487,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     function deleteGoal(id) {
+      finoraCreateSnapshot('Antes de eliminar una meta');
       appState.goals = appState.goals.filter(g => g.id !== id);
       saveState();
       closeModal();
@@ -6309,6 +6555,16 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <input type="file" accept="image/*" onchange="handleProfileAvatarUpload(event)" class="hidden" />
           </label>
           <button type="button" onclick="saveProfileName()" class="w-full py-2.5 rounded-xl bg-electricBlue text-white text-xs font-bold">Guardar Perfil</button>
+          <div class="glass-pill rounded-2xl p-3 space-y-2">
+            <div class="text-xs font-bold text-white">Cuenta y sincronización</div>
+            <div class="text-[11px] text-zinc-400 leading-relaxed">${currentUser
+              ? `Nube Activa con <b class="text-zinc-200">${escapeHTML(currentUser.email || '')}</b>. Tus datos se sincronizan entre dispositivos con esta cuenta de Google.`
+              : 'Modo Local: tus datos viven solo en este dispositivo. Entra con Google para sincronizarlos en tu nube privada.'}</div>
+            ${currentUser
+              ? '<button type="button" onclick="openSignOutModal()" class="w-full py-2 rounded-xl bg-white/10 text-white text-xs font-bold">Cerrar sesión</button>'
+              : '<button type="button" onclick="signInWithGoogle()" class="w-full py-2 rounded-xl bg-white text-zinc-900 text-xs font-extrabold">Entrar con Google</button>'}
+            <button type="button" onclick="closeModal(); setTimeout(() => { openSettingsModal(); expandFinoraSecuritySettings(); }, 300)" class="w-full py-2 rounded-xl bg-white/5 text-zinc-300 text-xs font-bold">Seguridad y privacidad</button>
+          </div>
         </div>
       `);
     }
@@ -6386,6 +6642,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
           ${finoraHelpSettingsHtml()}
 
+          ${finoraSecuritySettingsHtml()}
+
           <div class="glass-pill rounded-2xl p-3 space-y-2">
             <div class="text-xs font-bold text-white">API Key de Gemini (Opcional para IA)</div>
             <div class="flex items-center gap-2">
@@ -6427,7 +6685,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     function exportDataJSON() {
-      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json;charset=utf-8' });
+      const blob = new Blob([JSON.stringify(finoraCloudStatePayload(), null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -6448,7 +6706,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           if (!candidate || typeof candidate !== 'object' || (!Array.isArray(candidate.debitAccounts) && !Array.isArray(candidate.transactions))) {
             return showToast('El archivo JSON no tiene un formato válido de FINORA IA', 'error');
           }
+          finoraCreateSnapshot('Antes de importar JSON');
+          const localGeminiKey = appState.geminiApiKey || '';
           appState = mergeWithDefaults(candidate);
+          appState.geminiApiKey = localGeminiKey; // la clave es solo de este dispositivo
           saveState();
           applyTheme();
           closeModal();
@@ -7073,6 +7334,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <button type="button" onclick="finoraWelcomeSkip()" class="w-full py-2 rounded-2xl text-zinc-400 text-xs font-bold active:scale-[0.99] transition">Saltar por ahora</button>
           </div>
           <p class="text-[10px] text-center text-zinc-500">Sin cuenta, tus datos viven solo en este dispositivo. Con Google, se guardan en tu nube privada.</p>
+          <p class="text-[10px] text-center text-zinc-500">Al continuar aceptas los <a href="terminos.html" target="_blank" rel="noopener" class="underline text-zinc-300">Términos</a> y la <a href="privacidad.html" target="_blank" rel="noopener" class="underline text-zinc-300">Política de privacidad</a> de FINORA.</p>
         </div>`);
     }
     function finoraWelcomeSkip() {
@@ -7396,6 +7658,327 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       if (!modalOpen) openFinoraWelcome(false);
     }
 
+    // ----- Fase 2: respaldos, deshacer, seguridad y privacidad -----
+    function finoraSnapshots() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(FINORA_SNAPSHOTS_KEY) || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) { return []; }
+    }
+    function finoraCreateSnapshot(label) {
+      if (finoraIsDemoActive()) return null;
+      try {
+        const stateJson = JSON.stringify(finoraCloudStatePayload());
+        const snaps = finoraSnapshots();
+        if (snaps.length && snaps[0].stateJson === stateJson) return snaps[0];
+        const snap = { id: 'snap-' + Date.now().toString(36), at: Date.now(), label: label || 'Respaldo automático', stateJson };
+        let next = [snap, ...snaps].slice(0, FINORA_MAX_SNAPSHOTS);
+        // Tope de tamaño local: poda los más viejos si el total crece demasiado.
+        while (next.length > 1 && JSON.stringify(next).length > 1500000) next = next.slice(0, -1);
+        localStorage.setItem(FINORA_SNAPSHOTS_KEY, JSON.stringify(next));
+        return snap;
+      } catch (e) {
+        console.error('No se pudo crear el respaldo local:', e);
+        return null;
+      }
+    }
+    function finoraMaybeDailySnapshot() {
+      if (!finoraHasRealData()) return;
+      const snaps = finoraSnapshots();
+      const last = snaps[0];
+      if (!last || Date.now() - (Number(last.at) || 0) > 24 * 60 * 60 * 1000) {
+        finoraCreateSnapshot('Respaldo automático diario');
+      }
+    }
+    function finoraApplySnapshot(snap) {
+      const localKey = appState.geminiApiKey || '';
+      appState = mergeWithDefaults(JSON.parse(snap.stateJson));
+      if (!appState.geminiApiKey && localKey) appState.geminiApiKey = localKey;
+      saveState();
+      applyTheme();
+      renderAll();
+    }
+    function finoraUndoLastSnapshot() {
+      const snaps = finoraSnapshots();
+      if (!snaps.length) return showToast('No hay respaldo para deshacer', 'info');
+      const snap = snaps[0];
+      finoraApplySnapshot(snap);
+      document.getElementById('finora-undo-bar')?.remove();
+      showToast('Listo: se restauró el respaldo anterior', 'success');
+    }
+    function finoraShowUndo(label) {
+      document.getElementById('finora-undo-bar')?.remove();
+      const bar = document.createElement('div');
+      bar.id = 'finora-undo-bar';
+      bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:130;display:flex;align-items:center;gap:10px;background:#1c1c26;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:10px 12px;box-shadow:0 14px 40px rgba(0,0,0,.5);font-family:Inter,system-ui,sans-serif;max-width:calc(100vw - 24px)';
+      bar.innerHTML = `<span style="font-size:12px;font-weight:700">${escapeHTML(label)}</span>
+        <button type="button" onclick="finoraUndoLastSnapshot()" style="border:0;border-radius:10px;padding:7px 12px;background:#00E676;color:#06281a;font-size:12px;font-weight:900;cursor:pointer">Deshacer</button>
+        <button type="button" aria-label="Cerrar" onclick="document.getElementById('finora-undo-bar')?.remove()" style="border:0;background:transparent;color:#a1a1aa;font-size:14px;cursor:pointer">✕</button>`;
+      document.body.appendChild(bar);
+      setTimeout(() => bar.remove(), 9000);
+    }
+    function finoraCreateManualSnapshot() {
+      const snap = finoraCreateSnapshot('Respaldo manual');
+      showToast(snap ? 'Respaldo guardado en este dispositivo' : 'No se pudo guardar el respaldo', snap ? 'success' : 'error');
+      openSettingsModal();
+      expandFinoraSecuritySettings();
+    }
+    function openRestoreSnapshotConfirm(id) {
+      const snap = finoraSnapshots().find(x => x.id === id);
+      if (!snap) return;
+      openModal(`
+        <div class="space-y-3">
+          <h3 class="text-base font-extrabold text-white">Restaurar respaldo</h3>
+          <p class="text-xs text-zinc-300 leading-relaxed">Vas a volver a: <b class="text-white">${escapeHTML(snap.label)}</b> (${escapeHTML(new Date(snap.at).toLocaleString('es-MX'))}).</p>
+          <p class="text-xs text-zinc-400 leading-relaxed">Antes de restaurar, FINORA guarda un respaldo de tu estado actual, así que también puedes deshacer la restauración. Si estás en la nube, el estado restaurado se sincroniza a tus dispositivos.</p>
+          <button type="button" onclick="finoraRestoreSnapshot('${snap.id}')" class="w-full py-2.5 rounded-xl bg-electricBlue text-white text-xs font-extrabold">Sí, restaurar este respaldo</button>
+          <button type="button" onclick="openSettingsModal(); expandFinoraSecuritySettings();" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Cancelar</button>
+        </div>`);
+    }
+    function finoraRestoreSnapshot(id) {
+      const snap = finoraSnapshots().find(x => x.id === id);
+      if (!snap) return;
+      finoraCreateSnapshot('Antes de restaurar un respaldo');
+      finoraApplySnapshot(snap);
+      closeModal();
+      showToast('Respaldo restaurado', 'success');
+      finoraShowUndo('Respaldo restaurado');
+    }
+    function finoraClearSnapshots() {
+      try { localStorage.removeItem(FINORA_SNAPSHOTS_KEY); } catch (_) {}
+      showToast('Respaldos locales eliminados', 'info');
+      openSettingsModal();
+      expandFinoraSecuritySettings();
+    }
+    function toggleFinoraSecuritySettings(btn) {
+      const body = document.getElementById('finora-security-body');
+      if (!body) return;
+      const expanded = body.classList.toggle('hidden') === false;
+      btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      const chevron = btn.querySelector('[data-security-chevron]');
+      if (chevron) chevron.style.transform = expanded ? 'rotate(180deg)' : '';
+    }
+    function expandFinoraSecuritySettings() {
+      const body = document.getElementById('finora-security-body');
+      const btn = document.getElementById('finora-security-toggle');
+      if (body && body.classList.contains('hidden') && btn) toggleFinoraSecuritySettings(btn);
+    }
+    function finoraSecuritySettingsHtml() {
+      const snaps = finoraSnapshots();
+      const conflict = finoraStoredConflict();
+      const snapRows = snaps.slice(0, 5).map(snap => `
+        <div class="flex items-center gap-2 py-2 px-2.5 rounded-xl bg-white/5">
+          <span class="flex-1 min-w-0">
+            <span class="block text-[11px] font-bold text-white truncate">${escapeHTML(snap.label)}</span>
+            <span class="block text-[10px] text-zinc-400">${escapeHTML(new Date(snap.at).toLocaleString('es-MX'))}</span>
+          </span>
+          <button type="button" onclick="openRestoreSnapshotConfirm('${snap.id}')" class="px-2.5 py-1.5 rounded-lg bg-electricBlue/20 text-electricBlue text-[11px] font-extrabold shrink-0">Restaurar</button>
+        </div>`).join('');
+      return `
+        <div class="glass-pill rounded-2xl p-3">
+          <button type="button" id="finora-security-toggle" onclick="toggleFinoraSecuritySettings(this)" aria-expanded="false" aria-controls="finora-security-body" class="w-full flex items-center gap-2 text-left active:scale-[0.99] transition">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emeraldAccent shrink-0"></i>
+            <span class="flex-1 min-w-0">
+              <span class="block text-xs font-bold text-white">Seguridad y privacidad</span>
+              <span class="block text-[10px] text-zinc-400">Sesión, respaldos, privacidad y eliminar cuenta. Toca para desplegar.</span>
+            </span>
+            <i data-lucide="chevron-down" data-security-chevron class="w-4 h-4 text-zinc-400 shrink-0 transition-transform"></i>
+          </button>
+          <div id="finora-security-body" class="hidden space-y-2 pt-2">
+            <div class="glass-pill rounded-2xl p-3 space-y-2">
+              <div class="text-xs font-bold text-white">Tu sesión</div>
+              <div class="text-[11px] text-zinc-400 leading-relaxed">${currentUser
+                ? `Nube Activa con <b class="text-zinc-200">${escapeHTML(currentUser.email || '')}</b>. Al cerrar sesión eliges conservar o borrar los datos de este dispositivo; tu nube no se borra.`
+                : 'Modo Local: tus datos viven solo en este dispositivo. Entra con Google para sincronizarlos en tu nube privada.'}</div>
+              ${currentUser
+                ? '<button type="button" onclick="openSignOutModal()" class="w-full py-2 rounded-xl bg-white/10 text-white text-xs font-bold">Cerrar sesión</button>'
+                : '<button type="button" onclick="signInWithGoogle()" class="w-full py-2 rounded-xl bg-white text-zinc-900 text-xs font-extrabold">Entrar con Google</button>'}
+              <div class="grid grid-cols-2 gap-2">
+                <a href="privacidad.html" target="_blank" rel="noopener" class="py-2 rounded-xl bg-white/5 text-center text-zinc-200 text-xs font-bold">Política de privacidad</a>
+                <a href="terminos.html" target="_blank" rel="noopener" class="py-2 rounded-xl bg-white/5 text-center text-zinc-200 text-xs font-bold">Términos</a>
+              </div>
+            </div>
+            ${conflict ? `
+            <div class="glass-pill rounded-2xl p-3 space-y-2 border border-amber-400/40">
+              <div class="text-xs font-bold text-amber-300">⚠️ Conflicto de sincronización pendiente</div>
+              <div class="text-[11px] text-zinc-400">La nube cambió desde otro dispositivo y la sincronización está en pausa para no sobrescribir nada.</div>
+              <button type="button" onclick="openFinoraConflictModal()" class="w-full py-2 rounded-xl bg-amber-400 text-zinc-900 text-xs font-extrabold">Resolver conflicto</button>
+            </div>` : ''}
+            <div class="glass-pill rounded-2xl p-3 space-y-2">
+              <div class="text-xs font-bold text-white">Respaldos automáticos en este dispositivo</div>
+              <div class="text-[11px] text-zinc-400 leading-relaxed">FINORA guarda hasta ${FINORA_MAX_SNAPSHOTS} respaldos locales: uno diario y antes de importar, borrar o transferir. Sirven para deshacer y restaurar. No se suben a la nube.</div>
+              ${snapRows || '<div class="text-[11px] text-zinc-500">Aún no hay respaldos en este dispositivo.</div>'}
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="finoraCreateManualSnapshot()" class="py-2 rounded-xl bg-emeraldAccent/20 text-emeraldAccent text-xs font-bold">Crear respaldo ahora</button>
+                <button type="button" onclick="finoraUndoLastSnapshot()" class="py-2 rounded-xl bg-white/10 text-white text-xs font-bold">Deshacer última acción</button>
+              </div>
+              ${snaps.length ? '<button type="button" onclick="finoraClearSnapshots()" class="w-full py-1.5 rounded-xl text-zinc-500 text-[11px] font-bold">Eliminar respaldos locales</button>' : ''}
+            </div>
+            <div class="glass-pill rounded-2xl p-3 space-y-2 border border-coralAccent/30">
+              <div class="text-xs font-bold text-coralAccent">${currentUser ? 'Eliminar cuenta y datos' : 'Borrar datos de este dispositivo'}</div>
+              <div class="text-[11px] text-zinc-400 leading-relaxed">${currentUser
+                ? 'Borra tu cuenta de FINORA, tus datos en la nube, tus avisos push y los datos de este dispositivo. Es permanente y pide doble confirmación.'
+                : 'Borra todos los datos locales de FINORA en este dispositivo, incluidos respaldos. Es permanente y pide doble confirmación.'}</div>
+              <button type="button" onclick="openDeleteAccountModal(false)" class="w-full py-2 rounded-xl bg-coralAccent/20 text-coralAccent text-xs font-extrabold">${currentUser ? 'Eliminar mi cuenta y datos' : 'Borrar mis datos locales'}</button>
+              <button type="button" onclick="openDeleteAccountModal(true)" class="w-full py-1.5 rounded-xl text-zinc-500 text-[11px] font-bold">Vista previa del borrado (no borra nada)</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    // ----- Eliminar cuenta y datos -----
+    function openDeleteAccountModal(preview = false) {
+      finoraDeletePreview = Boolean(preview);
+      finoraDeleteStep = 1;
+      renderDeleteAccountStep();
+    }
+    function finoraDeleteGoStep2() { finoraDeleteStep = 2; renderDeleteAccountStep(); }
+    function renderDeleteAccountStep() {
+      const signedIn = Boolean(currentUser);
+      if (finoraDeleteStep === 1) {
+        openModal(`
+          <div class="space-y-3">
+            <h3 class="text-base font-extrabold text-coralAccent">${signedIn ? 'Eliminar cuenta y datos' : 'Borrar datos de este dispositivo'}</h3>
+            ${finoraDeletePreview ? '<div class="text-[11px] text-center text-amber-300 font-bold">Vista previa: nada de lo que toques aquí borra tu cuenta ni tus datos.</div>' : ''}
+            <div class="text-xs text-zinc-300 leading-relaxed space-y-2">
+              <p>Esto es <b class="text-white">permanente</b>. Se borra:</p>
+              <ul class="list-disc pl-5 space-y-1 text-zinc-400">
+                ${signedIn ? '<li>Tu cuenta de FINORA (inicio de sesión con Google en FINORA).</li><li>Tus datos financieros en la nube.</li><li>Tus suscripciones de avisos push.</li>' : ''}
+                <li>Los datos, respaldos y clave de Gemini de este dispositivo.</li>
+              </ul>
+              <p class="text-zinc-400">No se borra tu cuenta de Google ni tu correo. Si quieres conservar una copia, exporta primero tu JSON desde Ajustes.</p>
+            </div>
+            <label class="flex items-start gap-2 text-xs font-bold text-white">
+              <input id="delete-understand" type="checkbox" class="w-4 h-4 mt-0.5" onchange="document.getElementById('delete-continue').disabled = !this.checked" />
+              Entiendo que es permanente y no se puede deshacer.
+            </label>
+            <button type="button" id="delete-continue" disabled onclick="finoraDeleteGoStep2()" class="w-full py-2.5 rounded-xl bg-coralAccent text-white text-xs font-extrabold disabled:opacity-40">Continuar</button>
+            <button type="button" onclick="closeModal()" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Cancelar, conservar mi cuenta</button>
+          </div>`);
+        return;
+      }
+      openModal(`
+        <div class="space-y-3">
+          <h3 class="text-base font-extrabold text-coralAccent">Confirmación final</h3>
+          ${finoraDeletePreview ? '<div class="text-[11px] text-center text-amber-300 font-bold">Vista previa: al confirmar solo verás un aviso, no se borra nada.</div>' : ''}
+          <p class="text-xs text-zinc-300 leading-relaxed">${signedIn
+            ? 'Google te pedirá confirmar tu identidad una vez más. Si cancelas esa confirmación, no se borra nada.'
+            : 'Al confirmar se borran los datos locales de FINORA en este dispositivo.'}</p>
+          <div>
+            <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Escribe ELIMINAR para confirmar</label>
+            <input id="delete-confirm-text" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ELIMINAR" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-sm font-extrabold tracking-widest"
+              oninput="document.getElementById('delete-final').disabled = this.value.trim() !== 'ELIMINAR'" />
+          </div>
+          <button type="button" id="delete-final" disabled onclick="executeDeleteAccount()" class="w-full py-2.5 rounded-xl bg-coralAccent text-white text-xs font-extrabold disabled:opacity-40">${signedIn ? 'Eliminar mi cuenta y datos' : 'Borrar mis datos locales'}</button>
+          <button type="button" onclick="closeModal()" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Cancelar</button>
+        </div>`);
+    }
+    // Flujo de borrado con operaciones inyectables (probable sin tocar una cuenta real).
+    async function finoraPerformAccountDeletion(ops) {
+      const done = [];
+      try {
+        await ops.reauthenticate();
+        done.push('reauth');
+      } catch (error) {
+        return { ok: false, stage: 'reauth', done, error };
+      }
+      if (ops.prepare) { try { await ops.prepare(); } catch (_) {} }
+      for (const [stage, fn] of [['push', ops.deletePush], ['data', ops.deleteData]]) {
+        if (!fn) continue;
+        try {
+          await fn();
+          done.push(stage);
+        } catch (error) {
+          return { ok: false, stage, done, error };
+        }
+      }
+      if (ops.deleteAuth) {
+        try {
+          await ops.deleteAuth();
+          done.push('auth');
+        } catch (firstError) {
+          try {
+            await ops.reauthenticate();
+            await ops.deleteAuth();
+            done.push('auth');
+          } catch (error) {
+            return { ok: false, stage: 'auth', done, error };
+          }
+        }
+      }
+      if (ops.wipeLocal) { try { await ops.wipeLocal(); done.push('local'); } catch (_) {} }
+      return { ok: true, stage: 'done', done };
+    }
+    async function executeDeleteAccount() {
+      if (finoraDeletePreview) {
+        finoraDeletePreview = false;
+        closeModal();
+        return showToast('Vista previa terminada: no se borró nada. Tu cuenta y datos están intactos.', 'info');
+      }
+      const typed = document.getElementById('delete-confirm-text')?.value.trim();
+      if (typed !== 'ELIMINAR') return showToast('Escribe ELIMINAR para confirmar', 'error');
+      const btn = document.getElementById('delete-final');
+      if (btn) { btn.disabled = true; btn.textContent = 'Eliminando…'; }
+      if (!currentUser) {
+        finoraWipeLocalData();
+        closeModal();
+        applyTheme();
+        renderAll();
+        showToast('Datos locales de FINORA borrados de este dispositivo', 'success');
+        setTimeout(() => openFinoraWelcome(false), 600);
+        return;
+      }
+      const user = currentUser;
+      const uid = user.uid;
+      const result = await finoraPerformAccountDeletion({
+        reauthenticate: () => reauthenticateWithPopup(user, new GoogleAuthProvider()),
+        prepare: async () => {
+          finoraAccountDeleting = true;
+          if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+          try {
+            const registration = await navigator.serviceWorker.ready;
+            const subscription = await registration.pushManager.getSubscription();
+            if (subscription) await subscription.unsubscribe().catch(() => {});
+          } catch (_) {}
+        },
+        deletePush: () => deleteDoc(doc(db, 'pushSubscriptions', uid)),
+        deleteData: () => deleteDoc(doc(db, 'usuarios', uid)),
+        deleteAuth: () => deleteUser(user),
+        wipeLocal: async () => { finoraWipeLocalData(); }
+      });
+      finoraAccountDeleting = false;
+      if (result.ok) {
+        currentUser = null;
+        finoraCloudReady = false;
+        finoraCloudBaseKnown = false;
+        closeModal();
+        applyTheme();
+        renderAll();
+        showToast('Tu cuenta y datos de FINORA fueron eliminados', 'success');
+        setTimeout(() => openFinoraWelcome(false), 600);
+        return;
+      }
+      // Fallo parcial: si la cuenta sigue viva, reengancha la sincronización.
+      if (auth && auth.currentUser) {
+        currentUser = auth.currentUser;
+        finoraAttachCloudListener(currentUser);
+      }
+      const stageText = {
+        reauth: 'No se confirmó tu identidad con Google, así que no se borró nada.',
+        push: 'No se pudo borrar tu suscripción de avisos. Tu cuenta y datos siguen intactos; puedes reintentarlo.',
+        data: 'No se pudieron borrar tus datos en la nube. Tu cuenta sigue activa; puedes reintentarlo.',
+        auth: 'Tus datos en la nube ya se borraron, pero la cuenta de acceso no se pudo eliminar. Vuelve a intentarlo para completar el borrado.'
+      }[result.stage] || 'Algo falló durante el borrado.';
+      openModal(`
+        <div class="space-y-3">
+          <h3 class="text-base font-extrabold text-white">El borrado no se completó</h3>
+          <p class="text-xs text-zinc-300 leading-relaxed">${escapeHTML(stageText)}</p>
+          <button type="button" onclick="openDeleteAccountModal(false)" class="w-full py-2.5 rounded-xl bg-coralAccent text-white text-xs font-extrabold">Reintentar</button>
+          <button type="button" onclick="closeModal()" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Cerrar</button>
+        </div>`);
+    }
+
+
     const FINORA_TUTORIALS_KEY = 'finora_tutorials_v2';
     const FINORA_TUTORIALS = [
       { id: 'calendar', icon: '📅', name: 'Calendario', desc: 'Meses, días, movimientos, registro y recurrentes', steps: [
@@ -7464,19 +8047,20 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'goals', prep: 'goalDeposit', find: 'Descontar de cuenta', title: 'De dónde sale el abono', text: 'Elige la cuenta de débito de la que se descuenta y el Monto a abonar, y confirma. FINORA baja el saldo de esa cuenta y sube el de tu meta, para que tu dinero no se duplique en las cuentas.' },
         { tab: 'goals', sel: '#bottom-nav [data-tab="goals"]', title: 'Editar tu meta', text: 'Toca el nombre de la meta para editar objetivo, fecha o rendimiento. Si tu situación cambia, ajusta la meta en vez de abandonarla: bajar el monto o mover la fecha también es avanzar.' }
       ]},
-      { id: 'settings', icon: '⚙️', name: 'Ajustes', desc: 'Tema, fondo, instalación, avisos, respaldos y tutoriales', steps: [
+      { id: 'settings', icon: '⚙️', name: 'Ajustes', desc: 'Tema, fondo, instalación, avisos, respaldos, seguridad y tutoriales', steps: [
         { sel: 'button[title="Configuración"]', title: 'El engrane de Ajustes', text: 'Este engrane, arriba a la derecha, abre Configuración: apariencia, instalación, tutoriales, respaldos y la clave opcional de IA. Los avisos viven en la campana, y también te los explico en este recorrido.' },
         { prep: 'settings', find: 'Tema Visual', title: 'Tema Visual', text: 'Alterna entre Modo Oscuro y Modo Blanco con este botón. El cambio se aplica al instante y se guarda en tu cuenta.' },
         { prep: 'settings', find: 'Imagen de Fondo Personalizada', title: 'Fondo personalizado', text: 'Sube una imagen como fondo de FINORA. Si ya tienes una, puedes Quitarla y ajustar el Bloom / Blur: Nítido, Suave, Medio o Intenso, para que el texto se siga leyendo bien.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'Instalar App (PWA)', text: 'Instala FINORA en tu celular o computadora como app, con su icono y pantalla completa, sin pasar por tienda. Si el navegador no ofrece instalar, FINORA te dice cómo hacerlo desde su menú.' },
         { prep: 'settingsHelp', find: 'Tutoriales de FINORA', title: 'Ayuda: tutoriales y bienvenida', text: 'En Ajustes, la etiqueta «Ayuda, tutoriales y bienvenida» viene colapsada para no ocupar espacio; al tocarla se despliega. Dentro están los 7 tutoriales para repetir cualquiera, con su marca de Visto o Pendiente —se ven los primeros 2 y Ver más despliega todos—, y debajo la bienvenida y configuración inicial para repetirla cuando quieras.' },
         { prep: 'settings', sel: '#cfg-gemini-key', title: 'API Key de Gemini (opcional)', text: 'Si tienes tu propia clave de Gemini, pégala aquí —se ve enmascarada, con el ojo para mostrarla u ocultarla— y guarda para usar el Asistente IA con ella. Es opcional: sin clave, FINORA sigue funcionando y el asistente usa su modo local. Nunca compartas tu clave con nadie.' },
-        { prep: 'settings', onclick: 'exportDataJSON()', title: 'Exportar e Importar JSON', text: 'Exportar JSON descarga todos tus datos en un archivo de respaldo. Importar JSON los restaura desde un archivo así. Ojo: importar reemplaza tus datos actuales, así que exporta antes si tienes dudas.' },
+        { prep: 'settings', onclick: 'exportDataJSON()', title: 'Exportar e Importar JSON', text: 'Exportar JSON descarga todos tus datos en un archivo de respaldo (sin tu clave de Gemini, que es solo de este dispositivo). Importar JSON los restaura desde un archivo así. Ojo: importar reemplaza tus datos actuales; FINORA guarda un respaldo automático antes de importar.' },
+        { prep: 'settingsSecurity', find: 'Seguridad y privacidad', title: 'Seguridad y privacidad', text: 'Esta etiqueta viene colapsada y se despliega al tocarla. Dentro: tu sesión y cerrar sesión eligiendo conservar o borrar los datos de este dispositivo, la Política de privacidad y los Términos, respaldos automáticos para deshacer o restaurar, y eliminar tu cuenta y datos con doble confirmación.' },
         { sel: 'button[title="Recordatorios y Avisos"]', title: 'La campana de avisos', text: 'La campana abre Recordatorios y Avisos: vencidos, hoy, mañana y próximos, con el número de urgentes en rojo. Los avisos vencidos se pueden borrar con su papelera sin borrar el movimiento.' },
         { prep: 'notifications', find: 'Notificaciones del Dispositivo', title: 'Notificaciones del dispositivo', text: 'Activa aquí los avisos de este celular o computadora, pruébalos con Probar y elige con cuánta anticipación quieres que te avise: 1, 3 o 7 días. El permiso es por dispositivo, no por cuenta.' },
         { prep: 'notifications', sel: '#push-closed-section', title: 'Avisos aunque esté cerrada', text: 'Esta sección activa las notificaciones push: FINORA te avisa de pagos y cortes aunque la app esté cerrada. Actívala en cada dispositivo donde quieras recibirlas.' },
         { prep: 'notifications', find: 'Nuevo Recordatorio', title: 'Recordatorios propios', text: 'Crea recordatorios libres con texto, fecha y hora, por ejemplo «revisar estado de cuenta». Abajo ves todos tus pendientes y los marcas Completar cuando los hagas. Los movimientos próximos se avisan solos, sin crear recordatorio.' },
-        { sel: 'button[title="Configuración"]', title: 'Ajustes en resumen', text: 'Apariencia e instalación en el engrane; avisos y recordatorios en la campana; respaldos con Exportar JSON. Haz un respaldo de vez en cuando y tus datos estarán seguros.' }
+        { sel: 'button[title="Configuración"]', title: 'Ajustes en resumen', text: 'Apariencia, instalación, respaldos y Seguridad y privacidad en el engrane; avisos y recordatorios en la campana. Haz un respaldo JSON de vez en cuando y tus datos estarán seguros.' }
       ]},
       { id: 'profile', icon: '👤', name: 'Tu icono y perfil', desc: 'Foto, nombre, Nube Activa y sesión de Google', steps: [
         { sel: 'button[onclick="openProfileModal()"]', title: 'Tu icono, arriba a la izquierda', text: 'Este botón con tu foto o tus iniciales, tu nombre y un lápiz abre tu Perfil del Espacio. Es tu identidad dentro de FINORA.' },
@@ -7484,7 +8068,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { prep: 'profile', sel: '#prof-name', title: 'Nombre del perfil', text: 'Aquí cambias el nombre que FINORA muestra arriba. Es solo el nombre visible de tu espacio; no cambia tu cuenta de Google ni tus datos.' },
         { prep: 'profile', find: 'Cambiar foto de perfil', title: 'Foto de perfil', text: 'Toca aquí para subir una foto desde tu dispositivo. FINORA la comprime y la pone en tu icono de arriba a la izquierda. Sin foto, muestra tus iniciales.' },
         { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Guardar Perfil aplica el nombre nuevo. La foto se actualiza en cuanto la subes. Todo queda guardado en tu cuenta si estás en Nube Activa.' },
-        { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube o cierras sesión. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
+        { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube, o abres el cierre de sesión, donde eliges conservar o borrar los datos de este dispositivo. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
         { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'Junto a Google está el botón verde de WhatsApp para dictarle a Muse tus gastos e ingresos y que los registre en tu FINORA. A su lado, la estrella abre el Asistente IA dentro de la app.' },
         { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Recuerda: icono y nombre son tu perfil visible; Nube Activa significa datos sincronizados con tu cuenta de Google; Modo Local significa datos solo en este dispositivo. Si cambias de celular, inicia sesión con Google y todo vuelve.' }
       ]}
@@ -7635,6 +8219,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         case 'goalDeposit': if (appState.goals?.length) openDepositGoalModal(appState.goals[0].id); else closeModal(); break;
         case 'settings': openSettingsModal(); break;
         case 'settingsHelp': openSettingsModal(); expandFinoraHelpSettings(); break;
+        case 'settingsSecurity': openSettingsModal(); expandFinoraSecuritySettings(); break;
         case 'profile': openProfileModal(); break;
         case 'notifications': openNotificationsModal(); break;
         case 'summaryDrill': closeModal(); selectSummaryChartMonth(appState.selectedMonth); break;
@@ -7927,12 +8512,31 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       sendAIChatMessage,
       setBgBloomMode,
       signInWithGoogle,
-      signOutGoogleUser
+      signOutGoogleUser,
+      openSignOutModal,
+      toggleFinoraSecuritySettings,
+      expandFinoraSecuritySettings,
+      finoraCreateManualSnapshot,
+      finoraUndoLastSnapshot,
+      openRestoreSnapshotConfirm,
+      finoraRestoreSnapshot,
+      finoraClearSnapshots,
+      openDeleteAccountModal,
+      renderDeleteAccountStep,
+      finoraDeleteGoStep2,
+      executeDeleteAccount,
+      openFinoraConflictModal,
+      resolveFinoraConflict
     });
 
     initPWASupport();
     applyTheme();
     renderAll();
+    finoraMaybeDailySnapshot();
+    if (finoraStoredConflict()) {
+      finoraCloudPaused = true;
+      setTimeout(openFinoraConflictModal, 2500);
+    }
     startNotificationWatcher();
     setTimeout(() => maybeStartFinoraOnboarding(), 1800);
   </script>
