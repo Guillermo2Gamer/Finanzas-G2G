@@ -4057,21 +4057,39 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       if (!finoraFiltersOpen) return '';
       const f = finoraTxFilters;
       const accOpts = [...appState.debitAccounts.map(a => [`debit:${a.id}`, a.name]), ...appState.creditCards.map(c => [`credit:${c.id}`, c.name])];
-      const sel = 'glass-input px-2 py-1.5 rounded-xl text-[11px] min-w-0';
-      return `<div class="glass-card rounded-2xl px-2.5 py-2 flex flex-wrap items-center gap-1.5">
-        <select aria-label="Filtrar por cuenta" onchange="setFinoraTxFilter('account', this.value)" class="${sel} flex-1">
-          <option value="">Cuenta: todas</option>
-          ${accOpts.map(([v, l]) => `<option value="${v}" ${f.account === v ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}
-        </select>
-        <select aria-label="Filtrar por categoría" onchange="setFinoraTxFilter('category', this.value)" class="${sel} flex-1">
-          <option value="">Categoría: todas</option>
-          ${appState.categories.map(c => `<option value="${c.id}" ${f.category === c.id ? 'selected' : ''}>${escapeHTML(c.name)}</option>`).join('')}
-        </select>
-        <input type="number" min="0" step="0.01" placeholder="Mín $" value="${escapeHTML(f.min)}" onchange="setFinoraTxFilter('min', this.value)" class="${sel} w-[76px]" />
-        <input type="number" min="0" step="0.01" placeholder="Máx $" value="${escapeHTML(f.max)}" onchange="setFinoraTxFilter('max', this.value)" class="${sel} w-[76px]" />
-        <input type="month" aria-label="Filtrar por mes" value="${escapeHTML(f.month)}" onchange="setFinoraTxFilter('month', this.value)" class="${sel}" />
-        <span class="text-[10px] text-zinc-400 font-bold">${resultCount} resultado${resultCount === 1 ? '' : 's'}</span>
-        <button type="button" onclick="clearFinoraTxFilters()" class="px-2 py-1.5 rounded-xl bg-white/5 text-[11px] font-bold text-zinc-300">Limpiar</button>
+      const field = 'display:flex;flex-direction:column;gap:4px;min-width:0';
+      const label = 'font-size:11px;font-weight:800;color:#d4d4d8;white-space:nowrap';
+      const sel = 'glass-input';
+      const inputStyle = 'width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border-radius:12px;font-size:12px;color:#fff';
+      return `<div class="glass-card rounded-2xl" style="width:100%;max-width:100%;box-sizing:border-box;padding:12px;overflow:hidden">
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+          <label style="${field}"><span style="${label}">Cuenta</span>
+            <select aria-label="Filtrar por cuenta" onchange="setFinoraTxFilter('account', this.value)" class="${sel}" style="${inputStyle}">
+              <option value="">Todas las cuentas</option>
+              ${accOpts.map(([v, l]) => `<option value="${v}" ${f.account === v ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}
+            </select>
+          </label>
+          <label style="${field}"><span style="${label}">Categoría</span>
+            <select aria-label="Filtrar por categoría" onchange="setFinoraTxFilter('category', this.value)" class="${sel}" style="${inputStyle}">
+              <option value="">Todas las categorías</option>
+              ${appState.categories.map(c => `<option value="${c.id}" ${f.category === c.id ? 'selected' : ''}>${escapeHTML(c.name)}</option>`).join('')}
+            </select>
+          </label>
+          <label style="${field}"><span style="${label}">Monto mínimo</span>
+            <input type="number" min="0" step="0.01" placeholder="Sin mínimo" value="${escapeHTML(f.min)}" onchange="setFinoraTxFilter('min', this.value)" class="${sel}" style="${inputStyle}" />
+          </label>
+          <label style="${field}"><span style="${label}">Monto máximo</span>
+            <input type="number" min="0" step="0.01" placeholder="Sin máximo" value="${escapeHTML(f.max)}" onchange="setFinoraTxFilter('max', this.value)" class="${sel}" style="${inputStyle}" />
+          </label>
+          <label style="${field};grid-column:1 / -1"><span style="${label}">Mes</span>
+            <input type="month" aria-label="Filtrar por mes" value="${escapeHTML(f.month)}" onchange="setFinoraTxFilter('month', this.value)" class="${sel}" style="${inputStyle}" />
+          </label>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <span class="text-[11px] text-zinc-400 font-bold" style="margin-right:auto">${resultCount} resultado${resultCount === 1 ? '' : 's'}</span>
+          <button type="button" onclick="clearFinoraTxFilters()" class="px-3 py-2 rounded-xl bg-white/5 text-[11px] font-bold text-zinc-300">Limpiar</button>
+          <button type="button" onclick="toggleFinoraFilters()" class="px-3 py-2 rounded-xl bg-electricBlue text-[11px] font-bold text-white">Cerrar filtros</button>
+        </div>
       </div>`;
     }
 
@@ -4255,25 +4273,22 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const occs = allOccs.filter(o => finoraTxMatchesFilters(o, q));
 
       const controls = `
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-1 p-1 rounded-2xl glass-card">
-            <button type="button" onclick="setCalendarMode('grid')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${appState.calendarMode === 'grid' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">
-              Cuadrícula
-            </button>
-            <button type="button" onclick="setCalendarMode('list')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${appState.calendarMode === 'list' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">
-              Lista (${occs.length})
+        <div style="display:flex;flex-direction:column;gap:8px;width:100%;max-width:100%;box-sizing:border-box">
+          <div class="glass-card" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;padding:4px;border-radius:16px;width:100%;box-sizing:border-box">
+            <button type="button" onclick="setCalendarMode('grid')" style="min-width:0;padding:7px 8px;border-radius:12px;font-size:12px;font-weight:800;white-space:nowrap" class="${appState.calendarMode === 'grid' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Cuadrícula</button>
+            <button type="button" onclick="setCalendarMode('list')" style="min-width:0;padding:7px 8px;border-radius:12px;font-size:12px;font-weight:800;white-space:nowrap" class="${appState.calendarMode === 'list' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Lista (${occs.length})</button>
+          </div>
+          <div style="display:flex;align-items:stretch;gap:8px;width:100%;max-width:100%;box-sizing:border-box">
+            <div class="relative" style="flex:1 1 auto;min-width:0">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" value="${escapeHTML(appState.calendarSearch || '')}" oninput="onCalendarSearchInput(this.value)" placeholder="Buscar movimiento..." class="glass-input" style="width:100%;min-width:0;box-sizing:border-box;padding:9px 12px 9px 32px;border-radius:12px;font-size:12px" />
+            </div>
+            <button type="button" onclick="toggleFinoraFilters()" title="${finoraFiltersOpen ? 'Cerrar filtros' : 'Abrir filtros'}" aria-label="${finoraFiltersOpen ? 'Cerrar filtros' : 'Abrir filtros'}" aria-expanded="${finoraFiltersOpen ? 'true' : 'false'}" style="flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:12px;font-size:12px;font-weight:800;white-space:nowrap" class="${finoraFiltersOpen || finoraFiltersActive() ? 'bg-electricBlue text-white' : 'glass-card text-zinc-300'}">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i><span>Filtros</span>
             </button>
           </div>
-          <div class="relative flex-1 min-w-[160px] max-w-xs">
-            <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-            <input type="text" value="${escapeHTML(appState.calendarSearch || '')}" oninput="onCalendarSearchInput(this.value)"
-              placeholder="Buscar movimiento..." class="glass-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs" />
-          </div>
-          <button type="button" onclick="toggleFinoraFilters()" title="Filtros" class="px-2.5 py-1.5 rounded-xl text-xs font-bold shrink-0 ${finoraFiltersActive() ? 'bg-electricBlue text-white' : 'glass-card text-zinc-300'}">
-            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-          </button>
+          ${finoraFiltersHtml(occs.length)}
         </div>
-        ${finoraFiltersHtml(occs.length)}
       `;
 
       if (appState.calendarMode === 'list' || monthMatch) {
@@ -4297,7 +4312,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                     ${renderBadgeVisual(cat)}
                     <div class="min-w-0">
                       <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-bold text-white truncate ${confirmed ? 'line-through opacity-75' : ''}">${escapeHTML(o.title)}</span>
+                        <span class="text-xs font-bold text-white truncate ">${escapeHTML(o.title)}</span>
                         <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0 ${confirmed ? 'bg-emeraldAccent/20 text-emeraldAccent' : 'bg-amber-500/15 text-amber-400'}">
                           ${confirmed ? (isInc ? 'Recibido' : 'Pagado') : 'Pendiente'}
                         </span>
@@ -6535,7 +6550,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                     ${renderBadgeVisual(cat, 'w-8 h-8', 'w-3.5 h-3.5')}
                     <div class="min-w-0">
                       <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-bold text-white truncate ${confirmed ? 'line-through opacity-75' : ''}">${escapeHTML(o.title)}</span>
+                        <span class="text-xs font-bold text-white truncate ">${escapeHTML(o.title)}</span>
                         <span class="px-1.5 py-0.5 rounded text-[8px] font-black shrink-0 ${confirmed ? 'bg-emeraldAccent/20 text-emeraldAccent' : 'bg-amber-500/15 text-amber-400'}">
                           ${confirmed ? (isInc ? 'Recibido' : 'Pagado') : 'Pendiente'}
                         </span>
