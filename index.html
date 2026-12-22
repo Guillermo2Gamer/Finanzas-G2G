@@ -6994,7 +6994,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'calendar', prep: 'dayDetail', sel: '#day-detail-container', title: 'Detalle del día', text: 'Al tocar un día se abre esta ventana con todos sus movimientos: concepto, categoría, cuenta y monto. Toca un movimiento para editarlo. El botón circular de la izquierda marca esa ocurrencia como Pagado o Recibido, o la desmarca.' },
         { tab: 'calendar', prep: 'dayDetail', find: 'Agregar en este día', title: 'Agrega en una fecha exacta', text: 'Con este botón creas un movimiento ya puesto en ese día, sin tener que cambiar la fecha a mano. Sirve igual para hoy, para un pago futuro o para registrar algo que olvidaste.' },
         { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'La vista Lista', text: 'En Lista cada fila dice si está Pendiente, Pagado o Recibido. El círculo de la izquierda confirma solo esa ocurrencia —clave en recurrentes— y tocar la fila abre la edición completa del movimiento.' },
-        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-expense', title: 'Gasto o Ingreso', text: 'Al registrar, primero elige Gasto o Ingreso. Justo debajo está la casilla de confirmación: márcala si ya lo pagaste o ya lo recibiste; si es un plan futuro, déjala sin marcar y quedará Pendiente.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-expense', up: 1, place: 'bottom', title: 'Gasto o Ingreso', text: 'Al registrar, primero elige Gasto o Ingreso. Justo debajo está la casilla de confirmación: márcala si ya lo pagaste o ya lo recibiste; si es un plan futuro, déjala sin marcar y quedará Pendiente.' },
         { tab: 'calendar', prep: 'txNew', sel: '#tx-title', title: 'Concepto y monto', text: 'Escribe un concepto claro, por ejemplo «Súper», «Nómina» o «Pago tarjeta Nu», y el monto en pesos. Un buen concepto hace que luego encuentres el movimiento con el buscador.' },
         { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
@@ -7281,7 +7281,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       document.getElementById('finora-tour-back').disabled = i === 0;
       document.getElementById('finora-tour-next').textContent = i === finoraTourState.steps.length - 1 ? 'Terminar ✓' : 'Siguiente';
       const tr = target.getBoundingClientRect();
-      if (tr.top < window.innerHeight * 0.72) {
+      if (step.place === 'bottom' || tr.top < window.innerHeight * 0.72) {
         try { target.style.scrollMarginTop = '84px'; } catch (e) {}
         target.scrollIntoView({ block: 'start', behavior: 'smooth' });
       }
@@ -7295,10 +7295,20 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     // Candidatas: debajo, arriba, fija abajo y fija arriba. Gana la de menor
     // solape con la zona protegida (objetivo + 160px hacia abajo), con un
     // costo por distancia para preferir la cercana cuando ninguna tapa.
-    function finoraTourPlace(r, cardW, cardH, vw, vh) {
+    function finoraTourPlace(r, cardW, cardH, vw, vh, place) {
       const margin = 12, gap = 14;
       const centeredLeft = Math.max(margin, Math.min(r.left + r.width / 2 - cardW / 2, vw - cardW - margin));
       const sheetLeft = Math.max(margin, Math.min((vw - cardW) / 2, vw - cardW - margin));
+      if (place === 'bottom') {
+        // Pasos de formulario (ej. Gasto/Ingreso): ventanita fija abajo y
+        // nunca sobre el objetivo; si abajo lo taparía, va fija arriba.
+        const bottomSheet = { left: sheetLeft, top: Math.max(margin, vh - cardH - margin) };
+        if (bottomSheet.top >= r.bottom + gap) return bottomSheet;
+        const topSheet = { left: sheetLeft, top: margin };
+        if (topSheet.top + cardH <= r.top - gap) return topSheet;
+        const overlapOf = c => Math.max(0, Math.min(c.top + cardH, r.bottom) - Math.max(c.top, r.top));
+        return overlapOf(bottomSheet) <= overlapOf(topSheet) ? bottomSheet : topSheet;
+      }
       const candidates = [
         { left: centeredLeft, top: r.bottom + gap },
         { left: centeredLeft, top: r.top - cardH - gap },
@@ -7336,7 +7346,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       ring.style.height = `${r.height + pad * 2}px`;
       const cardW = Math.min(330, window.innerWidth - 24);
       const cardH = card.offsetHeight || 210;
-      const placed = finoraTourPlace(r, cardW, cardH, window.innerWidth, window.innerHeight);
+      const placed = finoraTourPlace(r, cardW, cardH, window.innerWidth, window.innerHeight, step.place);
       card.style.left = `${placed.left}px`;
       card.style.top = `${placed.top}px`;
     }
