@@ -434,27 +434,41 @@ test('iconos locales sin CDN: subconjunto incrustado con fallback', () => {
 
 
 // --- Asistente IA: fecha hoy real, concepto limpio, vista previa ---
-test('IA: ingreso de suegra en efectivo usa hoy, concepto limpio y Recibido', () => {
+test('IA: crear movimiento de suegra no asume recibido y pregunta antes de guardar', () => {
   const w = makeWorld();
   // Aunque el calendario esté viendo febrero 2027, sin fecha es HOY.
   w.appState.selectedYear = 2027; w.appState.selectedMonth = 1;
-  const reply = w.parseAndCreateLocalAITransaction('Agrega un ingreso de 100 de suegra en efectivo');
-  assert.ok(reply && !reply.actionId, 'claro: guarda directo sin vista previa');
+  const reply = w.parseAndCreateLocalAITransaction('Crea un movimiento de ingreso de 100 de suegra en efectivo');
+  assert.ok(reply && reply.actionId, 'sin estado explícito = vista previa');
+  assert.match(reply.text, /vista previa/);
+  assert.match(reply.text, /Suegra/);
+  assert.doesNotMatch(reply.text, /Movimiento suegra/);
+  assert.match(reply.text, /¿Ya lo recibiste o aún no\?/);
+  assert.equal(w.appState.transactions.length, 0, 'nada guardado antes de elegir estado');
+  assert.equal(w.sandbox.pendingAIAction.needsStateQuestion, true);
+  assert.equal(w.sandbox.pendingAIAction.confirmedLabel, 'Recibido');
+  w.confirmPendingAIAction(); // sin elegir estado no guarda
+  assert.equal(w.appState.transactions.length, 0);
+  w.confirmPendingAIAction('pending');
   assert.equal(w.appState.transactions.length, 1);
   const tx = w.appState.transactions[0];
   assert.equal(tx.title, 'Suegra');
   assert.equal(tx.date, '2026-12-22');
-  assert.equal(tx.confirmed, true);
+  assert.equal(tx.confirmed, false, 'eligió Pendiente');
   assert.equal(tx.accountId, 'efe');
   assert.equal(tx.categoryId, 'efectivo');
-  assert.equal(w.appState.debitAccounts.find(a => a.id === 'efe').balance, 1900);
-  assert.match(reply.text, /Recibido/);
+  assert.equal(w.appState.debitAccounts.find(a => a.id === 'efe').balance, 1800, 'pendiente no suma saldo');
 });
 
-test('IA: gasto claro hoy queda Pagado y descuenta; futuro queda Pendiente', () => {
+test('IA: gasto sin estado pregunta Pagado/Pendiente; futuro o pendiente explícito no pregunta', () => {
   const w = makeWorld();
   w.appState.selectedYear = 2027; w.appState.selectedMonth = 1;
-  w.parseAndCreateLocalAITransaction('Gasto de 280 en comida con Mercado Pago');
+  const reply = w.parseAndCreateLocalAITransaction('Gasto de 280 en comida con Mercado Pago');
+  assert.ok(reply.actionId);
+  assert.match(reply.text, /¿Ya lo pagaste o aún no\?/);
+  assert.equal(w.sandbox.pendingAIAction.confirmedLabel, 'Pagado');
+  assert.equal(w.appState.transactions.length, 0);
+  w.confirmPendingAIAction('confirmed');
   let tx = w.appState.transactions[0];
   assert.equal(tx.date, '2026-12-22');
   assert.equal(tx.confirmed, true);
@@ -462,20 +476,45 @@ test('IA: gasto claro hoy queda Pagado y descuenta; futuro queda Pendiente', () 
   assert.equal(w.appState.debitAccounts[0].balance, 720);
 
   const w2 = makeWorld();
-  w2.parseAndCreateLocalAITransaction('Ingreso de 2300 de nómina mañana en Mercado Pago');
+  const future = w2.parseAndCreateLocalAITransaction('Ingreso de 2300 de nómina mañana en Mercado Pago');
+  assert.ok(future && !future.actionId, 'futuro = pendiente explícito, guarda directo');
   tx = w2.appState.transactions[0];
   assert.equal(tx.date, '2026-12-23');
   assert.equal(tx.confirmed, false, 'futuro = pendiente, no suma saldo');
   assert.equal(w2.appState.debitAccounts[0].balance, 1000);
+
+  const w3 = makeWorld();
+  const pending = w3.parseAndCreateLocalAITransaction('Ingreso pendiente de 100 de suegra en efectivo');
+  assert.ok(pending && !pending.actionId);
+  assert.equal(w3.appState.transactions[0].title, 'Suegra');
+  assert.equal(w3.appState.transactions[0].confirmed, false);
+});
+
+test('IA: ya recibí / ya pagué explícito guarda directo con concepto limpio', () => {
+  const w = makeWorld();
+  const reply = w.parseAndCreateLocalAITransaction('Ya recibí un ingreso de 100 de suegra en efectivo');
+  assert.ok(reply && !reply.actionId);
+  assert.equal(w.appState.transactions[0].title, 'Suegra');
+  assert.equal(w.appState.transactions[0].confirmed, true);
+  assert.equal(w.appState.debitAccounts.find(a => a.id === 'efe').balance, 1900);
+  assert.match(reply.text, /Recibido/);
+
+  const w2 = makeWorld();
+  const paid = w2.parseAndCreateLocalAITransaction('Ya pagué un gasto de 280 en comida con Mercado Pago');
+  assert.ok(paid && !paid.actionId);
+  assert.equal(w2.appState.transactions[0].confirmed, true);
+  assert.equal(w2.appState.debitAccounts[0].balance, 720);
+  assert.match(paid.text, /Pagado/);
 });
 
 test('IA: ambiguo muestra vista previa y no guarda hasta confirmar', () => {
   const w = makeWorld();
   const reply = w.parseAndCreateLocalAITransaction('Gasto de 200 en comida');
-  assert.ok(reply.actionId, 'sin cuenta = vista previa');
+  assert.ok(reply.actionId, 'sin cuenta y sin estado = vista previa');
   assert.match(reply.text, /vista previa/);
+  assert.match(reply.text, /¿Ya lo pagaste o aún no\?/);
   assert.equal(w.appState.transactions.length, 0, 'nada guardado antes de confirmar');
-  w.confirmPendingAIAction();
+  w.confirmPendingAIAction('confirmed');
   assert.equal(w.appState.transactions.length, 1);
   assert.equal(w.sandbox.pendingAIAction, null);
 
@@ -487,11 +526,12 @@ test('IA: ambiguo muestra vista previa y no guarda hasta confirmar', () => {
 
 test('IA: duplicado avisa en vista previa antes de guardar otro igual', () => {
   const w = makeWorld();
-  w.parseAndCreateLocalAITransaction('Gasto de 96.62 en comida con Mercado Pago');
+  w.parseAndCreateLocalAITransaction('Ya pagué un gasto de 96.62 en comida con Mercado Pago');
   assert.equal(w.appState.transactions.length, 1);
   const reply = w.parseAndCreateLocalAITransaction('Gasto de 96.62 en comida con Mercado Pago');
   assert.ok(reply.actionId);
   assert.match(reply.text, /posible duplicado/);
+  assert.match(reply.text, /¿Ya lo pagaste o aún no\?/);
   assert.equal(w.appState.transactions.length, 1, 'el segundo no se guardó solo');
 });
 
@@ -517,7 +557,7 @@ test('IA: diagnóstico y prompt usan el mes actual, no el seleccionado', () => {
   assert.match(html, /Nunca inventes cuentas ni categorías/);
   assert.match(html, /NO digas que lo guardaste/);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['Asistente IA de FINORA', 'diagnóstico siempre es del mes actual', 'Si no dices fecha, usa hoy', 'vista previa para que confirmes antes de guardar']) {
+  for (const topic of ['Asistente IA de FINORA', 'diagnóstico siempre es del mes actual', 'Si no dices fecha, usa hoy', 'Nunca asume que ya lo recibiste o pagaste', '¿Ya lo recibiste o aún no?', 'botones Recibido/Pagado, Pendiente y Cancelar', 'vista previa antes de guardar']) {
     assert.ok(allText.includes(topic), `tutorial IA sin «${topic}»`);
   }
 });
