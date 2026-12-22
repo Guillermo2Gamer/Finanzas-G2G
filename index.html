@@ -2606,6 +2606,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
     const STORAGE_KEY = 'finora_ia_state_v1';
     const LEGACY_STORAGE_KEYS = ['finanzas_g2g_state_v2'];
+    const FINORA_ONBOARDING_KEY = 'finora_onboarding_v1';
+    const FINORA_DEMO_BACKUP_KEY = 'finora_demo_backup_v1';
+    let finoraOnboardingPreview = false;
+    let finoraPendingSetupAfterAuth = false;
     const MONTH_NAMES_SHORT = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
     const MONTH_NAMES_FULL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
     const WEEKDAYS_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -2728,7 +2732,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       } catch (e) {
         showToast('Almacenamiento local lleno. Reduce el tamaño de imágenes.', 'error');
       }
-      if (!localOnly && currentUser && db && !isApplyingRemote) {
+      if (!localOnly && !finoraIsDemoActive() && currentUser && db && !isApplyingRemote) {
         const userRef = doc(db, 'usuarios', currentUser.uid);
         setDoc(userRef, {
           email: currentUser.email || '',
@@ -2758,9 +2762,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 applyTheme();
                 renderAll();
                 checkDeviceNotifications();
+                finoraOnAuthState(user);
               }
             } else {
               saveState(false);
+              finoraOnAuthState(user);
             }
           });
         }
@@ -2823,6 +2829,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     async function signInWithGoogle() {
+      if (finoraIsDemoActive()) return showToast('Quita primero los datos de ejemplo para entrar con Google', 'error');
       if (!auth) return showToast('Firebase no disponible.', 'error');
       try {
         const provider = new GoogleAuthProvider();
@@ -2843,6 +2850,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         await signOut(auth);
         currentUser = null;
         localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(FINORA_DEMO_BACKUP_KEY);
         LEGACY_STORAGE_KEYS.forEach(k => localStorage.removeItem(k));
         appState = createDefaultState();
         applyTheme();
@@ -3502,7 +3510,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
       if (appState.calendarMode === 'list') {
         const listHtml = occs.length === 0
-          ? `<div class="glass-card rounded-3xl p-8 text-center text-xs text-zinc-400">No hay movimientos en ${MONTH_NAMES_FULL[m]} ${y}. Toca <b>+</b> para agregar uno.</div>`
+          ? (appState.transactions.length === 0
+              ? finoraEmptyStateHtml('Tu calendario está vacío', 'Agrega tu primer ingreso o gasto, o deja que la configuración inicial cree tu cuenta y tu nómina en 1 minuto.', 'Agregar mi primer movimiento', 'openTransactionModal()')
+              : `<div class="glass-card rounded-3xl p-8 text-center text-xs text-zinc-400">No hay movimientos en ${MONTH_NAMES_FULL[m]} ${y}. Toca <b>+</b> para agregar uno.</div>`)
           : occs.map(o => {
               const cat = appState.categories.find(c => c.id === o.categoryId);
               const acc = appState.debitAccounts.find(a => a.id === o.accountId) || appState.creditCards.find(c => c.id === o.accountId);
@@ -3577,6 +3587,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
       return `
         ${controls}
+        ${appState.transactions.length === 0 ? finoraEmptyStateHtml('Tu calendario está vacío', 'Agrega tu primer ingreso o gasto con el botón +, o configura tu cuenta y tu nómina en 1 minuto desde Ajustes.', 'Agregar mi primer movimiento', 'openTransactionModal()') : ''}
         <div class="glass-card rounded-3xl p-3">
           <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-zinc-400 mb-2">
             ${WEEKDAYS_SHORT.map(w => `<div>${w}</div>`).join('')}
@@ -3662,6 +3673,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           }).join('');
 
       return `
+        ${finoraIsEmptyState() ? finoraEmptyStateHtml('Aún no configuras tus cuentas', 'Agrega tu cuenta de débito o efectivo con su saldo de hoy para que FINORA lleve tu dinero real.', 'Agregar mi primera cuenta', 'openDebitAccountModal()') : ''}
         <div class="glass-card rounded-3xl p-4 space-y-4">
           <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl glass-pill">
             <button type="button" onclick="setDonutMode('debit')" class="py-2 rounded-xl text-xs font-bold transition ${mode === 'debit' ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/25' : 'text-zinc-400'}">Débito</button>
@@ -3778,7 +3790,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             </button>
           </div>
           ${appState.creditCards.length === 0
-            ? `<div class="glass-card rounded-2xl p-4 text-center text-xs text-zinc-400">No tienes tarjetas de crédito agregadas.</div>`
+            ? finoraEmptyStateHtml('Sin tarjetas de crédito', 'Si usas una, agrégala con su límite, día de corte y día de pago para recibir avisos a tiempo.', 'Agregar mi primera tarjeta', 'openCreditCardModal()')
             : appState.creditCards.map(card => {
                 const limit = Number(card.limit) || 0;
                 const used = Number(card.used) || 0;
@@ -3830,6 +3842,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           </button>
         </div>
 
+        ${filtered.length === 0 ? finoraEmptyStateHtml('Sin categorías aquí', 'Crea tu primera categoría para ordenar tus movimientos y ver en el Resumen en qué se va tu dinero.', 'Crear categoría', 'openCategoryModal()') : ''}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           ${filtered.map(cat => `
             <div onclick="openCategoryModal('${cat.id}')" class="glass-card rounded-2xl p-3 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition">
@@ -3846,7 +3859,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
     function renderGoalsView() {
       const goalsHtml = appState.goals.length === 0
-        ? `<div class="glass-card rounded-3xl p-8 text-center text-xs text-zinc-400">Crea tu primera meta de ahorro con rendimiento compuesto diario y fecha objetivo.</div>`
+        ? finoraEmptyStateHtml('Aún no tienes metas', 'Aparta dinero con un objetivo: fondo de emergencia, un viaje, un gusto. FINORA lleva tu progreso y tus abonos.', 'Crear mi primera meta', 'openGoalModal()')
         : appState.goals.map(g => {
             const calc = calculateGoalDailyCompounding(g);
             return `
@@ -4228,6 +4241,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           }).join('');
 
       return `
+        ${appState.transactions.length === 0 ? finoraEmptyStateHtml('Tu resumen nace de tus movimientos', 'Cuando registres ingresos y gastos, aquí verás cuánto entró, cuánto salió y en qué se va tu dinero.', 'Agregar mi primer movimiento', 'openTransactionModal()') : ''}
         <div class="glass-card rounded-3xl p-3.5 space-y-2.5">
           <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl glass-pill">
             <button type="button" onclick="setSummaryPeriodMode('day')" class="py-1.5 rounded-xl text-xs font-bold transition ${summaryPeriodMode === 'day' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Día</button>
@@ -5049,11 +5063,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     function renderMainView() {
       const main = document.getElementById('main-content');
       if (!main) return;
-      if (appState.activeTab === 'calendar') main.innerHTML = renderCalendarView();
-      else if (appState.activeTab === 'accounts') main.innerHTML = renderAccountsView();
-      else if (appState.activeTab === 'summary') main.innerHTML = renderSummaryView();
-      else if (appState.activeTab === 'categories') main.innerHTML = renderCategoriesView();
-      else if (appState.activeTab === 'goals') main.innerHTML = renderGoalsView();
+      const demoBanner = finoraDemoBannerHtml();
+      if (appState.activeTab === 'calendar') main.innerHTML = demoBanner + renderCalendarView();
+      else if (appState.activeTab === 'accounts') main.innerHTML = demoBanner + renderAccountsView();
+      else if (appState.activeTab === 'summary') main.innerHTML = demoBanner + renderSummaryView();
+      else if (appState.activeTab === 'categories') main.innerHTML = demoBanner + renderCategoriesView();
+      else if (appState.activeTab === 'goals') main.innerHTML = demoBanner + renderGoalsView();
     }
 
     function renderAll() {
@@ -6371,6 +6386,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
           ${finoraTutorialSettingsHtml()}
 
+          ${finoraOnboardingSettingsHtml()}
+
           <div class="glass-pill rounded-2xl p-3 space-y-2">
             <div class="text-xs font-bold text-white">API Key de Gemini (Opcional para IA)</div>
             <div class="flex items-center gap-2">
@@ -6958,6 +6975,417 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     // ===== Centro de tutoriales de FINORA (7 recorridos detallados) =====
+    // ===== Fase 1: bienvenida, configuración inicial y datos de ejemplo =====
+    const FINORA_DEFAULT_CATEGORY_IDS = ['cat-nomina', 'cat-super', 'cat-comida', 'cat-hogar', 'cat-transporte', 'cat-tarjetas'];
+
+    function finoraOnboardingFlags() {
+      try { return JSON.parse(localStorage.getItem(FINORA_ONBOARDING_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function finoraSaveOnboardingFlags(patch) {
+      try { localStorage.setItem(FINORA_ONBOARDING_KEY, JSON.stringify({ ...finoraOnboardingFlags(), ...patch, version: 1 })); } catch (e) {}
+    }
+    function finoraIsDemoActive(state = appState) {
+      return Boolean(state && state.demoData && state.demoData.active);
+    }
+    // Un estado "vacío/nuevo" es el de fábrica: sin movimientos, metas, tarjetas ni
+    // recordatorios, una sola cuenta principal en $0 y categorías por defecto.
+    function finoraIsEmptyState(state = appState) {
+      if (!state || typeof state !== 'object') return true;
+      if (finoraIsDemoActive(state)) return false;
+      if ((state.transactions || []).length) return false;
+      if ((state.goals || []).length) return false;
+      if ((state.creditCards || []).length) return false;
+      if ((state.reminders || []).length) return false;
+      if (state.confirmedOccurrences && Object.keys(state.confirmedOccurrences).length) return false;
+      const accounts = state.debitAccounts || [];
+      if (accounts.length !== 1) return false;
+      const acc = accounts[0] || {};
+      if ((Number(acc.balance) || 0) !== 0) return false;
+      if (acc.name && acc.name !== 'Cuenta Principal') return false;
+      if ((Number(acc.annualYield) || 0) !== 0 || acc.customEmoji || acc.customImage) return false;
+      const cats = state.categories || [];
+      const catIds = cats.map(c => c.id).sort().join(',');
+      if (catIds !== [...FINORA_DEFAULT_CATEGORY_IDS].sort().join(',')) return false;
+      if (state.profileName && state.profileName !== 'FINORA IA') return false;
+      if (state.avatarImage || state.bgImage || state.geminiApiKey) return false;
+      return true;
+    }
+    function finoraHasRealData(state = appState) {
+      return !finoraIsEmptyState(state) && !finoraIsDemoActive(state);
+    }
+    function finoraEmptyStateHtml(title, text, btnLabel, onclick) {
+      return `
+        <div class="glass-card rounded-3xl p-5 text-center space-y-2 border border-electricBlue/25">
+          <div class="text-sm font-extrabold text-white">${title}</div>
+          <p class="text-xs text-zinc-400 leading-relaxed">${text}</p>
+          <button type="button" onclick="${onclick}" class="px-4 py-2.5 rounded-2xl bg-electricBlue text-white text-xs font-bold shadow-lg shadow-electricBlue/25 active:scale-95 transition">${btnLabel}</button>
+        </div>`;
+    }
+    function finoraDemoBannerHtml() {
+      if (!finoraIsDemoActive()) return '';
+      return `
+        <div class="glass-card rounded-3xl p-3.5 flex items-center justify-between gap-3 border border-amber-400/40 bg-amber-400/10">
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-amber-300">Datos de ejemplo</div>
+            <div class="text-[10px] text-zinc-300">Esto es una muestra para explorar. No se guarda en tu nube.</div>
+          </div>
+          <button type="button" onclick="removeFinoraDemoData()" class="px-3 py-2 rounded-xl bg-amber-400 text-zinc-900 text-xs font-extrabold shrink-0 active:scale-95 transition">Quitar ejemplo</button>
+        </div>`;
+    }
+
+    function openFinoraWelcome(preview = false) {
+      finoraOnboardingPreview = Boolean(preview);
+      const signedIn = Boolean(currentUser);
+      const canDemo = !preview && finoraIsEmptyState() && !finoraIsDemoActive();
+      openModal(`
+        <div class="space-y-4">
+          <div class="text-center space-y-2 pt-1">
+            <div class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-emeraldAccent">Bienvenido a FINORA IA</div>
+            <h3 class="text-xl font-black text-white leading-tight">Tu dinero, claro<br/>antes de que venza</h3>
+            <p class="text-xs text-zinc-400 leading-relaxed">Pensada para la vida real en México: <b class="text-zinc-200">nómina</b> semanal o quincenal, <b class="text-zinc-200">vales</b> de despensa y restaurante, <b class="text-zinc-200">tarjetas a meses</b> con su corte y pago, y <b class="text-zinc-200">avisos</b> antes de cada vencimiento.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-left">
+            ${[['calendar-check', 'Calendario', 'Cada ingreso y pago en su día'], ['bell-ring', 'Avisos', 'Vencidos, hoy y próximos'], ['credit-card', 'Tarjetas', 'Corte, pago y meses'], ['target', 'Metas', 'Ahorro con progreso']].map(([icon, t, d]) => `
+              <div class="glass-pill rounded-2xl p-3">
+                <i data-lucide="${icon}" class="w-4 h-4 text-emeraldAccent"></i>
+                <div class="text-xs font-bold text-white mt-1.5">${t}</div>
+                <div class="text-[10px] text-zinc-400">${d}</div>
+              </div>`).join('')}
+          </div>
+          ${preview ? `<div class="text-[11px] text-center text-amber-300 font-bold">Vista previa: nada de lo que toques aquí se guarda.</div>` : ''}
+          <div class="space-y-2">
+            ${signedIn
+              ? `<button type="button" onclick="finoraWelcomeSetup()" class="w-full py-3 rounded-2xl bg-emeraldAccent text-zinc-900 text-sm font-extrabold active:scale-[0.99] transition">Configurar mi FINORA en 1 minuto</button>
+                 <div class="text-[11px] text-center text-zinc-400">Ya estás en la nube: tus datos se sincronizan entre dispositivos.</div>`
+              : `<button type="button" onclick="finoraWelcomeGoogle()" class="w-full py-3 rounded-2xl bg-white text-zinc-900 text-sm font-extrabold active:scale-[0.99] transition">Entrar con Google y sincronizar</button>
+                 <button type="button" onclick="finoraWelcomeSetup()" class="w-full py-3 rounded-2xl bg-emeraldAccent text-zinc-900 text-sm font-extrabold active:scale-[0.99] transition">Probar sin cuenta · Configurar en 1 minuto</button>`}
+            ${canDemo || preview ? `<button type="button" onclick="finoraWelcomeDemo()" class="w-full py-2.5 rounded-2xl bg-white/10 text-white text-xs font-bold active:scale-[0.99] transition">Ver datos de ejemplo</button>` : ''}
+            <button type="button" onclick="finoraWelcomeSkip()" class="w-full py-2 rounded-2xl text-zinc-400 text-xs font-bold active:scale-[0.99] transition">Saltar por ahora</button>
+          </div>
+          <p class="text-[10px] text-center text-zinc-500">Sin cuenta, tus datos viven solo en este dispositivo. Con Google, se guardan en tu nube privada.</p>
+        </div>`);
+    }
+    function finoraWelcomeSkip() {
+      if (finoraOnboardingPreview) { finoraOnboardingPreview = false; closeModal(); return; }
+      finoraSaveOnboardingFlags({ welcomeSeen: true, skippedAt: Date.now() });
+      closeModal();
+      if (!finoraTutorialProgress().centerSeen) setTimeout(openFinoraTutorialCenter, 300);
+    }
+    async function finoraWelcomeGoogle() {
+      if (finoraOnboardingPreview) return showToast('Vista previa: no se inició sesión ni se guardó nada', 'info');
+      finoraPendingSetupAfterAuth = true;
+      await signInWithGoogle();
+      if (currentUser) {
+        finoraSaveOnboardingFlags({ welcomeSeen: true });
+        closeModal();
+        // Si la cuenta ya trae datos, onAuthStateChanged los carga y no se configura nada.
+        // Si viene vacía, finoraOnAuthState abre la configuración inicial.
+      } else {
+        finoraPendingSetupAfterAuth = false;
+      }
+    }
+    function finoraWelcomeSetup() {
+      openFinoraSetup(finoraOnboardingPreview);
+    }
+    function finoraWelcomeDemo() {
+      if (finoraOnboardingPreview) return showToast('Vista previa: el ejemplo no se cargó ni se guardó nada', 'info');
+      loadFinoraDemoData();
+    }
+    function finoraOnAuthState(user) {
+      if (!user) return;
+      if (finoraHasRealData()) {
+        finoraPendingSetupAfterAuth = false;
+        finoraSaveOnboardingFlags({ welcomeSeen: true });
+        if (!finoraOnboardingPreview) closeModal();
+        return;
+      }
+      if (finoraPendingSetupAfterAuth && finoraIsEmptyState()) {
+        finoraPendingSetupAfterAuth = false;
+        setTimeout(() => openFinoraSetup(false), 600);
+      }
+    }
+
+    // ----- Configuración inicial guiada -----
+    let finoraSetupDraft = null;
+    function openFinoraSetup(preview = false) {
+      finoraOnboardingPreview = Boolean(preview);
+      finoraSetupDraft = {
+        step: 1,
+        accountName: 'Cuenta Principal', accountBalance: '', accountKind: 'debit',
+        includeIncome: true, incomeTitle: 'Nómina', incomeAmount: '', incomeFrequency: 'weekly', incomeDate: TODAY_STR,
+        includeCard: false, cardName: '', cardLimit: '', cardCutDay: '15', cardPayDay: '20'
+      };
+      renderFinoraSetupStep();
+    }
+    function finoraSetupReadStep() {
+      const d = finoraSetupDraft; if (!d) return;
+      const val = id => document.getElementById(id)?.value ?? '';
+      if (d.step === 1) { d.accountName = val('setup-acc-name'); d.accountBalance = val('setup-acc-balance'); d.accountKind = val('setup-acc-kind') || 'debit'; }
+      if (d.step === 2) { d.includeIncome = document.getElementById('setup-inc-include')?.checked !== false; d.incomeTitle = val('setup-inc-title'); d.incomeAmount = val('setup-inc-amount'); d.incomeFrequency = val('setup-inc-freq') || 'weekly'; d.incomeDate = val('setup-inc-date') || TODAY_STR; }
+      if (d.step === 3) { d.includeCard = document.getElementById('setup-card-include')?.checked === true; d.cardName = val('setup-card-name'); d.cardLimit = val('setup-card-limit'); d.cardCutDay = val('setup-card-cut'); d.cardPayDay = val('setup-card-pay'); }
+    }
+    function finoraSetupValidateStep() {
+      const d = finoraSetupDraft;
+      if (d.step === 1) {
+        if (!d.accountName.trim()) return 'Ponle un nombre a tu cuenta, por ejemplo Mercado Pago o Efectivo.';
+        const bal = d.accountBalance === '' ? 0 : Number(d.accountBalance);
+        if (!Number.isFinite(bal) || bal < 0) return 'El saldo inicial debe ser 0 o mayor.';
+      }
+      if (d.step === 2 && d.includeIncome) {
+        if (!d.incomeTitle.trim()) return 'Ponle un nombre a tu ingreso, por ejemplo Nómina.';
+        const amt = Number(d.incomeAmount);
+        if (!Number.isFinite(amt) || amt <= 0) return 'Escribe cuánto recibes cada vez, mayor a $0.';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d.incomeDate)) return 'Elige la fecha de tu próximo ingreso.';
+      }
+      if (d.step === 3 && d.includeCard) {
+        if (!d.cardName.trim()) return 'Ponle un nombre a tu tarjeta, por ejemplo Nu o Plata.';
+        const lim = Number(d.cardLimit);
+        if (!Number.isFinite(lim) || lim <= 0) return 'El límite de la tarjeta debe ser mayor a $0.';
+        const cut = Number(d.cardCutDay), pay = Number(d.cardPayDay);
+        if (!Number.isInteger(cut) || cut < 1 || cut > 31) return 'El día de corte va del 1 al 31.';
+        if (!Number.isInteger(pay) || pay < 1 || pay > 31) return 'El día de pago va del 1 al 31.';
+      }
+      return '';
+    }
+    function finoraSetupNext() {
+      finoraSetupReadStep();
+      const err = finoraSetupValidateStep();
+      if (err) return showToast(err, 'error');
+      if (finoraSetupDraft.step < 4) { finoraSetupDraft.step += 1; renderFinoraSetupStep(); }
+    }
+    function finoraSetupBack() {
+      finoraSetupReadStep();
+      if (finoraSetupDraft.step > 1) { finoraSetupDraft.step -= 1; renderFinoraSetupStep(); }
+    }
+    function finoraSetupSkipAll() {
+      if (finoraOnboardingPreview) { finoraOnboardingPreview = false; closeModal(); return; }
+      finoraSaveOnboardingFlags({ welcomeSeen: true, skippedAt: Date.now() });
+      closeModal();
+      showToast('Sin problema: puedes configurarlo luego en Ajustes', 'info');
+      if (!finoraTutorialProgress().centerSeen) setTimeout(openFinoraTutorialCenter, 300);
+    }
+    function renderFinoraSetupStep() {
+      const d = finoraSetupDraft; if (!d) return;
+      const inputCls = 'glass-input w-full px-3.5 py-2.5 rounded-xl text-xs';
+      const labelCls = 'text-[11px] text-zinc-400 font-semibold block mb-1';
+      let body = '';
+      if (d.step === 1) body = `
+        <h4 class="text-sm font-extrabold text-white">Tu primera cuenta</h4>
+        <p class="text-xs text-zinc-400">Donde recibes y gastas tu dinero. Puedes agregar más cuentas después.</p>
+        <div><label class="${labelCls}">Nombre</label><input id="setup-acc-name" type="text" value="${escapeHTML(d.accountName)}" placeholder="Ej. Mercado Pago, Efectivo, BBVA" class="${inputCls}" /></div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="${labelCls}">Tipo</label>
+            <select id="setup-acc-kind" class="${inputCls}">
+              <option value="debit" ${d.accountKind === 'debit' ? 'selected' : ''}>Débito / banco</option>
+              <option value="cash" ${d.accountKind === 'cash' ? 'selected' : ''}>Efectivo</option>
+              <option value="vales" ${d.accountKind === 'vales' ? 'selected' : ''}>Vales</option>
+            </select></div>
+          <div><label class="${labelCls}">Saldo hoy ($)</label><input id="setup-acc-balance" type="number" min="0" step="0.01" value="${escapeHTML(d.accountBalance)}" placeholder="0.00" class="${inputCls}" /></div>
+        </div>`;
+      if (d.step === 2) body = `
+        <h4 class="text-sm font-extrabold text-white">Tu ingreso principal</h4>
+        <p class="text-xs text-zinc-400">FINORA lo repetirá en tu calendario y te avisará antes de cada fecha.</p>
+        <label class="flex items-center gap-2 text-xs font-bold text-white"><input id="setup-inc-include" type="checkbox" ${d.includeIncome ? 'checked' : ''} class="w-4 h-4" /> Agregar mi ingreso principal</label>
+        <div><label class="${labelCls}">Nombre</label><input id="setup-inc-title" type="text" value="${escapeHTML(d.incomeTitle)}" placeholder="Ej. Nómina, Vales despensa" class="${inputCls}" /></div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div><label class="${labelCls}">Monto ($)</label><input id="setup-inc-amount" type="number" min="0" step="0.01" value="${escapeHTML(d.incomeAmount)}" placeholder="Ej. 2300" class="${inputCls}" /></div>
+          <div><label class="${labelCls}">Cada cuánto</label>
+            <select id="setup-inc-freq" class="${inputCls}">
+              <option value="weekly" ${d.incomeFrequency === 'weekly' ? 'selected' : ''}>Semanal</option>
+              <option value="biweekly" ${d.incomeFrequency === 'biweekly' ? 'selected' : ''}>Quincenal</option>
+              <option value="monthly" ${d.incomeFrequency === 'monthly' ? 'selected' : ''}>Mensual</option>
+            </select></div>
+        </div>
+        <div><label class="${labelCls}">Próxima fecha</label><input id="setup-inc-date" type="date" value="${escapeHTML(d.incomeDate)}" class="${inputCls}" /></div>`;
+      if (d.step === 3) body = `
+        <h4 class="text-sm font-extrabold text-white">Tarjeta de crédito (opcional)</h4>
+        <p class="text-xs text-zinc-400">Con su corte y día de pago, FINORA te avisa antes de que generes intereses.</p>
+        <label class="flex items-center gap-2 text-xs font-bold text-white"><input id="setup-card-include" type="checkbox" ${d.includeCard ? 'checked' : ''} class="w-4 h-4" /> Agregar una tarjeta</label>
+        <div><label class="${labelCls}">Nombre</label><input id="setup-card-name" type="text" value="${escapeHTML(d.cardName)}" placeholder="Ej. Nu, Plata, Revolut" class="${inputCls}" /></div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div><label class="${labelCls}">Límite ($)</label><input id="setup-card-limit" type="number" min="0" step="0.01" value="${escapeHTML(d.cardLimit)}" placeholder="Ej. 5000" class="${inputCls}" /></div>
+          <div><label class="${labelCls}">Día corte</label><input id="setup-card-cut" type="number" min="1" max="31" value="${escapeHTML(d.cardCutDay)}" class="${inputCls}" /></div>
+          <div><label class="${labelCls}">Día pago</label><input id="setup-card-pay" type="number" min="1" max="31" value="${escapeHTML(d.cardPayDay)}" class="${inputCls}" /></div>
+        </div>`;
+      if (d.step === 4) body = `
+        <h4 class="text-sm font-extrabold text-white">Todo listo 🎉</h4>
+        <div class="glass-pill rounded-2xl p-3 space-y-1.5 text-xs text-zinc-300">
+          <div>🏦 Cuenta: <b class="text-white">${escapeHTML(d.accountName)}</b> · ${formatCurrency(Number(d.accountBalance) || 0)}</div>
+          ${d.includeIncome ? `<div>💵 ${escapeHTML(d.incomeTitle)}: <b class="text-white">${formatCurrency(Number(d.incomeAmount) || 0)}</b> ${d.incomeFrequency === 'weekly' ? 'cada semana' : d.incomeFrequency === 'biweekly' ? 'cada quincena' : 'cada mes'} desde el ${escapeHTML(d.incomeDate)}</div>` : '<div>💵 Sin ingreso principal por ahora</div>'}
+          ${d.includeCard ? `<div>💳 Tarjeta: <b class="text-white">${escapeHTML(d.cardName)}</b> · límite ${formatCurrency(Number(d.cardLimit) || 0)} · corte día ${escapeHTML(d.cardCutDay)} · pago día ${escapeHTML(d.cardPayDay)}</div>` : '<div>💳 Sin tarjeta por ahora</div>'}
+        </div>
+        <p class="text-xs text-zinc-400">Al terminar verás tu calendario. Los tutoriales guiados te enseñan cada sección cuando quieras.</p>`;
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-[10px] font-extrabold tracking-[0.16em] uppercase text-emeraldAccent">Configuración inicial · Paso ${d.step} de 4</div>
+              <h3 class="text-base font-extrabold text-white">Tu FINORA en 1 minuto</h3>
+            </div>
+            <button type="button" onclick="finoraSetupSkipAll()" class="text-xs font-bold text-zinc-400 px-2 py-1">Saltar</button>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-emeraldAccent rounded-full transition-all" style="width:${d.step * 25}%"></div></div>
+          ${finoraOnboardingPreview ? '<div class="text-[11px] text-center text-amber-300 font-bold">Vista previa: no se guardará nada.</div>' : ''}
+          <div class="space-y-3">${body}</div>
+          <div class="flex items-center gap-2 pt-1">
+            ${d.step > 1 ? '<button type="button" onclick="finoraSetupBack()" class="px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs font-bold">Atrás</button>' : ''}
+            ${d.step < 4
+              ? '<button type="button" onclick="finoraSetupNext()" class="flex-1 py-2.5 rounded-xl bg-emeraldAccent text-zinc-900 text-xs font-extrabold">Siguiente</button>'
+              : '<button type="button" onclick="finoraSetupFinish()" class="flex-1 py-2.5 rounded-xl bg-emeraldAccent text-zinc-900 text-xs font-extrabold">Terminar y ver mi FINORA</button>'}
+          </div>
+        </div>`);
+    }
+    function finoraSetupFinish() {
+      const d = finoraSetupDraft; if (!d) return;
+      if (finoraOnboardingPreview) {
+        finoraOnboardingPreview = false;
+        closeModal();
+        return showToast('Vista previa terminada: no se guardó nada', 'info');
+      }
+      if (finoraIsDemoActive()) return showToast('Primero quita los datos de ejemplo', 'error');
+      const now = Date.now();
+      const accountName = d.accountName.trim() || 'Cuenta Principal';
+      const balance = Math.max(0, Number(d.accountBalance) || 0);
+      let accountId;
+      const onlyDefault = appState.debitAccounts.length === 1 && appState.debitAccounts[0].id === 'acc-default' && !(Number(appState.debitAccounts[0].balance) || 0);
+      if (onlyDefault) {
+        appState.debitAccounts[0] = { ...appState.debitAccounts[0], name: accountName, balance, icon: d.accountKind === 'cash' ? 'wallet' : d.accountKind === 'vales' ? 'gift' : 'landmark' };
+        accountId = 'acc-default';
+      } else {
+        accountId = `acc-${now}`;
+        appState.debitAccounts.push({ id: accountId, name: accountName, balance, annualYield: 0, color: '#5B9BF3', icon: d.accountKind === 'cash' ? 'wallet' : d.accountKind === 'vales' ? 'gift' : 'landmark', customEmoji: '', customImage: '' });
+      }
+      if (d.includeIncome && Number(d.incomeAmount) > 0) {
+        if (!appState.categories.some(c => c.id === 'cat-nomina')) {
+          appState.categories.push({ id: 'cat-nomina', name: 'Nómina / Sueldo', type: 'income', color: '#22C55E', icon: 'briefcase', customEmoji: '', customImage: '' });
+        }
+        appState.transactions.push({
+          id: `tx-${now + 1}`, title: d.incomeTitle.trim() || 'Nómina', amount: Number(d.incomeAmount),
+          type: 'income', accountType: 'debit', accountId, categoryId: 'cat-nomina',
+          frequency: d.incomeFrequency, recurrenceLimit: null, monthlyOrdinal: '1', monthlyWeekday: 5,
+          date: d.incomeDate || TODAY_STR, confirmed: false
+        });
+      }
+      if (d.includeCard && d.cardName.trim() && Number(d.cardLimit) > 0) {
+        appState.creditCards.push({
+          id: `cc-${now + 2}`, name: d.cardName.trim(), limit: Number(d.cardLimit), used: 0,
+          cutDay: Math.min(31, Math.max(1, Number(d.cardCutDay) || 15)),
+          payDay: Math.min(31, Math.max(1, Number(d.cardPayDay) || 20)),
+          color: '#A855F7', icon: 'credit-card', customEmoji: '', customImage: ''
+        });
+      }
+      appState.activeTab = 'calendar';
+      finoraSaveOnboardingFlags({ welcomeSeen: true, setupDone: true, setupDoneAt: now });
+      finoraSetupDraft = null;
+      saveState();
+      closeModal();
+      renderAll();
+      showToast('FINORA configurada. Bienvenido 🎉', 'success');
+      if (!finoraTutorialProgress().centerSeen) setTimeout(openFinoraTutorialCenter, 700);
+    }
+
+    // ----- Datos de ejemplo reversibles (solo local, nunca a la nube) -----
+    function buildFinoraDemoState() {
+      const s = createDefaultState();
+      const y = todayObj.getFullYear(), m = todayObj.getMonth();
+      const day = (offset) => {
+        const dt = new Date(y, m, Math.min(28, Math.max(1, todayObj.getDate() + offset)));
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      };
+      s.profileName = 'FINORA (ejemplo)';
+      s.demoData = { active: true, version: 1, loadedAt: Date.now() };
+      s.debitAccounts = [
+        { id: 'demo-acc-mp', name: 'Mercado Pago (ejemplo)', balance: 2450, annualYield: 0, color: '#5B9BF3', icon: 'landmark', customEmoji: '', customImage: '' },
+        { id: 'demo-acc-vales', name: 'Vales Despensa (ejemplo)', balance: 1120, annualYield: 0, color: '#22C55E', icon: 'gift', customEmoji: '', customImage: '' },
+        { id: 'demo-acc-efectivo', name: 'Efectivo (ejemplo)', balance: 600, annualYield: 0, color: '#FACC15', icon: 'wallet', customEmoji: '', customImage: '' }
+      ];
+      s.creditCards = [
+        { id: 'demo-cc-nu', name: 'Nu (ejemplo)', limit: 8000, used: 2350, cutDay: 3, payDay: 13, color: '#A855F7', icon: 'credit-card', customEmoji: '', customImage: '' }
+      ];
+      s.categories = [...s.categories,
+        { id: 'demo-cat-vales', name: 'Vales', type: 'income', color: '#22C55E', icon: 'gift', customEmoji: '', customImage: '' }];
+      const tx = (id, title, amount, type, accountId, categoryId, frequency, date, accountType = 'debit') => ({
+        id, title, amount, type, accountType, accountId, categoryId, frequency,
+        recurrenceLimit: null, monthlyOrdinal: '1', monthlyWeekday: 5, date, confirmed: false
+      });
+      s.transactions = [
+        tx('demo-tx-nomina', 'Nómina (ejemplo)', 2300, 'income', 'demo-acc-mp', 'cat-nomina', 'weekly', day(2)),
+        tx('demo-tx-vales', 'Vales despensa (ejemplo)', 1120, 'income', 'demo-acc-vales', 'demo-cat-vales', 'monthly', day(5)),
+        tx('demo-tx-super', 'Súper (ejemplo)', 850, 'expense', 'demo-acc-vales', 'cat-super', 'weekly', day(1)),
+        tx('demo-tx-internet', 'Internet (ejemplo)', 399, 'expense', 'demo-acc-mp', 'cat-hogar', 'monthly', day(4)),
+        tx('demo-tx-tarjeta', 'Pago tarjeta Nu (ejemplo)', 780, 'expense', 'demo-acc-mp', 'cat-tarjetas', 'monthly', day(6)),
+        tx('demo-tx-comida', 'Comida (ejemplo)', 180, 'expense', 'demo-acc-efectivo', 'cat-comida', 'once', day(0))
+      ];
+      s.goals = [
+        { id: 'demo-goal-fondo', name: 'Fondo de emergencia (ejemplo)', target: 10000, saved: 3200, annualYield: 0, targetDate: '', createdDate: TODAY_STR, color: '#A855F7', icon: 'piggy-bank', customEmoji: '', customImage: '' }
+      ];
+      return s;
+    }
+    function loadFinoraDemoData() {
+      if (finoraIsDemoActive()) return showToast('Ya estás viendo los datos de ejemplo', 'info');
+      if (!finoraIsEmptyState()) return showToast('El ejemplo solo se carga en una FINORA vacía, para no mezclarlo con tus datos', 'error');
+      try { localStorage.setItem(FINORA_DEMO_BACKUP_KEY, JSON.stringify(appState)); } catch (e) {}
+      appState = buildFinoraDemoState();
+      finoraSaveOnboardingFlags({ welcomeSeen: true });
+      saveState(true); // solo local: el ejemplo nunca sube a la nube
+      closeModal();
+      renderAll();
+      showToast('Datos de ejemplo cargados. Quítalos cuando quieras desde el aviso amarillo', 'success');
+    }
+    function removeFinoraDemoData() {
+      if (!finoraIsDemoActive()) return;
+      let restored = null;
+      try {
+        const raw = localStorage.getItem(FINORA_DEMO_BACKUP_KEY);
+        if (raw) restored = mergeWithDefaults(JSON.parse(raw));
+      } catch (e) {}
+      appState = restored && !finoraIsDemoActive(restored) ? restored : createDefaultState();
+      try { localStorage.removeItem(FINORA_DEMO_BACKUP_KEY); } catch (e) {}
+      saveState(true);
+      closeModal();
+      renderAll();
+      showToast('Ejemplo eliminado. Tu FINORA quedó como estaba', 'success');
+      if (finoraIsEmptyState() && !finoraOnboardingFlags().setupDone) setTimeout(() => openFinoraWelcome(false), 500);
+    }
+
+    function finoraOnboardingSettingsHtml() {
+      const demo = finoraIsDemoActive();
+      const empty = finoraIsEmptyState();
+      return `
+        <div class="glass-pill rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-bold text-white flex items-center gap-1.5"><i data-lucide="rocket" class="w-4 h-4 text-emeraldAccent"></i> Bienvenida y configuración inicial</div>
+          <div class="text-[10px] text-zinc-400">Repite la bienvenida en vista previa (sin guardar nada) o vuelve a correr la configuración guiada. Repetirla agrega una cuenta e ingreso nuevos, no borra los tuyos.</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="closeModal(); setTimeout(() => openFinoraWelcome(true), 300)" class="py-2 rounded-xl bg-white/10 text-white text-xs font-bold active:scale-[0.99] transition">Ver bienvenida</button>
+            <button type="button" onclick="closeModal(); setTimeout(() => openFinoraSetup(false), 300)" class="py-2 rounded-xl bg-emeraldAccent/20 text-emeraldAccent text-xs font-bold active:scale-[0.99] transition">Configuración inicial</button>
+          </div>
+          ${demo
+            ? '<button type="button" onclick="removeFinoraDemoData()" class="w-full py-2 rounded-xl bg-amber-400/20 text-amber-300 text-xs font-bold active:scale-[0.99] transition">Quitar datos de ejemplo</button>'
+            : empty
+              ? '<button type="button" onclick="closeModal(); setTimeout(loadFinoraDemoData, 300)" class="w-full py-2 rounded-xl bg-white/10 text-white text-xs font-bold active:scale-[0.99] transition">Ver datos de ejemplo</button>'
+              : ''}
+        </div>`;
+    }
+
+    function maybeStartFinoraOnboarding(attempt = 0) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('onboarding') === 'preview') {
+        setTimeout(() => openFinoraWelcome(true), 600);
+        return;
+      }
+      if (finoraHasRealData() || finoraIsDemoActive()) {
+        // Usuario existente: nunca onboarding; se marca visto para el futuro.
+        finoraSaveOnboardingFlags({ welcomeSeen: true });
+        maybeStartFinoraTour();
+        return;
+      }
+      if (finoraOnboardingFlags().welcomeSeen) { maybeStartFinoraTour(); return; }
+      const modal = document.getElementById('modal-backdrop');
+      const modalOpen = modal && !modal.classList.contains('hidden');
+      if (modalOpen && attempt < 6) return setTimeout(() => maybeStartFinoraOnboarding(attempt + 1), 2000);
+      if (!modalOpen) openFinoraWelcome(false);
+    }
+
     const FINORA_TUTORIALS_KEY = 'finora_tutorials_v2';
     const FINORA_TUTORIALS = [
       { id: 'calendar', icon: '📅', name: 'Calendario', desc: 'Meses, días, movimientos, registro y recurrentes', steps: [
@@ -7429,6 +7857,18 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       exportDataJSON,
       importDataJSON,
       toggleFinoraTutorialList,
+      openFinoraWelcome,
+      finoraWelcomeGoogle,
+      finoraWelcomeSetup,
+      finoraWelcomeDemo,
+      finoraWelcomeSkip,
+      openFinoraSetup,
+      finoraSetupNext,
+      finoraSetupBack,
+      finoraSetupSkipAll,
+      finoraSetupFinish,
+      loadFinoraDemoData,
+      removeFinoraDemoData,
       promptInstallPWA,
       openNotificationsModal,
       setNotificationAdvanceDays,
@@ -7451,7 +7891,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     applyTheme();
     renderAll();
     startNotificationWatcher();
-    setTimeout(() => maybeStartFinoraTour(), 1400);
+    setTimeout(() => maybeStartFinoraOnboarding(), 1800);
   </script>
 
 <iframe ng-non-bindable="" frameborder="0" hspace="0" marginheight="0" marginwidth="0" scrolling="no" tabindex="-1" vspace="0" width="100%" aria-hidden="true" id="I0_1797025093510" name="I0_1797025093510" src="https://my-grupo-de-finanzas.firebaseapp.com/__/auth/iframe?apiKey=AIzaSyDeon1WJHtp-4wcaFBQOtSmrso9x04pL2Y&amp;appName=%5BDEFAULT%5D&amp;v=10.12.2&amp;eid=p&amp;usegapi=1&amp;jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.es.RgGbPqkP4qc.O%2Fd%3D1%2Frs%3DAHpOoo-MKCVvOjBPfekWEswN0cuMQf1MmQ%2Fm%3D__features__#id=I0_1797025093510&amp;_gfid=I0_1797025093510&amp;parent=blob%3A%2F%2F&amp;pfname=&amp;rpctoken=38393378" style="position: absolute; top: -100px; width: 1px; height: 1px;"></iframe></body></html>
