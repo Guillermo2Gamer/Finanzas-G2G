@@ -365,4 +365,7 @@ test('accesibilidad: foco visible, aria en iconos, sin overflow-x', () => {
   assert.match(html, /html\.light-theme \.bg-white\\\/5/);
   assert.match(html, /html\.light-theme \.finora-dd-menu/);
   assert.match(html, /html\.light-theme #finora-tour-card/);
+  // Fondo personalizado: sin opacidad reducida en claro, igual que en oscuro
+  assert.doesNotMatch(html, /html\.light-theme #custom-bg-layer \{ opacity:/);
+  assert.match(html, /html\.light-theme \.glass-card \{\s*\n\s*background: rgba\(255, 255, 255, 0\.84\)/);
 });

@@ -862,7 +862,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
     }
     html.light-theme .glass-card {
-      background: rgba(255, 255, 255, 0.72);
+      background: rgba(255, 255, 255, 0.84);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(15, 23, 42, 0.1);
@@ -962,7 +962,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     html.light-theme input::placeholder, html.light-theme textarea::placeholder { color: #64748B !important; }
     html.light-theme .hover\:text-white:hover { color: #0F172A !important; }
     html.light-theme .hover\:bg-white\/10:hover { background-color: rgba(15,23,42,0.08) !important; }
-    html.light-theme #custom-bg-layer { opacity: 0.18 !important; }
+    /* Fondo personalizado: misma opacidad en claro y oscuro (la fija el Bloom);
+       la legibilidad la dan las tarjetas claras más sólidas y la sombra del encabezado */
+    html.light-theme #app-header { text-shadow: 0 1px 8px rgba(255,255,255,0.85), 0 0 2px rgba(255,255,255,0.9); }
     .finora-dd-menu { background: #10131C; }
     html.light-theme .finora-dd-menu { background: #FFFFFF; border-color: rgba(15,23,42,0.15) !important; box-shadow: 0 18px 44px rgba(15,23,42,0.22) !important; }
     #finora-undo-bar { background: #1C1C26; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.18); }
