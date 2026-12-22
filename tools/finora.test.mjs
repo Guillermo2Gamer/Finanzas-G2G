@@ -104,6 +104,11 @@ const FUNCTIONS = [
   'renderCustomDropdown', 'finoraPreserveLocalUi', 'finoraCloudStatePayload',
   'saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse', 'finoraConfirmedDates',
   'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
+  'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
+  'finoraAIMatchAccount', 'finoraAIMatchCategory', 'cleanConceptText', 'finoraAIDuplicateCandidates',
+  'finoraAIParseActions', 'finoraAIActionSummary', 'finoraAIApplyActions',
+  'confirmPendingAIAction', 'cancelPendingAIAction', 'parseAndCreateLocalAITransaction',
+  'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate',
 ];
 
 function makeWorld() {
@@ -118,6 +123,10 @@ function makeWorld() {
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
     TODAY_STR: '2026-12-22',
+    getCurrentTodayObj: () => new Date(2026, 11, 22),
+    getTodayStr: () => '2026-12-22',
+    calculateAccumulatedUntil: () => ({ monthIncome: 1000, monthExpense: 400, monthNet: 600 }),
+    aiChatHistory: [], pendingAIAction: null,
     modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false,
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
     finoraFiltersOpen: false, finoraOpenWeeks: null,
@@ -144,11 +153,12 @@ function makeWorld() {
         { id: 'efe', name: 'Efectivo', balance: 1800 },
         { id: 'des', name: 'Despensa', balance: 500 },
       ],
-      creditCards: [{ id: 'nu', name: 'Nu', used: 200, limit: 4600 }],
+      creditCards: [{ id: 'nu', name: 'Nu', used: 200, limit: 4600 }, { id: 'mpc', name: 'Mercado Pago Crédito', used: 0, limit: 3000 }],
       categories: [
         { id: 'comida', name: 'Comida', type: 'expense' },
         { id: 'nomina', name: 'Nómina', type: 'income' },
         { id: 'tarjetas', name: 'Pago de Tarjetas', type: 'expense' },
+        { id: 'efectivo', name: 'Efectivo', type: 'income' },
       ],
       transactions: [], confirmedOccurrences: {}, categoryBudgets: {},
     },
@@ -420,4 +430,94 @@ test('iconos locales sin CDN: subconjunto incrustado con fallback', () => {
   for (const name of catalog) assert.ok(html.includes(`"${name}":[[`), `icono del picker incrustado local ${name}`);
   assert.match(html, /picker-tab-icon[^>]*max-h-44 overflow-y-auto/, 'picker con scroll');
   assert.match(html, /ICON_LABELS/, 'etiquetas de iconos para accesibilidad');
+});
+
+
+// --- Asistente IA: fecha hoy real, concepto limpio, vista previa ---
+test('IA: ingreso de suegra en efectivo usa hoy, concepto limpio y Recibido', () => {
+  const w = makeWorld();
+  // Aunque el calendario esté viendo febrero 2027, sin fecha es HOY.
+  w.appState.selectedYear = 2027; w.appState.selectedMonth = 1;
+  const reply = w.parseAndCreateLocalAITransaction('Agrega un ingreso de 100 de suegra en efectivo');
+  assert.ok(reply && !reply.actionId, 'claro: guarda directo sin vista previa');
+  assert.equal(w.appState.transactions.length, 1);
+  const tx = w.appState.transactions[0];
+  assert.equal(tx.title, 'Suegra');
+  assert.equal(tx.date, '2026-12-22');
+  assert.equal(tx.confirmed, true);
+  assert.equal(tx.accountId, 'efe');
+  assert.equal(tx.categoryId, 'efectivo');
+  assert.equal(w.appState.debitAccounts.find(a => a.id === 'efe').balance, 1900);
+  assert.match(reply.text, /Recibido/);
+});
+
+test('IA: gasto claro hoy queda Pagado y descuenta; futuro queda Pendiente', () => {
+  const w = makeWorld();
+  w.appState.selectedYear = 2027; w.appState.selectedMonth = 1;
+  w.parseAndCreateLocalAITransaction('Gasto de 280 en comida con Mercado Pago');
+  let tx = w.appState.transactions[0];
+  assert.equal(tx.date, '2026-12-22');
+  assert.equal(tx.confirmed, true);
+  assert.equal(tx.accountType, 'debit');
+  assert.equal(w.appState.debitAccounts[0].balance, 720);
+
+  const w2 = makeWorld();
+  w2.parseAndCreateLocalAITransaction('Ingreso de 2300 de nómina mañana en Mercado Pago');
+  tx = w2.appState.transactions[0];
+  assert.equal(tx.date, '2026-12-23');
+  assert.equal(tx.confirmed, false, 'futuro = pendiente, no suma saldo');
+  assert.equal(w2.appState.debitAccounts[0].balance, 1000);
+});
+
+test('IA: ambiguo muestra vista previa y no guarda hasta confirmar', () => {
+  const w = makeWorld();
+  const reply = w.parseAndCreateLocalAITransaction('Gasto de 200 en comida');
+  assert.ok(reply.actionId, 'sin cuenta = vista previa');
+  assert.match(reply.text, /vista previa/);
+  assert.equal(w.appState.transactions.length, 0, 'nada guardado antes de confirmar');
+  w.confirmPendingAIAction();
+  assert.equal(w.appState.transactions.length, 1);
+  assert.equal(w.sandbox.pendingAIAction, null);
+
+  const w2 = makeWorld();
+  w2.parseAndCreateLocalAITransaction('Gasto de 200 en comida');
+  w2.cancelPendingAIAction();
+  assert.equal(w2.appState.transactions.length, 0, 'cancelar no guarda');
+});
+
+test('IA: duplicado avisa en vista previa antes de guardar otro igual', () => {
+  const w = makeWorld();
+  w.parseAndCreateLocalAITransaction('Gasto de 96.62 en comida con Mercado Pago');
+  assert.equal(w.appState.transactions.length, 1);
+  const reply = w.parseAndCreateLocalAITransaction('Gasto de 96.62 en comida con Mercado Pago');
+  assert.ok(reply.actionId);
+  assert.match(reply.text, /posible duplicado/);
+  assert.equal(w.appState.transactions.length, 1, 'el segundo no se guardó solo');
+});
+
+test('IA: valida cuenta y categoría existentes antes de aplicar', () => {
+  const w = makeWorld();
+  const bad = [{ kind: 'tx', title: 'X', amount: 10, type: 'expense', accountType: 'debit', accountId: 'no-existe', accountName: 'X', categoryId: 'comida', categoryName: 'Comida', date: '2026-12-22', confirmed: true, warnings: [] }];
+  assert.equal(w.finoraAIApplyActions(bad), null);
+  assert.equal(w.appState.transactions.length, 0);
+  const badCat = [{ ...bad[0], accountId: 'mp', categoryId: 'nomina' }]; // categoría de ingreso en gasto
+  assert.equal(w.finoraAIApplyActions(badCat), null);
+  assert.equal(w.appState.transactions.length, 0);
+});
+
+test('IA: diagnóstico y prompt usan el mes actual, no el seleccionado', () => {
+  const w = makeWorld();
+  w.appState.selectedYear = 2027; w.appState.selectedMonth = 1;
+  const current = w.finoraAICurrentMonthInfo();
+  assert.equal(current.year, 2026);
+  assert.equal(current.month, 11);
+  assert.equal(current.todayStr, '2026-12-22');
+  assert.match(html, /Resumen de \$\{MONTH_NAMES_FULL\[current\.month\]\} \$\{current\.year\} \(mes actual\)/);
+  assert.match(html, /ese NO es hoy ni el mes actual/);
+  assert.match(html, /Nunca inventes cuentas ni categorías/);
+  assert.match(html, /NO digas que lo guardaste/);
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
+  for (const topic of ['Asistente IA de FINORA', 'diagnóstico siempre es del mes actual', 'Si no dices fecha, usa hoy', 'vista previa para que confirmes antes de guardar']) {
+    assert.ok(allText.includes(topic), `tutorial IA sin «${topic}»`);
+  }
 });

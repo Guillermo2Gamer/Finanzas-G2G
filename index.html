@@ -1968,6 +1968,7 @@
     let modalTxConfirmed = false;
     let modalTxSplitEnabled = false;
     let aiChatHistory = [];
+    let pendingAIAction = null; // vista previa IA esperando Confirmar/Cancelar
 
     let auth = null;
     let db = null;
@@ -6975,8 +6976,18 @@
     }
 
 
+    function finoraAICurrentMonthInfo() {
+      const now = getCurrentTodayObj();
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      return { now, year, month, todayStr: formatDateYMD(now), proj: calculateAccumulatedUntil(year, month) };
+    }
+
     function openAIModal() {
-      const proj = calculateAccumulatedUntil(appState.selectedYear, appState.selectedMonth);
+      // Diagnóstico del mes REAL de hoy, no del mes que se esté viendo en el
+      // calendario (Guille vio "Febrero 2027" estando en diciembre).
+      const current = finoraAICurrentMonthInfo();
+      const proj = current.proj;
       const totalDebit = appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
       const totalDebt = appState.creditCards.reduce((s, c) => s + (Number(c.used) || 0), 0);
       const ratio = proj.monthIncome > 0 ? Math.round(((proj.monthIncome - proj.monthExpense) / proj.monthIncome) * 100) : 0;
@@ -6984,7 +6995,7 @@
       if (aiChatHistory.length === 0) {
         aiChatHistory.push({
           role: 'assistant',
-          text: 'Hola, soy FINORA IA. Puedes pedirme registrar movimientos (ej. "Gasto de 280 en comida" o "Ingreso de 12000 de nómina") o preguntarme cómo van tus cuentas, deudas y metas con interés compuesto.'
+          text: 'Hola, soy FINORA IA. Puedes pedirme registrar movimientos (ej. "Gasto de 280 en comida con Mercado Pago" o "Ingreso de 100 de suegra en efectivo"). Si no dices fecha, uso hoy, no el mes que estés viendo. Si algo no cuadra o parece duplicado, te muestro vista previa y tú confirmas antes de guardar.'
         });
       }
 
@@ -6999,7 +7010,7 @@
 
         <div class="space-y-3 text-xs text-zinc-200">
           <div class="glass-pill rounded-2xl p-3 space-y-1.5">
-            <div class="font-bold text-electricBlue">Resumen de ${MONTH_NAMES_FULL[appState.selectedMonth]} ${appState.selectedYear}</div>
+            <div class="font-bold text-electricBlue">Resumen de ${MONTH_NAMES_FULL[current.month]} ${current.year} (mes actual)</div>
             <p>• Liquidez actual en débito: <b>${formatCurrency(totalDebit)}</b></p>
             <p>• Deuda total en tarjetas de crédito: <b class="text-coralAccent">${formatCurrency(totalDebt)}</b></p>
             <p>• Capacidad de ahorro este mes: <b class="${ratio >= 20 ? 'text-emeraldAccent' : 'text-amber-400'}">${ratio}%</b> (${formatCurrency(proj.monthNet)})</p>
@@ -7018,14 +7029,14 @@
               <span class="text-[10px] text-zinc-400">${appState.geminiApiKey ? 'Gemini Conectado' : 'Motor Local Activo'}</span>
             </div>
 
-            <div id="ai-chat-messages" class="max-h-48 overflow-y-auto space-y-2 pr-1">
+            <div id="ai-chat-messages" class="max-h-64 overflow-y-auto space-y-2 pr-1">
               ${renderAIChatMessagesHTML()}
             </div>
 
             <form onsubmit="sendAIChatMessage(event)" class="flex items-center gap-2 pt-1">
               <input type="text" id="ai-chat-input" placeholder="Ej. Gasto de 450 en súper hoy..." autocomplete="off"
                 class="glass-input flex-1 px-3.5 py-2.5 rounded-xl text-xs" />
-              <button type="submit" id="btn-send-ai" class="p-2.5 rounded-xl bg-gradient-to-br from-electricBlue to-violetAccent text-white shadow-md active:scale-95 transition shrink-0">
+              <button type="submit" id="btn-send-ai" class="p-2.5 rounded-xl bg-gradient-to-br from-electricBlue to-violetAccent text-white shadow-md active:scale-95 transition shrink-0" aria-label="Enviar">
                 <i data-lucide="send" class="w-4 h-4"></i>
               </button>
             </form>
@@ -7038,14 +7049,26 @@
     function renderAIChatMessagesHTML() {
       return aiChatHistory.map(m => {
         const isUser = m.role === 'user';
+        const showActions = !isUser && m.actionId && pendingAIAction && pendingAIAction.id === m.actionId;
         return `
           <div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
             <div class="${isUser ? 'bg-electricBlue text-white rounded-2xl rounded-br-sm' : 'glass-pill text-zinc-200 rounded-2xl rounded-bl-sm'} px-3 py-2 text-[11px] leading-relaxed max-w-[88%]">
-              ${escapeHTML(m.text)}
+              <div class="whitespace-pre-line">${escapeHTML(m.text)}</div>
+              ${showActions ? `
+              <div class="flex gap-2 mt-2">
+                <button type="button" onclick="confirmPendingAIAction()" class="flex-1 px-3 py-2 rounded-xl bg-emeraldAccent text-obsidian text-[11px] font-extrabold active:scale-95 transition">Confirmar y guardar</button>
+                <button type="button" onclick="cancelPendingAIAction()" class="px-3 py-2 rounded-xl bg-white/10 text-zinc-200 text-[11px] font-bold active:scale-95 transition">Cancelar</button>
+              </div>` : ''}
             </div>
           </div>
         `;
       }).join('');
+    }
+
+    function refreshAIChatBox() {
+      const chatBox = document.getElementById('ai-chat-messages');
+      if (chatBox) chatBox.innerHTML = renderAIChatMessagesHTML();
+      scrollAIChatToBottom();
     }
 
     function scrollAIChatToBottom() {
@@ -7057,45 +7080,66 @@
       return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
     }
 
+    // Fecha de una cláusula. Sin fecha explícita: HOY real (nunca el mes
+    // seleccionado en el calendario). explicit=false marca que se asumió hoy.
     function extractDateFromClause(clauseText) {
-      const lower = clauseText.toLowerCase();
-      const baseNow = new Date(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate());
+      const lower = finoraNormText(clauseText);
+      const now = getCurrentTodayObj();
+      const baseNow = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const shift = (days, label) => {
+        const d = new Date(baseNow);
+        d.setDate(d.getDate() + days);
+        return { dateStr: formatDateYMD(d), label, explicit: true, valid: true };
+      };
 
-      if (/\bpasado\s+ma[nñ]ana\b/.test(lower)) {
-        const d = new Date(baseNow);
-        d.setDate(d.getDate() + 2);
-        return { dateStr: formatDateYMD(d), label: 'pasado mañana' };
-      }
-      if (/\b(el\s+d[ií]a\s+de\s+)?ma[nñ]ana\b/.test(lower)) {
-        const d = new Date(baseNow);
-        d.setDate(d.getDate() + 1);
-        return { dateStr: formatDateYMD(d), label: 'mañana' };
-      }
-      if (/\bayer\b/.test(lower)) {
-        const d = new Date(baseNow);
-        d.setDate(d.getDate() - 1);
-        return { dateStr: formatDateYMD(d), label: 'ayer' };
-      }
-      if (/\bhoy\b/.test(lower)) {
-        return { dateStr: formatDateYMD(baseNow), label: 'hoy' };
-      }
+      if (/\bpasado\s+manana\b/.test(lower)) return shift(2, 'pasado mañana');
+      if (/\b(el\s+dia\s+de\s+)?manana\b/.test(lower)) return shift(1, 'mañana');
+      if (/\bantier\b/.test(lower)) return shift(-2, 'antier');
+      if (/\bayer\b/.test(lower)) return shift(-1, 'ayer');
+      if (/\bhoy\b/.test(lower)) return { dateStr: formatDateYMD(baseNow), label: 'hoy', explicit: true, valid: true };
 
       const monthMap = {
         enero: 0, febrero: 1, marzo: 2, abril: 3, mayo: 4, junio: 5,
         julio: 6, agosto: 7, septiembre: 8, setiembre: 8, octubre: 9, noviembre: 10, diciembre: 11
       };
-      const monthYearMatch = lower.match(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s+(20\d{2})\b/);
-      if (monthYearMatch) {
-        const mIdx = monthMap[monthYearMatch[1]];
-        const yr = parseInt(monthYearMatch[2], 10);
-        const dayMatch = lower.match(/\b(?:el\s+)?(\d{1,2})\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b/);
-        const dayNum = dayMatch ? Math.min(28, Math.max(1, parseInt(dayMatch[1], 10))) : 1;
-        const d = new Date(yr, mIdx, dayNum);
-        return { dateStr: formatDateYMD(d), label: `${MONTH_NAMES_FULL[mIdx].toLowerCase()} ${yr}` };
+      const monthNames = Object.keys(monthMap).join('|');
+      const validDay = (yr, mIdx, day) => day >= 1 && day <= new Date(yr, mIdx + 1, 0).getDate();
+
+      // 15/01/2027 o 15-01-27
+      const slash = lower.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/);
+      if (slash) {
+        const day = parseInt(slash[1], 10), mIdx = parseInt(slash[2], 10) - 1;
+        let yr = parseInt(slash[3], 10); if (yr < 100) yr += 2000;
+        if (mIdx < 0 || mIdx > 11 || !validDay(yr, mIdx, day)) {
+          return { dateStr: formatDateYMD(baseNow), label: 'fecha no válida', explicit: true, valid: false };
+        }
+        return { dateStr: formatDateYMD(new Date(yr, mIdx, day)), label: '', explicit: true, valid: true };
       }
 
-      const defaultDate = `${appState.selectedYear}-${String(appState.selectedMonth + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
-      return { dateStr: defaultDate, label: '' };
+      // 15 de enero (de 2027) / enero 2027 / enero
+      const dayMonth = lower.match(new RegExp(`\\b(\\d{1,2})\\s+de\\s+(${monthNames})(?:\\s+(?:de|del))?\\s*(20\\d{2})?\\b`));
+      const monthYear = lower.match(new RegExp(`\\b(${monthNames})(?:\\s+(?:de|del))?\\s+(20\\d{2})\\b`));
+      if (dayMonth || monthYear) {
+        const mIdx = monthMap[(dayMonth || monthYear)[dayMonth ? 2 : 1]];
+        const yr = parseInt((dayMonth ? dayMonth[3] : monthYear[2]) || baseNow.getFullYear(), 10);
+        const day = dayMonth ? parseInt(dayMonth[1], 10) : 1;
+        if (!validDay(yr, mIdx, day)) {
+          return { dateStr: formatDateYMD(baseNow), label: 'fecha no válida', explicit: true, valid: false };
+        }
+        return { dateStr: formatDateYMD(new Date(yr, mIdx, day)), label: '', explicit: true, valid: true };
+      }
+
+      // "el día 15" / "el 15": ese día del mes actual real.
+      const dayOnly = lower.match(/\bel\s+(?:dia\s+)?(\d{1,2})\b/);
+      if (dayOnly) {
+        const day = parseInt(dayOnly[1], 10);
+        if (!validDay(baseNow.getFullYear(), baseNow.getMonth(), day)) {
+          return { dateStr: formatDateYMD(baseNow), label: 'fecha no válida', explicit: true, valid: false };
+        }
+        return { dateStr: formatDateYMD(new Date(baseNow.getFullYear(), baseNow.getMonth(), day)), label: '', explicit: true, valid: true };
+      }
+
+      return { dateStr: formatDateYMD(baseNow), label: 'hoy', explicit: false, valid: true };
     }
 
     function splitPromptIntoClauses(promptText) {
@@ -7107,130 +7151,322 @@
       return parts.length > 0 ? parts : [normalized];
     }
 
-    function cleanConceptText(rawClause, fallbackName) {
-      let cleaned = rawClause
-        .replace(/^(?:y\s+|adem[aá]s\s+|tambi[eé]n\s+|luego\s+)?(?:agrega|agregar|agrefar|registra|registrar|anota|anotar|pon|poner|crea|crear|hacer|haz)\s+(?:un|una|el|la)?\s*/i, '')
-        .replace(/^(?:un|una|nuevo|nueva)\s+/i, '')
-        .replace(/\b(?:nuevo|nueva)\s+(?:meta|gasto|ingreso)\b/gi, '')
-        .replace(/\b(?:meta\s+de\s+ahorro|meta|gasto|ingreso)\b/gi, '')
-        .replace(/\b(?:con\s+objetivo\s+(?:para|en|de)?|objetivo\s+(?:para|en|de)?)\b/gi, '')
-        .replace(/\b(?:para\s+el\s+d[ií]a\s+de\s+ma[nñ]ana|el\s+d[ií]a\s+de\s+ma[nñ]ana|para\s+pasado\s+ma[nñ]ana|pasado\s+ma[nñ]ana|para\s+ma[nñ]ana|ma[nñ]ana|para\s+hoy|hoy|ayer)\b/gi, '')
-        .replace(/\b(?:para|en|de|del)\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s+20\d{2}\b/gi, '')
-        .replace(/\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s+20\d{2}\b/gi, '')
-        .replace(/\$?\s*\d+(?:[.,]\d+)?\s*(?:pesos|mxn|dolares|d[oó]lares)?/gi, '')
-        .replace(/\b(?:de|en|por|para|un|una|el|la|los|las|con)\b/gi, ' ')
+    // Montos de la cláusula sin confundir fechas/años con el monto.
+    function finoraAIAmounts(clauseText) {
+      const cleaned = finoraNormText(clauseText)
+        .replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ')
+        .replace(/\b\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s*20\d{2}?\b/g, ' ')
+        .replace(/\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s+20\d{2}\b/g, ' ')
+        .replace(/\bel\s+(?:dia\s+)?\d{1,2}\b/g, ' ')
+        .replace(/\b20\d{2}\b/g, ' ');
+      const amounts = [];
+      const re = /\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g;
+      let m;
+      while ((m = re.exec(cleaned)) !== null) {
+        let raw = m[1];
+        if (raw.includes(',') && /\.\d/.test(raw)) raw = raw.replace(/,/g, '');
+        else if (/^\d{1,3}(,\d{3})+$/.test(raw)) raw = raw.replace(/,/g, '');
+        else raw = raw.replace(',', '.');
+        const value = parseFloat(raw);
+        if (Number.isFinite(value) && value > 0) amounts.push(Math.round(value * 100) / 100);
+      }
+      return amounts;
+    }
+
+    // Cuenta mencionada: solo cuentas/tarjetas que EXISTEN. "Mercado Pago" a
+    // secas con débito y crédito a la vez es ambiguo (se propone débito).
+    function finoraAIMatchAccount(clauseText) {
+      const norm = finoraNormText(clauseText);
+      const all = [
+        ...appState.debitAccounts.map(a => ({ acc: a, accountType: 'debit' })),
+        ...appState.creditCards.map(c => ({ acc: c, accountType: 'credit' }))
+      ].filter(x => x.acc && x.acc.id && x.acc.name);
+      const exact = all
+        .filter(x => norm.includes(finoraNormText(x.acc.name)))
+        .sort((a, b) => finoraNormText(b.acc.name).length - finoraNormText(a.acc.name).length);
+      const wantsCredit = /\b(credito|tdc|tarjeta)\b/.test(norm);
+      const wantsDebit = /\b(debito|debito|debit)\b/.test(norm);
+      if (exact.length) {
+        const names = new Set(exact.map(x => finoraNormText(x.acc.name)));
+        const sameName = exact.filter(x => finoraNormText(x.acc.name) === finoraNormText(exact[0].acc.name));
+        if (sameName.length > 1 && !wantsCredit && !wantsDebit) {
+          const debit = sameName.find(x => x.accountType === 'debit') || sameName[0];
+          return { ...debit, matched: true, ambiguous: `«${exact[0].acc.name}» puede ser débito o crédito; propongo débito` };
+        }
+        const picked = exact.find(x => (wantsCredit && x.accountType === 'credit') || (wantsDebit && x.accountType === 'debit')) || exact[0];
+        return { ...picked, matched: true, ambiguous: '' };
+      }
+      // Alias cortos inequívocos de cuentas existentes.
+      const alias = all.find(x => {
+        const n = finoraNormText(x.acc.name);
+        return (n.includes('mercado pago') && /\bmp\b/.test(norm))
+          || (n === 'efectivo' && /\b(efectivo|cash)\b/.test(norm));
+      });
+      if (alias) return { ...alias, matched: true, ambiguous: '' };
+      const fallback = appState.debitAccounts.find(a => finoraAccountKind(a) === 'debito') || appState.debitAccounts[0] || null;
+      return fallback
+        ? { acc: fallback, accountType: 'debit', matched: false, ambiguous: `no dijiste cuenta; propongo ${fallback.name}` }
+        : { acc: null, accountType: 'debit', matched: false, ambiguous: 'no hay ninguna cuenta creada' };
+    }
+
+    // Categoría mencionada: solo categorías que EXISTEN y del tipo correcto.
+    function finoraAIMatchCategory(clauseText, txType) {
+      const norm = finoraNormText(clauseText);
+      const cats = appState.categories.filter(c => c && c.id && c.name && c.type === txType);
+      const exact = cats
+        .filter(c => norm.includes(finoraNormText(c.name)))
+        .sort((a, b) => finoraNormText(b.name).length - finoraNormText(a.name).length)[0];
+      if (exact) return { cat: exact, matched: true, ambiguous: '' };
+      const rules = [
+        [/\b(nomina|sueldo|salario)\b/, 'nomina'],
+        [/\b(bono|puntualidad|peak)\b/, 'bono'],
+        [/\b(tacos|comida|restaurante|vending|cena|desayuno|cafe)\b/, 'comida'],
+        [/\b(super|despensa|mercado)\b/, 'despensa'],
+        [/\b(uber|didi|transporte|gasolina|camion|taxi)\b/, 'transporte'],
+        [/\b(internet|hogar|servicio|luz|agua|renta)\b/, 'hogar'],
+        [/\b(gym|gimnasio|salud|medicina|doctor)\b/, 'salud'],
+        [/\b(efectivo|cash)\b/, 'efectivo']
+      ];
+      for (const [re, key] of rules) {
+        if (!re.test(norm)) continue;
+        const cat = cats.find(c => finoraNormText(c.name).includes(key));
+        if (cat) return { cat, matched: true, ambiguous: '' };
+      }
+      // Primera palabra del nombre de una categoría existente ("pago tarjeta").
+      const byWord = cats.find(c => {
+        const first = finoraNormText(c.name).split(' ')[0];
+        return first.length > 3 && new RegExp(`\\b${first}\\b`).test(norm);
+      });
+      if (byWord) return { cat: byWord, matched: true, ambiguous: '' };
+      const fallback = cats[0] || null;
+      return fallback
+        ? { cat: fallback, matched: false, ambiguous: `no reconocí la categoría; propongo ${fallback.name}` }
+        : { cat: null, matched: false, ambiguous: `no hay categorías de ${txType === 'income' ? 'ingreso' : 'gasto'} creadas` };
+    }
+
+    // Concepto limpio: sin comando, monto, fecha, cuenta ni categoría, y sin
+    // preposiciones sueltas ni duplicados tipo "Dede suegra efectivo".
+    function cleanConceptText(rawClause, fallbackName, removeNames = []) {
+      let cleaned = ` ${finoraNormText(rawClause)} `; // sin acentos: los patrones casan igual
+      removeNames.filter(Boolean).forEach(name => {
+        const escaped = finoraNormText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (escaped) cleaned = cleaned.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), ' ');
+      });
+      cleaned = cleaned
+        .replace(/\b(?:agrega|agregar|agrefar|registra|registrar|anota|anotar|pon|poner|crea|crear|haz|hacer)\b/gi, ' ')
+        .replace(/\b(?:meta\s+de\s+ahorro|meta|gasto|gaste|ingreso|ingrese|cobro|cobre|recibi|pago\s+recibido)\b/gi, ' ')
+        .replace(/\b(?:para\s+el\s+dia\s+de\s+manana|el\s+dia\s+de\s+manana|pasado\s+manana|manana|hoy|ayer|antier)\b/gi, ' ')
+        .replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ')
+        .replace(/\b\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s*20\d{2}?\b/gi, ' ')
+        .replace(/\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del))?\s*20\d{2}?\b/gi, ' ')
+        .replace(/\bel\s+(?:dia\s+)?\d{1,2}\b/gi, ' ')
+        .replace(/\$?\s*\d[\d,]*(?:[.,]\d{1,2})?\s*(?:pesos|mxn|dolares)?/gi, ' ')
+        .replace(/\b(?:pendiente|credito|debito|tarjeta|tdc|cuenta|con|por|para|un|una|unos|unas|el|la|los|las|de|del|en|a|al|dede)\b/gi, ' ')
+        .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
         .replace(/\s+/g, ' ')
         .trim();
-
+      // Quita palabras repetidas seguidas ("suegra suegra" -> "suegra").
+      const words = cleaned.split(' ').filter(Boolean);
+      const deduped = words.filter((w, i) => i === 0 || finoraNormText(w) !== finoraNormText(words[i - 1]));
+      cleaned = deduped.join(' ').trim();
       if (!cleaned || cleaned.length < 2) return fallbackName;
       return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
     }
 
-    function parseAndCreateLocalAITransaction(promptText) {
+    // Duplicados para la IA: mismo tipo y monto en ±3 días, misma cuenta o
+    // mismo concepto (ingresos incluidos, no solo gastos).
+    function finoraAIDuplicateCandidates(candidate) {
+      const candDate = parseLocalDate(candidate.date);
+      const titleNorm = finoraNormText(candidate.title);
+      const seen = new Set();
+      const found = [];
+      for (let off = -1; off <= 1; off++) {
+        const d = new Date(candDate.getFullYear(), candDate.getMonth() + off, 1);
+        getMonthOccurrences(d.getFullYear(), d.getMonth()).forEach(o => {
+          if (o.type !== candidate.type) return;
+          if (Math.round((Number(o.amount) || 0) * 100) !== Math.round(candidate.amount * 100)) return;
+          const diff = Math.abs(Math.round((parseLocalDate(o.occurrenceDate) - candDate) / 86400000));
+          if (diff > 3) return;
+          const sameAccount = (o.accountType || 'debit') === candidate.accountType && o.accountId === candidate.accountId;
+          const oTitle = finoraNormText(o.title);
+          const sameTitle = Boolean(titleNorm && oTitle && (oTitle === titleNorm || oTitle.includes(titleNorm) || titleNorm.includes(oTitle)));
+          if (!sameAccount && !sameTitle) return;
+          const key = `${o.id}::${o.occurrenceDate}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          found.push(o);
+        });
+      }
+      return found;
+    }
+
+    // Interpreta el mensaje SIN guardar nada. Cada acción trae sus dudas
+    // (warnings): si hay alguna, se muestra vista previa para confirmar.
+    function finoraAIParseActions(promptText) {
       const clauses = splitPromptIntoClauses(promptText);
-      const summaries = [];
-      let createdCount = 0;
+      const actions = [];
+      const todayStr = getTodayStr();
 
       for (const clause of clauses) {
-        const lower = clause.toLowerCase();
-        const isGoal = /\b(meta|metas|ahorrar\s+para|fondo\s+para)\b/.test(lower);
+        const norm = finoraNormText(clause);
+        const isGoal = /\b(meta|metas|ahorrar\s+para|fondo\s+para)\b/.test(norm);
         const dateInfo = extractDateFromClause(clause);
-
-        // Extraer montos evitando confundir el año (2026-2050) con el monto
-        const clauseWithoutYears = lower.replace(/\b20\d{2}\b/g, ' ');
-        const amountMatch = clauseWithoutYears.match(/(\d+(?:[.,]\d+)?)/);
-        const parsedAmount = amountMatch ? parseFloat(amountMatch[1].replace(',', '.')) : NaN;
+        const amounts = finoraAIAmounts(clause);
+        const amount = amounts[0];
+        const warnings = [];
+        if (!dateInfo.valid) warnings.push('la fecha no es válida; propongo hoy');
+        if (amounts.length > 1) warnings.push(`vi varios montos (${amounts.map(a => formatCurrency(a)).join(', ')}); propongo el primero`);
 
         if (isGoal) {
+          if (!Number.isFinite(amount) || amount <= 0) continue;
           const goalName = cleanConceptText(clause, 'Meta de Ahorro');
-          const hasExplicitAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
-          const targetAmount = hasExplicitAmount ? parsedAmount : 10000;
-          const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(dateInfo.dateStr) && dateInfo.label
+          const targetDate = dateInfo.explicit && dateInfo.valid
             ? dateInfo.dateStr
-            : `${todayObj.getFullYear() + 1}-${String(todayObj.getMonth() + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
+            : (() => { const d = parseLocalDate(todayStr); d.setFullYear(d.getFullYear() + 1); return formatDateYMD(d); })();
+          if (!dateInfo.explicit) warnings.push('no dijiste fecha objetivo; propongo en un año');
+          actions.push({ kind: 'goal', title: goalName, amount, date: targetDate, warnings });
+          continue;
+        }
 
+        const isIncome = /\b(ingreso|ingrese|cobro|cobre|recibi|nomina|sueldo|salario|bono|ganancia|venta|me\s+pagaron|deposito)\b/.test(norm);
+        const isExpense = /\b(gasto|gaste|compra|compre|pague|pago\s+de|cena|comida|super|uber|gasolina|renta|suscripcion)\b/.test(norm);
+        if (!Number.isFinite(amount) || amount <= 0 || (!isIncome && !isExpense)) continue;
+        if (isIncome && isExpense) warnings.push('no quedó claro si es ingreso o gasto; propongo gasto');
+        const txType = isIncome && !isExpense ? 'income' : 'expense';
+
+        const accountMatch = finoraAIMatchAccount(clause);
+        const categoryMatch = finoraAIMatchCategory(clause, txType);
+        if (accountMatch.ambiguous) warnings.push(accountMatch.ambiguous);
+        if (categoryMatch.ambiguous) warnings.push(categoryMatch.ambiguous);
+        if (!accountMatch.acc || !categoryMatch.cat) continue;
+
+        const title = cleanConceptText(
+          clause,
+          categoryMatch.cat.name.split('/')[0].trim(),
+          [accountMatch.acc.name, categoryMatch.cat.name]
+        );
+        // Ya pasó (hoy o antes) = pagado/recibido, salvo que diga pendiente.
+        // Fecha futura = pendiente.
+        const saysPending = /\b(pendiente|por\s+recibir|por\s+pagar|todavia\s+no|aun\s+no|no\s+recibido|no\s+pagado)\b/.test(norm);
+        const confirmed = !saysPending && dateInfo.dateStr <= todayStr;
+
+        const candidate = {
+          kind: 'tx', title, amount, type: txType,
+          accountType: accountMatch.accountType, accountId: accountMatch.acc.id, accountName: accountMatch.acc.name,
+          categoryId: categoryMatch.cat.id, categoryName: categoryMatch.cat.name,
+          date: dateInfo.dateStr, dateExplicit: dateInfo.explicit, confirmed, warnings
+        };
+        const dups = finoraAIDuplicateCandidates(candidate);
+        if (dups.length) {
+          candidate.warnings.push(`posible duplicado: ya tienes ${dups.slice(0, 2).map(o => `«${o.title}» ${formatCurrency(o.amount)} (${formatHumanDate(o.occurrenceDate)})`).join(', ')}`);
+        }
+        actions.push(candidate);
+      }
+      return actions;
+    }
+
+    function finoraAIActionSummary(action) {
+      if (action.kind === 'goal') {
+        return `• Meta «${action.title}» por ${formatCurrency(action.amount)}, objetivo ${formatHumanDate(action.date)}.`;
+      }
+      const stateLabel = action.type === 'income'
+        ? (action.confirmed ? 'Recibido' : 'Pendiente')
+        : (action.confirmed ? 'Pagado' : 'Pendiente');
+      return `• ${action.type === 'income' ? 'Ingreso' : 'Gasto'} «${action.title}» ${formatCurrency(action.amount)} · ${formatHumanDate(action.date)}${action.dateExplicit ? '' : ' (hoy)'} · ${action.accountName} · ${action.categoryName} · ${stateLabel}.`;
+    }
+
+    // Aplica acciones ya validadas. Revalida cuenta/categoría existentes
+    // antes de tocar saldos; si algo ya no existe, no guarda nada.
+    function finoraAIApplyActions(actions) {
+      for (const action of actions) {
+        if (action.kind !== 'tx') continue;
+        const accExists = action.accountType === 'credit'
+          ? appState.creditCards.some(c => c.id === action.accountId)
+          : appState.debitAccounts.some(a => a.id === action.accountId);
+        const catExists = appState.categories.some(c => c.id === action.categoryId && c.type === action.type);
+        if (!accExists || !catExists) return null;
+      }
+      if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
+      const summaries = [];
+      actions.forEach((action, i) => {
+        if (action.kind === 'goal') {
           appState.goals.push({
-            id: `goal-${Date.now()}-${createdCount}`,
-            name: goalName,
-            target: targetAmount,
+            id: `goal-${Date.now()}-${i}`,
+            name: action.title,
+            target: action.amount,
             saved: 0,
             annualYield: 10,
-            targetDate,
-            createdDate: TODAY_STR,
+            targetDate: action.date,
+            createdDate: getTodayStr(),
             color: '#A855F7',
             icon: 'target',
             customEmoji: '🎯',
             customImage: ''
           });
-          createdCount++;
-          const dateTxt = dateInfo.label ? ` con fecha objetivo para ${dateInfo.label}` : '';
-          const amtTxt = hasExplicitAmount
-            ? ` por ${formatCurrency(targetAmount)}`
-            : ` (monto base ${formatCurrency(targetAmount)}, editable en Metas)`;
-          summaries.push(`• Meta "${goalName}" creada${amtTxt}${dateTxt}.`);
-          continue;
+        } else {
+          const tx = {
+            id: `tx-${Date.now()}-${i}`,
+            title: action.title,
+            amount: action.amount,
+            type: action.type,
+            accountType: action.accountType,
+            accountId: action.accountId,
+            categoryId: action.categoryId,
+            frequency: 'once',
+            recurrenceLimit: null,
+            monthlyOrdinal: '1',
+            monthlyWeekday: parseLocalDate(action.date).getDay(),
+            date: action.date,
+            confirmed: action.confirmed
+          };
+          appState.transactions.push(tx);
+          appState.confirmedOccurrences[getOccurrenceKey(tx.id, tx.date)] = action.confirmed;
+          if (action.confirmed) applyConfirmedFinancialDelta(tx, true);
         }
-
-        const isIncome = /\b(ingreso|ingres[oó]|cobro|cobr[eé]|n[oó]mina|sueldo|pago recibido|bono|ganancia|venta)\b/.test(lower);
-        const isExpense = /\b(gasto|gast[eé]|compra|compr[eé]|pagu[eé]|pago de|cena|comida|s[uú]per|uber|gasolina|renta|suscripci[oó]n)\b/.test(lower);
-
-        if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || (!isIncome && !isExpense)) {
-          continue;
-        }
-
-        const txType = isIncome && !isExpense ? 'income' : 'expense';
-        const matchedCat = appState.categories.find(c => c.type === txType && lower.includes(c.name.toLowerCase().split(' ')[0]))
-          || appState.categories.find(c => c.type === txType)
-          || appState.categories[0];
-
-        let matchedAccType = 'debit';
-        let matchedAcc = appState.debitAccounts[0];
-        for (const cc of appState.creditCards) {
-          if (lower.includes(cc.name.toLowerCase())) {
-            matchedAccType = 'credit';
-            matchedAcc = cc;
-            break;
-          }
-        }
-        if (matchedAccType === 'debit') {
-          for (const da of appState.debitAccounts) {
-            if (lower.includes(da.name.toLowerCase())) {
-              matchedAcc = da;
-              break;
-            }
-          }
-        }
-
-        const fallbackTitle = txType === 'income' ? 'Ingreso' : 'Gasto';
-        const cleanConcept = cleanConceptText(clause, fallbackTitle);
-
-        const newTx = {
-          id: `tx-${Date.now()}-${createdCount}`,
-          title: cleanConcept,
-          amount: parsedAmount,
-          type: txType,
-          accountType: matchedAccType,
-          accountId: matchedAcc?.id || 'acc-default',
-          categoryId: matchedCat?.id || '',
-          frequency: 'once',
-          monthlyOrdinal: '1',
-          monthlyWeekday: parseLocalDate(dateInfo.dateStr).getDay(),
-          date: dateInfo.dateStr,
-          confirmed: false
-        };
-
-        appState.transactions.push(newTx);
-        createdCount++;
-        const whenTxt = dateInfo.label ? ` (${dateInfo.label} • ${formatHumanDate(dateInfo.dateStr)})` : ` (${formatHumanDate(dateInfo.dateStr)})`;
-        summaries.push(`• ${txType === 'income' ? 'Ingreso' : 'Gasto'} "${cleanConcept}" por ${formatCurrency(parsedAmount)}${whenTxt} en ${matchedAcc?.name || 'Cuenta Principal'}.`);
-      }
-
-      if (createdCount === 0) return null;
-
+        summaries.push(finoraAIActionSummary(action));
+      });
       saveState();
       renderAll();
+      return summaries;
+    }
 
-      return `Listo, procesé ${createdCount} ${createdCount === 1 ? 'acción' : 'acciones'}:\n${summaries.join('\n')}`;
+    function confirmPendingAIAction() {
+      if (!pendingAIAction) return;
+      const summaries = finoraAIApplyActions(pendingAIAction.actions);
+      pendingAIAction = null;
+      aiChatHistory.push({
+        role: 'assistant',
+        text: summaries
+          ? `Listo, guardé ${summaries.length} ${summaries.length === 1 ? 'acción' : 'acciones'}:\n${summaries.join('\n')}`
+          : 'No guardé nada: la cuenta o la categoría ya no existe. Revisa tus cuentas y categorías e inténtalo otra vez.'
+      });
+      refreshAIChatBox();
+      if (summaries) showToast('Movimiento guardado por IA', 'success');
+    }
+
+    function cancelPendingAIAction() {
+      if (!pendingAIAction) return;
+      pendingAIAction = null;
+      aiChatHistory.push({ role: 'assistant', text: 'Cancelado, no guardé nada. Dime el movimiento con cuenta y fecha si quieres intentarlo otra vez.' });
+      refreshAIChatBox();
+    }
+
+    // Punto de entrada local: claro = guarda directo; ambiguo o duplicado =
+    // vista previa con Confirmar/Cancelar. Devuelve el mensaje o null.
+    function parseAndCreateLocalAITransaction(promptText) {
+      const actions = finoraAIParseActions(promptText);
+      if (!actions.length) return null;
+      const warnings = actions.flatMap(a => a.warnings);
+      if (warnings.length) {
+        pendingAIAction = { id: `ai-${Date.now()}`, actions };
+        return {
+          actionId: pendingAIAction.id,
+          text: `Antes de guardar, revisa esta vista previa (todavía no guardé nada):\n${actions.map(finoraAIActionSummary).join('\n')}\nOjo: ${warnings.join('; ')}.`
+        };
+      }
+      const summaries = finoraAIApplyActions(actions);
+      if (!summaries) return { text: 'No guardé nada: la cuenta o la categoría no existe en FINORA. Créala primero o dime otra que sí tengas.' };
+      return { text: `Listo, procesé ${summaries.length} ${summaries.length === 1 ? 'acción' : 'acciones'}:\n${summaries.join('\n')}` };
     }
 
     async function sendAIChatMessage(e) {
@@ -7244,24 +7480,33 @@
       if (btn) btn.disabled = true;
 
       aiChatHistory.push({ role: 'user', text });
-      const chatBox = document.getElementById('ai-chat-messages');
-      if (chatBox) chatBox.innerHTML = renderAIChatMessagesHTML();
-      scrollAIChatToBottom();
+      refreshAIChatBox();
 
       const localActionReply = parseAndCreateLocalAITransaction(text);
       if (localActionReply) {
-        aiChatHistory.push({ role: 'assistant', text: localActionReply });
-        if (chatBox) chatBox.innerHTML = renderAIChatMessagesHTML();
-        scrollAIChatToBottom();
+        aiChatHistory.push({ role: 'assistant', text: localActionReply.text, actionId: localActionReply.actionId || '' });
+        refreshAIChatBox();
         if (btn) btn.disabled = false;
-        showToast('Movimiento agendado por IA', 'success');
+        if (!localActionReply.actionId) showToast('Movimiento guardado por IA', 'success');
         return;
       }
 
       if (appState.geminiApiKey) {
         try {
-          const proj = calculateAccumulatedUntil(appState.selectedYear, appState.selectedMonth);
-          const contextSummary = `Eres FINORA IA — Comprende tu dinero, el asistente financiero personal del usuario. Responde breve y claro en español. Datos actuales: Liquidez débito=${formatCurrency(appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0))}, Deuda TDC=${formatCurrency(appState.creditCards.reduce((s, c) => s + (Number(c.used) || 0), 0))}, Mes seleccionado=${MONTH_NAMES_FULL[appState.selectedMonth]} ${appState.selectedYear}, Ingresos mes=${formatCurrency(proj.monthIncome)}, Gastos mes=${formatCurrency(proj.monthExpense)}.`;
+          const current = finoraAICurrentMonthInfo();
+          const accountNames = [
+            ...appState.debitAccounts.map(a => `Débito: ${a.name}`),
+            ...appState.creditCards.map(c => `Crédito: ${c.name}`)
+          ].join(', ');
+          const categoryNames = appState.categories.map(c => `${c.name} (${c.type === 'income' ? 'ingreso' : 'gasto'})`).join(', ');
+          const contextSummary = [
+            'Eres FINORA IA — Comprende tu dinero, el asistente financiero personal del usuario. Responde breve y claro en español.',
+            `Hoy es ${formatHumanDate(current.todayStr)}. El mes actual es ${MONTH_NAMES_FULL[current.month]} ${current.year}: ingresos ${formatCurrency(current.proj.monthIncome)}, gastos ${formatCurrency(current.proj.monthExpense)}.`,
+            `El usuario puede estar viendo otro mes en el calendario (${MONTH_NAMES_FULL[appState.selectedMonth]} ${appState.selectedYear}); ese NO es hoy ni el mes actual, no lo uses como fecha de un movimiento nuevo.`,
+            `Liquidez débito=${formatCurrency(appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0))}, Deuda TDC=${formatCurrency(appState.creditCards.reduce((s, c) => s + (Number(c.used) || 0), 0))}.`,
+            `Cuentas existentes: ${accountNames}. Categorías existentes: ${categoryNames}. Nunca inventes cuentas ni categorías que no estén en esas listas.`,
+            'Si el usuario pide registrar un movimiento y no se pudo interpretar con seguridad, NO digas que lo guardaste: pide monto, concepto, cuenta y fecha (si no dice fecha, es hoy).'
+          ].join('\n');
           const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': appState.geminiApiKey },
@@ -7276,17 +7521,17 @@
           aiChatHistory.push({ role: 'assistant', text: 'Hubo un problema al conectar con Gemini. Revisa tu API Key o conexión a internet.' });
         }
       } else {
-        const proj = calculateAccumulatedUntil(appState.selectedYear, appState.selectedMonth);
+        const current = finoraAICurrentMonthInfo();
         const totalDebit = appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
         const totalDebt = appState.creditCards.reduce((s, c) => s + (Number(c.used) || 0), 0);
-        const fallbackReply = `En ${MONTH_NAMES_FULL[appState.selectedMonth]} ${appState.selectedYear} tienes ingresos por ${formatCurrency(proj.monthIncome)}, gastos por ${formatCurrency(proj.monthExpense)}, liquidez en débito de ${formatCurrency(totalDebit)} y deuda en TDC de ${formatCurrency(totalDebt)}.`;
+        const fallbackReply = `En ${MONTH_NAMES_FULL[current.month]} ${current.year} (mes actual) tienes ingresos por ${formatCurrency(current.proj.monthIncome)}, gastos por ${formatCurrency(current.proj.monthExpense)}, liquidez en débito de ${formatCurrency(totalDebit)} y deuda en TDC de ${formatCurrency(totalDebt)}. Para registrar, dime por ejemplo: «Gasto de 200 en comida con Mercado Pago».`;
         aiChatHistory.push({ role: 'assistant', text: fallbackReply });
       }
 
-      if (chatBox) chatBox.innerHTML = renderAIChatMessagesHTML();
-      scrollAIChatToBottom();
+      refreshAIChatBox();
       if (btn) btn.disabled = false;
     }
+
 
     let deferredPWAPrompt = null;
 
@@ -8397,6 +8642,7 @@
         { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Guardar Perfil aplica el nombre nuevo. La foto se actualiza en cuanto la subes. Todo queda guardado en tu cuenta si estás en Nube Activa.' },
         { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube, o abres el cierre de sesión, donde eliges conservar o borrar los datos de este dispositivo. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
         { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'Junto a Google está el botón verde de WhatsApp para dictarle a Muse tus gastos e ingresos y que los registre en tu FINORA. A su lado, la estrella abre el Asistente IA dentro de la app.' },
+        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje: «Gasto de 200 en comida con Mercado Pago» o «Ingreso de 100 de suegra en efectivo». Si no dices fecha, usa hoy; si ya pasó, queda Pagado o Recibido, y si es futuro, Pendiente. Solo usa cuentas y categorías que ya tengas creadas, y si algo no cuadra o parece duplicado, te muestra una vista previa para que confirmes antes de guardar: nada se guarda sin tu sí.' },
         { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Recuerda: icono y nombre son tu perfil visible; Nube Activa significa datos sincronizados con tu cuenta de Google; Modo Local significa datos solo en este dispositivo. Si cambias de celular, inicia sesión con Google y todo vuelve.' }
       ]}
     ];
@@ -8860,6 +9106,8 @@
       disablePushClosedNotifications,
       openAIModal,
       sendAIChatMessage,
+      confirmPendingAIAction,
+      cancelPendingAIAction,
       setBgBloomMode,
       signInWithGoogle,
       signOutGoogleUser,
