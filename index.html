@@ -2568,10 +2568,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="smartphone" aria-hidden="true" class="lucide lucide-smartphone w-4 h-4 text-electricBlue"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect><path d="M12 18h.01"></path></svg> Instalar App en Dispositivo (PWA)
           </button>
 
-          <button type="button" onclick="downloadSelfContainedHTML()" class="w-full py-2.5 rounded-xl glass-pill text-xs font-bold text-emeraldAccent flex items-center justify-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="download" aria-hidden="true" class="lucide lucide-download w-4 h-4"><path d="M12 15V3"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path></svg> Exportar HTML Autocontenido (Backup)
-          </button>
-
           <div class="glass-pill rounded-2xl p-3 space-y-2">
             <div class="text-xs font-bold text-white">API Key de Gemini (Opcional para IA)</div>
             <div class="flex items-center gap-2">
@@ -6375,10 +6371,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
           ${finoraTutorialSettingsHtml()}
 
-          <button type="button" onclick="downloadSelfContainedHTML()" class="w-full py-2.5 rounded-xl glass-pill text-xs font-bold text-emeraldAccent flex items-center justify-center gap-2">
-            <i data-lucide="download" class="w-4 h-4"></i> Exportar HTML Autocontenido (Backup)
-          </button>
-
           <div class="glass-pill rounded-2xl p-3 space-y-2">
             <div class="text-xs font-bold text-white">API Key de Gemini (Opcional para IA)</div>
             <div class="flex items-center gap-2">
@@ -6477,29 +6469,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       openSettingsModal();
     }
 
-    function downloadSelfContainedHTML() {
-      const docClone = document.documentElement.cloneNode(true);
-      const toastClone = docClone.querySelector('#toast-container');
-      const modalClone = docClone.querySelector('#modal-backdrop');
-      if (toastClone) toastClone.innerHTML = '';
-      if (modalClone) {
-        modalClone.classList.add('hidden');
-        modalClone.classList.remove('flex');
-      }
-      const safeSerializedState = JSON.stringify(JSON.stringify(appState)).replace(/<\/script>/gi, '<\\/script>');
-      const backupScript = docClone.ownerDocument.createElement('script');
-      backupScript.textContent = `try { if (!localStorage.getItem('${STORAGE_KEY}')) { localStorage.setItem('${STORAGE_KEY}', ${safeSerializedState}); } } catch(e) {}`;
-      docClone.querySelector('head')?.prepend(backupScript);
-
-      const blob = new Blob(['<!DOCTYPE html>\n' + docClone.outerHTML], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `FINORA_IA_${TODAY_STR}.html`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Respaldo HTML descargado', 'success');
-    }
 
     function openAIModal() {
       const proj = calculateAccumulatedUntil(appState.selectedYear, appState.selectedMonth);
@@ -7062,15 +7031,14 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { prep: 'settings', find: 'Tema Visual', title: 'Tema Visual', text: 'Alterna entre Modo Oscuro y Modo Blanco con este botón. El cambio se aplica al instante y se guarda en tu cuenta.' },
         { prep: 'settings', find: 'Imagen de Fondo Personalizada', title: 'Fondo personalizado', text: 'Sube una imagen como fondo de FINORA. Si ya tienes una, puedes Quitarla y ajustar el Bloom / Blur: Nítido, Suave, Medio o Intenso, para que el texto se siga leyendo bien.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'Instalar App (PWA)', text: 'Instala FINORA en tu celular o computadora como app, con su icono y pantalla completa, sin pasar por tienda. Si el navegador no ofrece instalar, FINORA te dice cómo hacerlo desde su menú.' },
-        { prep: 'settings', find: 'Tutoriales de FINORA', title: 'Tutoriales', text: 'Aquí están los 7 tutoriales para repetir cualquiera cuando quieras, con su marca de Visto o Pendiente. Es el mismo centro que sale la primera vez que entras.' },
-        { prep: 'settings', onclick: 'downloadSelfContainedHTML()', title: 'Exportar HTML (Backup)', text: 'Descarga una copia completa de FINORA en un solo archivo HTML con tus datos de ese momento. Sirve como respaldo de emergencia que puedes abrir en cualquier navegador.' },
+        { prep: 'settings', find: 'Tutoriales de FINORA', title: 'Tutoriales', text: 'Aquí están los 7 tutoriales para repetir cualquiera cuando quieras, con su marca de Visto o Pendiente. En Ajustes se ven los primeros 2; toca Ver más para desplegar todos y Ver menos para colapsarlos. Es el mismo centro que sale la primera vez que entras.' },
         { prep: 'settings', sel: '#cfg-gemini-key', title: 'API Key de Gemini (opcional)', text: 'Si tienes tu propia clave de Gemini, pégala aquí y guarda para usar el Asistente IA con ella. Es opcional: sin clave, FINORA sigue funcionando y el asistente usa su modo local. Nunca compartas tu clave con nadie.' },
         { prep: 'settings', onclick: 'exportDataJSON()', title: 'Exportar e Importar JSON', text: 'Exportar JSON descarga todos tus datos en un archivo de respaldo. Importar JSON los restaura desde un archivo así. Ojo: importar reemplaza tus datos actuales, así que exporta antes si tienes dudas.' },
         { sel: 'button[title="Recordatorios y Avisos"]', title: 'La campana de avisos', text: 'La campana abre Recordatorios y Avisos: vencidos, hoy, mañana y próximos, con el número de urgentes en rojo. Los avisos vencidos se pueden borrar con su papelera sin borrar el movimiento.' },
         { prep: 'notifications', find: 'Notificaciones del Dispositivo', title: 'Notificaciones del dispositivo', text: 'Activa aquí los avisos de este celular o computadora, pruébalos con Probar y elige con cuánta anticipación quieres que te avise: 1, 3 o 7 días. El permiso es por dispositivo, no por cuenta.' },
         { prep: 'notifications', sel: '#push-closed-section', title: 'Avisos aunque esté cerrada', text: 'Esta sección activa las notificaciones push: FINORA te avisa de pagos y cortes aunque la app esté cerrada. Actívala en cada dispositivo donde quieras recibirlas.' },
         { prep: 'notifications', find: 'Nuevo Recordatorio', title: 'Recordatorios propios', text: 'Crea recordatorios libres con texto, fecha y hora, por ejemplo «revisar estado de cuenta». Abajo ves todos tus pendientes y los marcas Completar cuando los hagas. Los movimientos próximos se avisan solos, sin crear recordatorio.' },
-        { sel: 'button[title="Configuración"]', title: 'Ajustes en resumen', text: 'Apariencia e instalación en el engrane; avisos y recordatorios en la campana; respaldos con Exportar JSON o HTML. Haz un respaldo de vez en cuando y tus datos estarán seguros.' }
+        { sel: 'button[title="Configuración"]', title: 'Ajustes en resumen', text: 'Apariencia e instalación en el engrane; avisos y recordatorios en la campana; respaldos con Exportar JSON. Haz un respaldo de vez en cuando y tus datos estarán seguros.' }
       ]},
       { id: 'profile', icon: '👤', name: 'Tu icono y perfil', desc: 'Foto, nombre, Nube Activa y sesión de Google', steps: [
         { sel: 'button[onclick="openProfileModal()"]', title: 'Tu icono, arriba a la izquierda', text: 'Este botón con tu foto o tus iniciales, tu nombre y un lápiz abre tu Perfil del Espacio. Es tu identidad dentro de FINORA.' },
@@ -7091,9 +7059,16 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     function finoraSaveTutorialProgress(patch) {
       try { localStorage.setItem(FINORA_TUTORIALS_KEY, JSON.stringify({ ...finoraTutorialProgress(), ...patch })); } catch (e) {}
     }
+    function toggleFinoraTutorialList(btn) {
+      const extra = document.getElementById('finora-tutorial-extra');
+      if (!extra) return;
+      const expanded = extra.classList.toggle('hidden') === false;
+      btn.textContent = expanded ? 'Ver menos' : 'Ver más';
+      btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
     function finoraTutorialSettingsHtml() {
       const progress = finoraTutorialProgress();
-      const rows = FINORA_TUTORIALS.map((t, i) => `
+      const rowHtml = (t, i) => `
         <button type="button" onclick="closeModal(); setTimeout(() => startFinoraTutorial('${t.id}'), 300)" class="w-full flex items-center gap-2.5 py-2 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left active:scale-[0.99] transition">
           <span class="text-base shrink-0">${t.icon}</span>
           <span class="flex-1 min-w-0">
@@ -7101,12 +7076,16 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <span class="block text-[10px] text-zinc-400 truncate">${t.desc} • ${t.steps.length} pasos</span>
           </span>
           <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 ${progress[t.id] ? 'bg-emeraldAccent/20 text-emeraldAccent' : 'bg-amber-500/15 text-amber-400'}">${progress[t.id] ? 'Visto ✓' : 'Pendiente'}</span>
-        </button>`).join('');
+        </button>`;
+      const visibleRows = FINORA_TUTORIALS.slice(0, 2).map(rowHtml).join('');
+      const extraRows = FINORA_TUTORIALS.slice(2).map((t, i) => rowHtml(t, i + 2)).join('');
       return `
         <div class="glass-pill rounded-2xl p-3 space-y-2">
           <div class="text-xs font-bold text-white flex items-center gap-1.5"><i data-lucide="sparkles" class="w-4 h-4 text-emeraldAccent"></i> Tutoriales de FINORA</div>
           <div class="text-[10px] text-zinc-400">Recorridos guiados por sección. Repite el que quieras, cuando quieras.</div>
-          <div class="space-y-1.5">${rows}</div>
+          <div class="space-y-1.5">${visibleRows}</div>
+          <div id="finora-tutorial-extra" class="space-y-1.5 hidden">${extraRows}</div>
+          <button type="button" onclick="toggleFinoraTutorialList(this)" aria-expanded="false" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-emeraldAccent active:scale-[0.99] transition">Ver más</button>
         </div>`;
     }
 
@@ -7449,7 +7428,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       clearThemeBgImage,
       exportDataJSON,
       importDataJSON,
-      downloadSelfContainedHTML,
+      toggleFinoraTutorialList,
       promptInstallPWA,
       openNotificationsModal,
       setNotificationAdvanceDays,
