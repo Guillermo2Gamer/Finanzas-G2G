@@ -6982,8 +6982,9 @@
       return { now, year, month, todayStr: formatDateYMD(now), proj: calculateAccumulatedUntil(year, month) };
     }
 
-    // Gemini: si el modelo principal da 404 (clave/proyecto sin ese modelo),
-    // se prueban modelos Flash alternos antes de rendirse. La clave va en
+    // Gemini: si el modelo principal da 404 (clave/proyecto sin ese modelo)
+    // o un error temporal 500/503, se prueban modelos Flash alternos antes
+    // de rendirse (con una pausa breve en los temporales). La clave va en
     // header, nunca en la URL.
     const FINORA_GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-flash-latest'];
     async function finoraGeminiGenerate(body) {
@@ -7002,7 +7003,8 @@
         const data = await resp.json().catch(() => null);
         if (resp.ok) return { ok: true, status: resp.status, data, model };
         last = { ok: false, status: resp.status, data, model };
-        if (resp.status !== 404) break; // solo el 404 de modelo se reintenta con otro
+        if (![404, 500, 503].includes(resp.status)) break;
+        if (resp.status !== 404) await new Promise(r => setTimeout(r, 700));
       }
       return last;
     }
@@ -7727,10 +7729,49 @@
       return finoraAIPendingPreviewReply(`Actualicé la vista previa (${changes.join(', ')}), todavía no guardé nada:`);
     }
 
+    // Saludos y preguntas casuales: se responden en local, sin Gemini.
+    // Solo frases cortas completas, para no tragarse un comando real
+    // («hola, gasto de 200…» sigue su camino normal).
+    function finoraAICasualReply(promptText) {
+      const norm = finoraNormText(promptText).replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const help = 'Puedo registrar movimientos («Gasto de 200 en comida con Mercado Pago»), crear tarjetas, cuentas y categorías con vista previa, y corregir esa vista previa por chat («ponle el día 15 y pago día 28»).';
+      if (/^(hola|buenas|hey|que tal|buenos dias|buenas tardes|buenas noches)( finora| ia)?$/.test(norm)) {
+        return `¡Hola! Soy FINORA IA. ${help}`;
+      }
+      if (/^(que haces|que estas haciendo|como estas|como vas|que onda|que cuentas)$/.test(norm)) {
+        return `Aquí, cuidando tu dinero y lista para registrar lo que me pidas. ${help}`;
+      }
+      if (/^(ayuda|que puedes hacer|que sabes hacer|para que sirves|opciones|ejemplos|que mas puedes hacer)$/.test(norm)) {
+        return help;
+      }
+      if (/^(quien eres|como te llamas|que eres)$/.test(norm)) {
+        return `Soy FINORA IA, tu asistente dentro de FINORA. ${help}`;
+      }
+      if (/^(gracias|muchas gracias|mil gracias|vale gracias|ok gracias)$/.test(norm)) {
+        return '¡De nada! Aquí sigo para lo que necesites de tu dinero.';
+      }
+      if (/^(jaja+|jeje+|jiji+|😅|😂|🤣)$/.test(norm)) {
+        return 'Jajaja 😅 Aquí sigo, dime qué registramos.';
+      }
+      if (/^(adios|hasta luego|nos vemos|bye|chao)$/.test(norm)) {
+        return '¡Nos vemos! Tu dinero queda guardado en FINORA.';
+      }
+      return null;
+    }
+
     // Punto de entrada local: solo guarda directo si el estado fue explícito
     // y todo cuadra. Si no dijo recibido/pagado o pendiente, o hay ambigüedad
     // o duplicado, muestra vista previa y pregunta antes de guardar.
     function parseAndCreateLocalAITransaction(promptText) {
+      const casual = finoraAICasualReply(promptText);
+      if (casual) {
+        // La vista previa pendiente no se pierde ni se guarda: se recuerda
+        // con sus botones para confirmar o cancelar cuando quiera.
+        if (pendingAIAction && pendingAIAction.actions?.length) {
+          return finoraAIPendingPreviewReply(`${casual}\nTu vista previa sigue pendiente, todavía no guardé nada. Confirma o cancela cuando quieras:`);
+        }
+        return { text: casual };
+      }
       const edited = finoraAIEditPendingPreview(promptText);
       if (edited) return edited;
       const entity = finoraAIParseCreateEntity(promptText);
@@ -7815,7 +7856,7 @@
           });
           const aiReply = finoraGeminiText(gem.data).trim();
           if (!gem.ok || !aiReply) {
-            aiChatHistory.push({ role: 'assistant', text: `Gemini no respondió${gem.status ? ` (HTTP ${gem.status})` : ''} y no guardé nada. Revisa tu API Key en Ajustes, o dime el movimiento o la creación y lo hago con el motor local, por ejemplo: «Gasto de 200 en comida con Mercado Pago».` });
+            aiChatHistory.push({ role: 'assistant', text: `Gemini no respondió${gem.status ? ` (HTTP ${gem.status})` : ''} y no guardé nada.${[400, 401, 403].includes(gem.status) ? ' Revisa tu API Key en Ajustes, o' : ' Inténtalo otra vez, o'} dime el movimiento y lo hago local: «Gasto de 200 en comida con Mercado Pago».` });
           } else {
             aiChatHistory.push({ role: 'assistant', text: aiReply });
           }
@@ -8944,7 +8985,7 @@
         { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Guardar Perfil aplica el nombre nuevo. La foto se actualiza en cuanto la subes. Todo queda guardado en tu cuenta si estás en Nube Activa.' },
         { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Este botón de Google, arriba a la derecha, es aparte del perfil: con él inicias sesión para sincronizar en la nube, o abres el cierre de sesión, donde eliges conservar o borrar los datos de este dispositivo. El punto verde indica sesión activa. Con la misma cuenta ves los mismos datos en celular y computadora.' },
         { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'Junto a Google está el botón verde de WhatsApp para dictarle a Muse tus gastos e ingresos y que los registre en tu FINORA. A su lado, la estrella abre el Asistente IA dentro de la app.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje: «Gasto de 200 en comida con Mercado Pago» o «Ingreso de 100 de suegra en efectivo». Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices, por ejemplo «ya recibí» o «ya pagué»; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125», «Crea una cuenta BBVA con saldo de $500» o «Crea una categoría de gasto Mascotas». Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía: «ponle el día 15 y pago día 28», «mejor límite 3,000» o «monto 150», y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Nada se guarda sin tu sí.' },
+        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre el Diagnóstico y el Asistente IA. El diagnóstico siempre es del mes actual, aunque estés viendo otro mes en el calendario. Al asistente le escribes como mensaje: «Gasto de 200 en comida con Mercado Pago» o «Ingreso de 100 de suegra en efectivo». Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: si solo pides crear el movimiento, te muestra una vista previa y te pregunta «¿Ya lo recibiste o aún no?» o «¿Ya lo pagaste o aún no?», con botones Recibido/Pagado, Pendiente y Cancelar. Solo queda Recibido o Pagado si tú lo dices, por ejemplo «ya recibí» o «ya pagué»; si dices pendiente o es futuro, queda Pendiente. Para un movimiento solo usa cuentas y categorías que ya tengas creadas. También puedes crear por chat una tarjeta de crédito, una cuenta o tarjeta de débito y una categoría: «Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125», «Crea una cuenta BBVA con saldo de $500» o «Crea una categoría de gasto Mascotas». Siempre te muestra vista previa antes de guardar, con límite, usado y disponible (y corte/pago propuestos si no los dices, editables después en Cuentas) y solo se crea si tocas Confirmar y guardar; si ya existe una con ese nombre no la duplica, y si falta el límite o el nombre te dice exactamente qué falta. Si la vista previa no te gusta, corrígela por el mismo chat sin guardar todavía: «ponle el día 15 y pago día 28», «mejor límite 3,000» o «monto 150», y te la muestra actualizada para confirmar. El resumen del diagnóstico es compacto para dejarle más espacio al chat. Saludos y preguntas casuales como «hola», «¿qué haces?» o «ayuda» te los responde en local sin Gemini, y si tienes una vista previa pendiente no se pierde: te la recuerda para confirmar o cancelar. Nada se guarda sin tu sí.' },
         { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Recuerda: icono y nombre son tu perfil visible; Nube Activa significa datos sincronizados con tu cuenta de Google; Modo Local significa datos solo en este dispositivo. Si cambias de celular, inicia sesión con Google y todo vuelve.' }
       ]}
     ];

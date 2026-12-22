@@ -107,7 +107,7 @@ const FUNCTIONS = [
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'cleanConceptText', 'finoraAIDuplicateCandidates',
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIActionSummary', 'finoraAIApplyActions',
-  'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
+  'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'finoraAICasualReply', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
   'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate',
 ];
 
@@ -119,7 +119,7 @@ function makeWorld() {
   };
   const toasts = [];
   const sandbox = {
-    console, Date, Math, JSON, Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
+    console, Date, Math, JSON, setTimeout, Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
     TODAY_STR: '2026-12-22',
@@ -696,4 +696,55 @@ test('IA: Gemini 404 en un modelo prueba el siguiente; diagnóstico compacto', a
   for (const topic of ['ponle el día 15 y pago día 28', 'corrígela por el mismo chat sin guardar todavía', 'resumen del diagnóstico es compacto']) {
     assert.ok(allText.includes(topic), `tutorial IA corrección sin «${topic}»`);
   }
+});
+
+
+test('IA: saludos y «¿qué haces?» en local, vista previa pendiente se conserva', () => {
+  const w = makeWorld();
+  for (const [msg, re] of [['Hola', /¡Hola!/], ['Que haces?', /cuidando tu dinero/], ['¿Qué haces?', /cuidando tu dinero/], ['ayuda', /Puedo registrar movimientos/], ['gracias', /De nada/]]) {
+    const r = w.parseAndCreateLocalAITransaction(msg);
+    assert.ok(r && !r.actionId, `casual sin vista previa: ${msg}`);
+    assert.match(r.text, re);
+  }
+  assert.equal(w.sandbox.__fetched, undefined, 'casual no llama a Gemini');
+  // Caso Guille: vista previa BBVA pendiente y luego «Que haces?»
+  const reply = w.parseAndCreateLocalAITransaction('Crea una nueva tarjeta de crédito BBVA con tope límite de $2000 y me he gastado 125');
+  const edited = w.parseAndCreateLocalAITransaction('Mejor corte día 10 y pago 20');
+  assert.match(edited.text, /corte día 10/);
+  const casual = w.parseAndCreateLocalAITransaction('Que haces?');
+  assert.ok(casual.actionId, 'recuerda la vista previa con botones');
+  assert.notEqual(casual.actionId, edited.actionId);
+  assert.match(casual.text, /cuidando tu dinero/);
+  assert.match(casual.text, /vista previa sigue pendiente/);
+  assert.match(casual.text, /BBVA/);
+  assert.match(casual.text, /corte día 10 · pago día 20/);
+  assert.match(casual.text, /¿Lo creo así\?/);
+  assert.equal(w.appState.creditCards.length, 2, 'casual no guarda ni cancela');
+  w.confirmPendingAIAction();
+  const bbva = w.appState.creditCards.find(c => c.name === 'BBVA');
+  assert.equal(bbva.cutDay, 10);
+  assert.equal(bbva.payDay, 20);
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
+  for (const topic of ['«¿qué haces?» o «ayuda» te los responde en local sin Gemini', 'vista previa pendiente no se pierde']) {
+    assert.ok(allText.includes(topic), `tutorial IA casual sin «${topic}»`);
+  }
+});
+
+test('IA: Gemini 503 reintenta breve con modelo alternativo', async () => {
+  const w = makeWorld();
+  const calls = [];
+  w.sandbox.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes('gemini-2.5-flash:')) return { ok: false, status: 503, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'listo' }] } }] }) };
+  };
+  const gem = await w.finoraGeminiGenerate({ contents: [{ parts: [{ text: 'hola' }] }] });
+  assert.equal(gem.ok, true);
+  assert.equal(gem.model, 'gemini-2.5-flash-lite');
+  assert.equal(w.finoraGeminiText(gem.data), 'listo');
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(u => !u.includes('key=')));
+  // Error corto si todos fallan: sin culpar a la clave en un 503.
+  assert.match(html, /Inténtalo otra vez, o/);
+  assert.doesNotMatch(html, /Gemini no respondió[^`]*Revisa tu API Key en Ajustes, o dime/);
 });
