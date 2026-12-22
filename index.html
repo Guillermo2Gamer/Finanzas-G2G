@@ -3132,22 +3132,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     function isOccurrenceConfirmed(tx, occurrenceDate) {
-      if (modalTxType === 'expense') {
-        const prevTx = editId ? appState.transactions.find(t => t.id === editId) : null;
-        const changed = !prevTx || prevTx.title !== title || Number(prevTx.amount) !== amount
-          || prevTx.date !== date || prevTx.accountId !== accountId || (prevTx.accountType || 'debit') !== accountType;
-        if (changed) {
-          const dups = finoraFindDuplicateCandidates({ type: modalTxType, title, amount, accountType, accountId, date }, editId);
-          if (dups.length) {
-            const detail = dups.slice(0, 3).map(o => `• ${o.title} ${formatCurrency(o.amount)} (${o.occurrenceDate})`).join('\n');
-            if (!window.confirm(`⚠ Posible duplicado: ya tienes un gasto igual cerca de esta fecha:\n${detail}\n\n¿Guardar de todos modos?`)) {
-              if (submitBtn) submitBtn.disabled = false;
-              return;
-            }
-          }
-        }
-      }
-
       if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
       const key = getOccurrenceKey(tx.id, occurrenceDate);
       if (key in appState.confirmedOccurrences) {
@@ -6435,6 +6419,22 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           { accountType, accountId, amount: firstAmount },
           { accountType: splitType === 'credit' ? 'credit' : 'debit', accountId: splitId, amount: secondAmount }
         ];
+      }
+
+      if (modalTxType === 'expense') {
+        const prevTx = editId ? appState.transactions.find(t => t.id === editId) : null;
+        const changed = !prevTx || prevTx.title !== title || Number(prevTx.amount) !== amount
+          || prevTx.date !== date || prevTx.accountId !== accountId || (prevTx.accountType || 'debit') !== accountType;
+        if (changed) {
+          const dups = finoraFindDuplicateCandidates({ type: modalTxType, title, amount, accountType, accountId, date }, editId);
+          if (dups.length) {
+            const detail = dups.slice(0, 3).map(o => `• ${o.title} ${formatCurrency(o.amount)} (${o.occurrenceDate})`).join('\n');
+            if (!window.confirm(`⚠ Posible duplicado: ya tienes un gasto igual cerca de esta fecha:\n${detail}\n\n¿Guardar de todos modos?`)) {
+              if (submitBtn) submitBtn.disabled = false;
+              return;
+            }
+          }
+        }
       }
 
       if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
