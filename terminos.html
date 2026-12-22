@@ -54,7 +54,44 @@
   <p>Podemos actualizar FINORA y estos términos. Los cambios importantes se reflejarán en esta página con su fecha y, cuando sea posible, se avisarán en la app. Seguir usando FINORA después de un cambio significa que lo aceptas.</p>
 
   <h2>Contacto</h2>
-  <p>Para dudas, soporte o ejercer tus derechos sobre tus datos, escríbenos a <a href="mailto:soporte.finora.ia@gmail.com">soporte.finora.ia@gmail.com</a> (SOPORTE-FINORA IA).</p>
+  <p>Para dudas, soporte o ejercer tus derechos sobre tus datos, escríbenos a <strong id="support-email">soporte.finora.ia@gmail.com</strong> (SOPORTE-FINORA IA).</p>
+  <p>
+    <button type="button" id="copy-support-email" style="background:#00E676;color:#101018;border:0;border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer">Copiar correo</button>
+    <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=soporte.finora.ia@gmail.com&amp;su=Soporte%20FINORA%20IA" target="_blank" rel="noopener" style="display:inline-block;background:#fff;color:#101018;border-radius:10px;padding:9px 14px;font-weight:800;text-decoration:none;margin-left:6px">Abrir Gmail</a>
+    <a href="mailto:soporte.finora.ia@gmail.com?subject=Soporte%20FINORA%20IA" style="display:inline-block;margin-left:10px">Abrir app de correo</a>
+  </p>
+  <p id="copy-support-status" class="muted" aria-live="polite"></p>
+  <script>
+    document.getElementById('copy-support-email').addEventListener('click', async function () {
+      var email = 'soporte.finora.ia@gmail.com';
+      var status = document.getElementById('copy-support-status');
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(email);
+        } else {
+          var helper = document.createElement('textarea');
+          helper.value = email;
+          helper.setAttribute('readonly', '');
+          helper.style.position = 'fixed';
+          helper.style.opacity = '0';
+          document.body.appendChild(helper);
+          helper.select();
+          helper.setSelectionRange(0, email.length);
+          var copied = document.execCommand('copy');
+          helper.remove();
+          if (!copied) throw new Error('copy failed');
+        }
+        status.textContent = 'Correo copiado.';
+      } catch (e) {
+        var range = document.createRange();
+        range.selectNodeContents(document.getElementById('support-email'));
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent = 'Mantén presionado el correo seleccionado para copiarlo.';
+      }
+    });
+  </script>
 </main>
 </body>
 </html>

@@ -7763,6 +7763,48 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const btn = document.getElementById('finora-security-toggle');
       if (body && body.classList.contains('hidden') && btn) toggleFinoraSecuritySettings(btn);
     }
+    function openFinoraContactModal() {
+      openModal(`
+        <div class="space-y-3">
+          <h3 class="text-base font-extrabold text-white">Contacto y soporte</h3>
+          <p class="text-xs text-zinc-400 leading-relaxed">Escríbenos a este correo. Puedes copiarlo o abrir Gmail para redactar tu mensaje.</p>
+          <input id="finora-contact-email" type="text" readonly value="soporte.finora.ia@gmail.com" onclick="this.select()" class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-center text-sm font-bold text-white outline-none" aria-label="Correo de soporte de FINORA" />
+          <button type="button" onclick="copyFinoraContactEmail()" class="w-full py-2.5 rounded-xl bg-emeraldAccent text-zinc-900 text-xs font-extrabold">Copiar correo</button>
+          <a href="https://mail.google.com/mail/?view=cm&fs=1&to=soporte.finora.ia@gmail.com&su=Soporte%20FINORA%20IA" target="_blank" rel="noopener" class="block w-full py-2.5 rounded-xl bg-white text-zinc-900 text-center text-xs font-extrabold">Abrir Gmail</a>
+          <a href="mailto:soporte.finora.ia@gmail.com?subject=Soporte%20FINORA%20IA" class="block w-full py-2 rounded-xl bg-white/10 text-center text-zinc-200 text-xs font-bold">Abrir app de correo</a>
+          <button type="button" onclick="closeModal()" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Cerrar</button>
+        </div>`);
+    }
+    async function copyFinoraContactEmail() {
+      const email = 'soporte.finora.ia@gmail.com';
+      const input = document.getElementById('finora-contact-email');
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(email);
+        } else {
+          throw new Error('clipboard unavailable');
+        }
+        showToast('Correo copiado', 'success');
+      } catch (_) {
+        try {
+          const helper = document.createElement('textarea');
+          helper.value = email;
+          helper.setAttribute('readonly', '');
+          helper.style.position = 'fixed';
+          helper.style.opacity = '0';
+          document.body.appendChild(helper);
+          helper.select();
+          helper.setSelectionRange(0, email.length);
+          const copied = document.execCommand('copy');
+          helper.remove();
+          if (!copied) throw new Error('copy failed');
+          showToast('Correo copiado', 'success');
+        } catch (_) {
+          if (input) { input.focus(); input.select(); input.setSelectionRange(0, email.length); }
+          showToast('Mantén presionado el correo para copiarlo', 'info');
+        }
+      }
+    }
     function finoraSecuritySettingsHtml() {
       const snaps = finoraSnapshots();
       const conflict = finoraStoredConflict();
@@ -7797,7 +7839,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 <a href="privacidad.html" target="_blank" rel="noopener" class="py-2 rounded-xl bg-white/5 text-center text-zinc-200 text-xs font-bold">Política de privacidad</a>
                 <a href="terminos.html" target="_blank" rel="noopener" class="py-2 rounded-xl bg-white/5 text-center text-zinc-200 text-xs font-bold">Términos</a>
               </div>
-              <a href="mailto:soporte.finora.ia@gmail.com" class="block py-2 rounded-xl bg-white/5 text-center text-zinc-200 text-xs font-bold">Contacto: soporte.finora.ia@gmail.com</a>
+              <button type="button" onclick="openFinoraContactModal()" class="w-full py-2 rounded-xl bg-white/5 text-center text-zinc-200 text-xs font-bold">Contacto: soporte.finora.ia@gmail.com</button>
             </div>
             ${conflict ? `
             <div class="glass-pill rounded-2xl p-3 space-y-2 border border-amber-400/40">
