@@ -2256,6 +2256,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
               Lista (0)
             </button>
           </div>
+          <button type="button" onclick="openFinoraQuickRegister()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emeraldAccent/15 border border-emeraldAccent/35 text-emeraldAccent active:scale-95 transition">Registro rápido</button>
           <div class="relative flex-1 min-w-[160px] max-w-xs">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="search" aria-hidden="true" class="lucide lucide-search w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
             <input type="text" value="" oninput="onCalendarSearchInput(this.value)" placeholder="Buscar movimiento..." class="glass-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs">
@@ -3436,6 +3437,239 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       </div>`;
     }
 
+
+    // ===== Fase 3: diferenciación (¿Me alcanza?, tarjetas a meses, vales, registro rápido) =====
+    function finoraNormText(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();}
+    function finoraAccountKind(acc){
+      const n=finoraNormText(acc?.name);
+      if(/vale/.test(n)) return /restaurante|comida/.test(n)?'vales-restaurante':'vales-despensa';
+      if(n==='despensa'||/despensa/.test(n)) return 'vales-despensa';
+      if(n==='restaurante'||/restaurante/.test(n)) return 'vales-restaurante';
+      if(/efectivo|cash/.test(n)) return 'efectivo';
+      return 'debito';
+    }
+    function finoraIsValesAccount(acc){return finoraAccountKind(acc).startsWith('vales');}
+    function finoraDateStrOf(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+    function finoraOccurrencesBetween(startStr,endStr){
+      const start=parseLocalDate(startStr), end=parseLocalDate(endStr); const out=[];
+      let y=start.getFullYear(), m=start.getMonth();
+      while(y<end.getFullYear()||(y===end.getFullYear()&&m<=end.getMonth())){
+        getMonthOccurrences(y,m).forEach(o=>{if(o.occurrenceDate>=startStr&&o.occurrenceDate<=endStr)out.push(o);});
+        m++; if(m>11){m=0;y++;}
+      }
+      return out.sort((a,b)=>a.occurrenceDate.localeCompare(b.occurrenceDate));
+    }
+    function finoraIsCardPaymentOcc(o){
+      if(o.type!=='expense'||(o.accountType||'debit')!=='debit')return false;
+      const cat=appState.categories.find(c=>c.id===o.categoryId);
+      const t=finoraNormText(o.title), c=finoraNormText(cat?.name);
+      return /pago.*tarjeta|pago.*tdc/.test(t)||/pago.*tarjeta/.test(c);
+    }
+    function finoraMoneyBreakdown(){
+      const b={debito:0,efectivo:0,valesDespensa:0,valesRestaurante:0,vales:0,paraTarjetas:0};
+      appState.debitAccounts.forEach(a=>{const bal=Number(a.balance)||0;const k=finoraAccountKind(a);
+        if(k==='efectivo')b.efectivo+=bal;else if(k==='vales-despensa')b.valesDespensa+=bal;
+        else if(k==='vales-restaurante')b.valesRestaurante+=bal;else b.debito+=bal;});
+      b.vales=b.valesDespensa+b.valesRestaurante; b.paraTarjetas=b.debito+b.efectivo; return b;
+    }
+    function finoraNextMainIncome(todayStr){
+      const end=parseLocalDate(todayStr); end.setDate(end.getDate()+62);
+      const occs=finoraOccurrencesBetween(todayStr,finoraDateStrOf(end)).filter(o=>{
+        if(o.type!=='income'||o.isConfirmed||(o.accountType||'debit')!=='debit')return false;
+        const acc=appState.debitAccounts.find(a=>a.id===o.accountId);
+        return acc&&!finoraIsValesAccount(acc);
+      });
+      const nomina=occs.find(o=>{const cat=appState.categories.find(c=>c.id===o.categoryId);
+        return /nomina|sueldo|salario/.test(finoraNormText(o.title)+' '+finoraNormText(cat?.name));});
+      return nomina||occs[0]||null;
+    }
+    function finoraMeAlcanza(today=new Date()){
+      const todayStr=finoraDateStrOf(new Date(today.getFullYear(),today.getMonth(),today.getDate()));
+      const money=finoraMoneyBreakdown();
+      const nextIncome=finoraNextMainIncome(todayStr);
+      const horizonDate=nextIncome?parseLocalDate(nextIncome.occurrenceDate):(()=>{const d=parseLocalDate(todayStr);d.setDate(d.getDate()+14);return d;})();
+      const horizonStr=finoraDateStrOf(horizonDate);
+      const overdueStart=parseLocalDate(todayStr); overdueStart.setDate(overdueStart.getDate()-30);
+      const occs=finoraOccurrencesBetween(finoraDateStrOf(overdueStart),horizonStr).filter(o=>{
+        if(o.isConfirmed||(o.accountType||'debit')!=='debit')return false;
+        const acc=appState.debitAccounts.find(a=>a.id===o.accountId);
+        return acc&&!finoraIsValesAccount(acc);
+      });
+      const entradas=occs.filter(o=>o.type==='income'&&o.occurrenceDate>=todayStr&&!(nextIncome&&o.id===nextIncome.id&&o.occurrenceDate===nextIncome.occurrenceDate));
+      const salidas=occs.filter(o=>o.type==='expense');
+      const totalEntradas=entradas.reduce((s,o)=>s+(Number(o.amount)||0),0);
+      const totalSalidas=salidas.reduce((s,o)=>s+(Number(o.amount)||0),0);
+      const pagosTarjeta=salidas.filter(finoraIsCardPaymentOcc).reduce((s,o)=>s+(Number(o.amount)||0),0);
+      const libre=money.paraTarjetas+totalEntradas-totalSalidas;
+      const estado=libre<0?'rojo':(libre<500||(totalSalidas>0&&libre<totalSalidas*0.2)?'ambar':'verde');
+      return {todayStr,horizonStr,nextIncome,money,entradas,salidas,totalEntradas,totalSalidas,pagosTarjeta,libre,estado};
+    }
+    function finoraShortDateEs(dateStr){const d=parseLocalDate(dateStr);return `${d.getDate()} ${MONTH_NAMES_SHORT[d.getMonth()]}`;}
+    function finoraMeAlcanzaHtml(compact=false){
+      const r=finoraMeAlcanza();
+      const color=r.estado==='verde'?'emeraldAccent':r.estado==='ambar'?'amber-400':'coralAccent';
+      const label=r.estado==='verde'?'Sí te alcanza':r.estado==='ambar'?'Justo, con cuidado':'No te alcanza';
+      const dot=r.estado==='verde'?'bg-emeraldAccent':r.estado==='ambar'?'bg-amber-400':'bg-coralAccent';
+      if(compact)return `<button type="button" onclick="openFinoraMeAlcanzaDetail()" class="w-full glass-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition">
+        <span class="flex items-center gap-2 min-w-0"><span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span><span class="text-xs font-extrabold text-white truncate">¿Me alcanza? ${label}</span></span>
+        <span class="text-xs font-black text-${color} shrink-0">${formatCurrency(r.libre)} libre</span></button>`;
+      return `<div id="finora-me-alcanza" class="glass-card rounded-3xl p-4 space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div><div class="text-xs font-extrabold uppercase tracking-wider text-white">¿Me alcanza?</div>
+          <div class="text-[11px] text-zinc-400">${r.nextIncome?`Hasta tu próxima nómina: <b class="text-zinc-200">${finoraShortDateEs(r.nextIncome.occurrenceDate)}</b> (${escapeHTML(r.nextIncome.title)} +${formatCurrency(r.nextIncome.amount)})`:`Próximos 14 días, hasta el ${finoraShortDateEs(r.horizonStr)}`}</div></div>
+          <span class="px-2.5 py-1 rounded-full text-[10px] font-black bg-white/5 border border-white/10 text-${color} shrink-0">● ${label}</span>
+        </div>
+        <div class="text-2xl font-black text-${color}">${formatCurrency(r.libre)} <span class="text-xs font-bold text-zinc-400">libre</span></div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="glass-pill rounded-2xl p-2.5"><div class="text-[9px] uppercase font-bold text-zinc-400">Tienes</div><div class="text-[11px] font-extrabold text-white truncate">${formatCurrency(r.money.paraTarjetas)}</div></div>
+          <div class="glass-pill rounded-2xl p-2.5"><div class="text-[9px] uppercase font-bold text-zinc-400">Entradas</div><div class="text-[11px] font-extrabold text-emeraldAccent truncate">+${formatCurrency(r.totalEntradas)}</div></div>
+          <div class="glass-pill rounded-2xl p-2.5"><div class="text-[9px] uppercase font-bold text-zinc-400">Salidas</div><div class="text-[11px] font-extrabold text-coralAccent truncate">-${formatCurrency(r.totalSalidas)}</div></div>
+        </div>
+        <div class="text-[11px] text-zinc-400">De las salidas, <b class="text-zinc-200">${formatCurrency(r.pagosTarjeta)}</b> son pagos de tarjetas a meses. Tus vales (${formatCurrency(r.money.vales)}) no cuentan aquí.</div>
+        <button type="button" onclick="openFinoraMeAlcanzaDetail()" class="w-full py-2 rounded-xl glass-pill text-xs font-bold text-electricBlue">Ver cómo se calculó</button>
+      </div>`;
+    }
+    function openFinoraMeAlcanzaDetail(){
+      const r=finoraMeAlcanza();
+      const row=o=>`<div class="flex items-center justify-between gap-2 text-[11px] py-1"><span class="truncate text-zinc-300">${finoraShortDateEs(o.occurrenceDate)} • ${escapeHTML(o.title)}${o.occurrenceDate<r.todayStr?' <span class="text-amber-400 font-bold">(vencido)</span>':''}</span><span class="font-extrabold shrink-0 ${o.type==='income'?'text-emeraldAccent':'text-coralAccent'}">${o.type==='income'?'+':'-'}${formatCurrency(o.amount)}</span></div>`;
+      openModal(`<div class="flex items-center justify-between mb-3"><h3 class="text-base font-extrabold text-white">¿Me alcanza? Así se calcula</h3>
+        <button type="button" onclick="closeModal()" class="p-1.5 rounded-xl bg-white/5 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+        <div class="space-y-3 text-xs">
+          <div class="glass-pill rounded-2xl p-3 space-y-1">
+            <div class="flex justify-between"><span>Débito (sin vales)</span><b>${formatCurrency(r.money.debito)}</b></div>
+            <div class="flex justify-between"><span>Efectivo</span><b>${formatCurrency(r.money.efectivo)}</b></div>
+            <div class="flex justify-between border-t border-white/10 pt-1"><span>Dinero para tarjetas</span><b>${formatCurrency(r.money.paraTarjetas)}</b></div>
+            <div class="flex justify-between text-zinc-400"><span>Vales despensa (aparte)</span><span>${formatCurrency(r.money.valesDespensa)}</span></div>
+            <div class="flex justify-between text-zinc-400"><span>Vales restaurante (aparte)</span><span>${formatCurrency(r.money.valesRestaurante)}</span></div>
+          </div>
+          <div><div class="font-extrabold text-white mb-1">Entradas pendientes antes de tu nómina (+${formatCurrency(r.totalEntradas)})</div>
+            ${r.entradas.length?r.entradas.map(row).join(''):'<p class="text-zinc-400">Ninguna registrada.</p>'}</div>
+          <div><div class="font-extrabold text-white mb-1">Salidas pendientes hasta el ${finoraShortDateEs(r.horizonStr)} (-${formatCurrency(r.totalSalidas)})</div>
+            ${r.salidas.length?r.salidas.slice(0,15).map(row).join('')+(r.salidas.length>15?`<p class="text-zinc-400">Y ${r.salidas.length-15} más…</p>`:''):'<p class="text-zinc-400">Ninguna registrada.</p>'}</div>
+          <div class="glass-pill rounded-2xl p-3 flex justify-between"><span>Libre = tienes + entradas − salidas</span><b class="${r.libre>=0?'text-emeraldAccent':'text-coralAccent'}">${formatCurrency(r.libre)}</b></div>
+          ${r.nextIncome?`<p class="text-zinc-400">Tu nómina del ${finoraShortDateEs(r.nextIncome.occurrenceDate)} (+${formatCurrency(r.nextIncome.amount)}) no está sumada en el libre: es el dinero que llega al final del periodo. Con ella quedarías en <b class="text-zinc-200">${formatCurrency(r.libre+(Number(r.nextIncome.amount)||0))}</b>.</p>`:''}
+          <p class="text-zinc-500">Solo cuentan movimientos pendientes de cuentas de débito/efectivo. Compras a crédito no salen hasta que pagas la tarjeta, y los vales se llevan aparte.</p>
+        </div>`);
+    }
+    function finoraValesHtml(){
+      const b=finoraMoneyBreakdown();
+      return `<div id="finora-vales" class="glass-card rounded-3xl p-4 space-y-3">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-white">Nómina y vales, separados</div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="glass-pill rounded-2xl p-3"><div class="text-[9px] uppercase font-bold text-zinc-400">Dinero para tarjetas</div>
+            <div class="text-sm font-black text-electricBlue">${formatCurrency(b.paraTarjetas)}</div>
+            <div class="text-[10px] text-zinc-400">Débito ${formatCurrency(b.debito)} + efectivo ${formatCurrency(b.efectivo)}</div></div>
+          <div class="glass-pill rounded-2xl p-3"><div class="text-[9px] uppercase font-bold text-zinc-400">Vales (no pagan tarjetas)</div>
+            <div class="text-sm font-black text-emeraldAccent">${formatCurrency(b.vales)}</div>
+            <div class="text-[10px] text-zinc-400">Despensa ${formatCurrency(b.valesDespensa)} • Restaurante ${formatCurrency(b.valesRestaurante)}</div></div>
+        </div></div>`;
+    }
+    function finoraCardPaymentInfo(card,today=new Date()){
+      const todayStr=finoraDateStrOf(new Date(today.getFullYear(),today.getMonth(),today.getDate()));
+      const end=parseLocalDate(todayStr); end.setDate(end.getDate()+370);
+      const payments=finoraOccurrencesBetween(todayStr,finoraDateStrOf(end))
+        .filter(o=>!o.isConfirmed&&finoraIsCardPaymentOcc(o)&&notifTitleMentionsCard(o.title,card.name));
+      let cutAlert=null;
+      const cutDay=Number(card.cutDay)||0;
+      if(cutDay>=1&&cutDay<=31){
+        for(let add=0;add<2;add++){const base=new Date(today.getFullYear(),today.getMonth()+add,1);
+          const dim=new Date(base.getFullYear(),base.getMonth()+1,0).getDate();
+          const cut=new Date(base.getFullYear(),base.getMonth(),Math.min(cutDay,dim));
+          const diff=Math.round((Date.UTC(cut.getFullYear(),cut.getMonth(),cut.getDate())-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000);
+          if(diff>=0&&diff<=3){cutAlert={date:finoraDateStrOf(cut),diff};break;}}
+      }
+      return {next:payments[0]||null,count:payments.length,total:payments.reduce((s,o)=>s+(Number(o.amount)||0),0),cutAlert};
+    }
+    // Registro rápido por texto: nunca guarda sin vista previa confirmada.
+    function finoraParseQuickRegister(text){
+      const raw=String(text||'').trim(); const norm=finoraNormText(raw);
+      const amountMatch=norm.replace(/,/g,'').match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
+      const amount=amountMatch?parseFloat(amountMatch[1]):NaN;
+      const isIncome=/\b(ingreso|recibi|cobre|deposito|nomina|sueldo|salario|me pagaron|entro)\b/.test(norm)&&!/\b(gaste|pague|compre)\b/.test(norm);
+      const type=isIncome?'income':'expense';
+      let accountType='debit', account=null;
+      const all=[...appState.debitAccounts.map(a=>({a,t:'debit'})),...appState.creditCards.map(a=>({a,t:'credit'}))];
+      const wantsCredit=/credito|tdc|tarjeta/.test(norm);
+      const scored=all.map(({a,t})=>{const n=finoraNormText(a.name);let score=0;
+        if(n&&norm.includes(n))score+=10;
+        n.split(' ').filter(w=>w.length>2).forEach(w=>{if(new RegExp(`\\b${w}\\b`).test(norm))score+=2;});
+        if(/mercado pago/.test(norm)&&/mercado pago/.test(n))score+=t==='credit'?(wantsCredit?8:-8):(wantsCredit?-8:8);
+        if(t==='credit'&&wantsCredit)score+=3;
+        return {a,t,score};}).sort((x,y)=>y.score-x.score);
+      if(scored[0]&&scored[0].score>0){account=scored[0].a;accountType=scored[0].t;}
+      if(!account){account=appState.debitAccounts.find(a=>finoraAccountKind(a)==='debito')||appState.debitAccounts[0];accountType='debit';}
+      const catRules=[[/nomina|sueldo|salario/,'nomina'],[/tacos|comida|restaurante|vending/,'comida'],
+        [/super|despensa|mercado(?! pago)/,'despensa'],[/uber|didi|transporte|gasolina|camion/,'transporte'],
+        [/internet|hogar|servicio|luz|agua/,'hogar'],[/pago.*tarjeta|tarjeta/,'tarjeta'],[/gym|gimnasio|salud/,'salud']];
+      let category=null;
+      for(const [re,key] of catRules){if(re.test(norm)){category=appState.categories.find(c=>c.type===type&&finoraNormText(c.name).includes(key));if(category)break;}}
+      if(!category)category=appState.categories.find(c=>c.type===type)||appState.categories[0];
+      let title=raw.replace(/\$?\s*\d[\d,]*(?:\.\d{1,2})?\s*(pesos|mxn)?/i,' ');
+      const stopWords=new Set(['gaste','pague','compre','ingreso','recibi','cobre','de','en','con','por','hoy','ayer','manana','credito','debito','tarjeta','pendiente','pesos']);
+      title=title.split(/\s+/).filter(w=>w&&!stopWords.has(finoraNormText(w))).join(' ').trim();
+      if(account){const an=finoraNormText(account.name);const words=title.split(' ').filter(w=>!an.split(' ').includes(finoraNormText(w)));title=words.join(' ').trim();}
+      if(!title||title.length<3)title=category?category.name.split('/')[0].trim():(type==='income'?'Ingreso':'Gasto');
+      title=title.charAt(0).toUpperCase()+title.slice(1);
+      const dateObj=new Date(); let confirmed=true;
+      if(/\bayer\b/.test(norm))dateObj.setDate(dateObj.getDate()-1);
+      if(/\bmanana\b/.test(norm)){dateObj.setDate(dateObj.getDate()+1);confirmed=false;}
+      if(/\bpendiente\b/.test(norm))confirmed=false;
+      return {title,amount,type,accountType,accountId:account?.id||'',categoryId:category?.id||'',date:finoraDateStrOf(dateObj),confirmed};
+    }
+    function openFinoraQuickRegister(){
+      openModal(`<div class="flex items-center justify-between mb-3"><h3 class="text-base font-extrabold text-white">Registro rápido</h3>
+        <button type="button" onclick="closeModal()" class="p-1.5 rounded-xl bg-white/5 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+        <p class="text-xs text-zinc-400 mb-3">Escríbelo como mensaje: <b class="text-zinc-200">«gasté 200 comida mercado pago»</b> o <b class="text-zinc-200">«ingreso 2300 nómina»</b>. FINORA te muestra la vista previa y tú confirmas antes de guardar.</p>
+        <form onsubmit="finoraQuickRegisterPreview(event)" class="space-y-3">
+          <input type="text" id="quick-text" required placeholder="gasté 200 comida mercado pago" class="glass-input w-full px-3.5 py-3 rounded-xl text-sm" autocomplete="off" />
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-electricBlue text-white text-xs font-bold">Ver vista previa</button>
+        </form>`);
+      setTimeout(()=>document.getElementById('quick-text')?.focus(),60);
+    }
+    function finoraQuickRegisterPreview(e){
+      e.preventDefault();
+      const parsed=finoraParseQuickRegister(document.getElementById('quick-text')?.value||'');
+      if(!Number.isFinite(parsed.amount)||parsed.amount<=0)return showToast('No encontré el monto. Ejemplo: gasté 200 comida','error');
+      const accountOptions=[...appState.debitAccounts.map(a=>`<option value="debit:${a.id}" ${parsed.accountType==='debit'&&parsed.accountId===a.id?'selected':''}>Débito • ${escapeHTML(a.name)}</option>`),
+        ...appState.creditCards.map(c=>`<option value="credit:${c.id}" ${parsed.accountType==='credit'&&parsed.accountId===c.id?'selected':''}>TDC • ${escapeHTML(c.name)}</option>`)].join('');
+      const catOptions=appState.categories.map(c=>`<option value="${c.id}" ${parsed.categoryId===c.id?'selected':''}>${escapeHTML(c.name)} (${c.type==='income'?'Ingreso':'Gasto'})</option>`).join('');
+      openModal(`<div class="flex items-center justify-between mb-3"><h3 class="text-base font-extrabold text-white">Vista previa</h3>
+        <button type="button" onclick="openFinoraQuickRegister()" class="p-1.5 rounded-xl bg-white/5 text-zinc-400"><i data-lucide="arrow-left" class="w-4 h-4"></i></button></div>
+        <p class="text-[11px] text-zinc-400 mb-3">Todavía no se guardó nada. Revisa y corrige lo que quieras.</p>
+        <form onsubmit="finoraQuickRegisterSave(event)" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <select id="quick-type" class="glass-input px-3 py-2.5 rounded-xl text-xs"><option value="expense" ${parsed.type==='expense'?'selected':''}>Gasto</option><option value="income" ${parsed.type==='income'?'selected':''}>Ingreso</option></select>
+            <input type="number" id="quick-amount" step="0.01" min="0.01" required value="${parsed.amount}" class="glass-input px-3 py-2.5 rounded-xl text-sm font-bold" />
+          </div>
+          <input type="text" id="quick-title" required value="${escapeHTML(parsed.title)}" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs" />
+          <select id="quick-account" class="glass-input w-full px-3 py-2.5 rounded-xl text-xs">${accountOptions}</select>
+          <select id="quick-category" class="glass-input w-full px-3 py-2.5 rounded-xl text-xs">${catOptions}</select>
+          <div class="grid grid-cols-2 gap-2 items-center">
+            <input type="date" id="quick-date" required value="${parsed.date}" class="glass-input px-3 py-2.5 rounded-xl text-xs" />
+            <label class="flex items-center gap-2 text-xs font-bold text-zinc-300"><input type="checkbox" id="quick-confirmed" ${parsed.confirmed?'checked':''} class="w-4 h-4 accent-emerald-500" /> Ya pagado / recibido</label>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-emeraldAccent text-obsidian text-xs font-extrabold">Confirmar y guardar</button>
+        </form>`);
+    }
+    function finoraQuickRegisterSave(e){
+      e.preventDefault();
+      const title=document.getElementById('quick-title').value.trim();
+      const amount=parseFloat(document.getElementById('quick-amount').value);
+      if(!title||!Number.isFinite(amount)||amount<=0)return showToast('Completa concepto y monto válido','error');
+      const [accountType,accountId]=(document.getElementById('quick-account').value||'debit:').split(':');
+      const payload={id:`tx-${Date.now()}`,title,amount,type:document.getElementById('quick-type').value,
+        accountType,accountId,categoryId:document.getElementById('quick-category').value,
+        frequency:'once',recurrenceLimit:null,monthlyOrdinal:'1',monthlyWeekday:5,
+        date:document.getElementById('quick-date').value||getTodayStr(),
+        confirmed:document.getElementById('quick-confirmed').checked};
+      appState.transactions.push(payload);
+      if(!appState.confirmedOccurrences)appState.confirmedOccurrences={};
+      appState.confirmedOccurrences[getOccurrenceKey(payload.id,payload.date)]=payload.confirmed;
+      if(payload.confirmed)applyConfirmedFinancialDelta(payload,true);
+      saveState(); closeModal(); renderAll();
+      showToast('Movimiento agregado','success');
+    }
+
     function renderHeader() {
       const header = document.getElementById('app-header');
       if (!header) return;
@@ -3787,7 +4021,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 </div>
               `;
             }).join('');
-        return `${controls}<div class="space-y-2">${listHtml}</div>`;
+        return `${finoraMeAlcanzaHtml(true)}${controls}<div class="space-y-2">${listHtml}</div>`;
       }
 
       const firstDayWeek = new Date(y, m, 1).getDay();
@@ -3825,6 +4059,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
 
       return `
+        ${finoraMeAlcanzaHtml(true)}
         ${controls}
         ${appState.transactions.length === 0 ? finoraEmptyStateHtml('Tu calendario está vacío', 'Agrega tu primer ingreso o gasto con el botón +, o configura tu cuenta y tu nómina en 1 minuto desde Ajustes.', 'Agregar mi primer movimiento', 'openTransactionModal()') : ''}
         <div class="glass-card rounded-3xl p-3">
@@ -4054,6 +4289,20 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                     <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
                       <div class="h-full rounded-full transition-all" style="width:${pct}%; background:${card.color || '#EF4444'}"></div>
                     </div>
+                    ${(() => { const info = finoraCardPaymentInfo(card); return `
+                      <div class="grid grid-cols-2 gap-2 pt-1">
+                        <div class="glass-pill rounded-xl px-2.5 py-2">
+                          <div class="text-[9px] uppercase font-bold text-zinc-400">Próximo pago a meses</div>
+                          <div class="text-[11px] font-extrabold text-white">${info.next ? `${formatCurrency(info.next.amount)} • ${finoraShortDateEs(info.next.occurrenceDate)}` : 'Sin pago programado'}</div>
+                          <div class="text-[9px] text-zinc-500">No es el total usado (${formatCurrency(used)})</div>
+                        </div>
+                        <div class="glass-pill rounded-xl px-2.5 py-2">
+                          <div class="text-[9px] uppercase font-bold text-zinc-400">Pagos programados</div>
+                          <div class="text-[11px] font-extrabold text-white">${info.count ? `${formatCurrency(info.total)} en ${info.count}` : 'Ninguno en Calendario'}</div>
+                          <div class="text-[9px] text-zinc-500">Suma de mensualidades futuras</div>
+                        </div>
+                      </div>
+                      ${info.cutAlert ? `<div class="text-[11px] font-bold text-amber-400">⚠ Corte ${info.cutAlert.diff===0?'hoy':info.cutAlert.diff===1?'mañana':`en ${info.cutAlert.diff} días`} (${finoraShortDateEs(info.cutAlert.date)}): lo que compres ahora entra a este estado de cuenta.</div>` : ''}`; })()}
                   </div>
                 `;
               }).join('')
@@ -4480,6 +4729,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           }).join('');
 
       return `
+        ${finoraMeAlcanzaHtml()}
+        ${finoraValesHtml()}
+        <button type="button" onclick="openFinoraQuickRegister()" class="w-full py-2.5 rounded-2xl bg-emeraldAccent/15 border border-emeraldAccent/35 text-emeraldAccent text-xs font-extrabold active:scale-[0.99] transition">Registro rápido por texto</button>
         ${appState.transactions.length === 0 ? finoraEmptyStateHtml('Tu resumen nace de tus movimientos', 'Cuando registres ingresos y gastos, aquí verás cuánto entró, cuánto salió y en qué se va tu dinero.', 'Agregar mi primer movimiento', 'openTransactionModal()') : ''}
         <div class="glass-card rounded-3xl p-3.5 space-y-2.5">
           <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl glass-pill">
@@ -7313,7 +7565,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           <div class="text-center space-y-2 pt-1">
             <div class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-emeraldAccent">Bienvenido a FINORA IA</div>
             <h3 class="text-xl font-black text-white leading-tight">Tu dinero, claro<br/>antes de que venza</h3>
-            <p class="text-xs text-zinc-400 leading-relaxed">Pensada para la vida real en México: <b class="text-zinc-200">nómina</b> semanal o quincenal, <b class="text-zinc-200">vales</b> de despensa y restaurante, <b class="text-zinc-200">tarjetas a meses</b> con su corte y pago, y <b class="text-zinc-200">avisos</b> antes de cada vencimiento.</p>
+            <p class="text-xs text-zinc-400 leading-relaxed">Pensada para la vida real en México: <b class="text-zinc-200">nómina</b> semanal o quincenal, <b class="text-zinc-200">vales</b> de despensa y restaurante, <b class="text-zinc-200">tarjetas a meses</b> con su corte y pago, y <b class="text-zinc-200">avisos</b> antes de cada vencimiento. FINORA te dice <b class="text-zinc-200">si te alcanza</b> hasta tu próxima nómina, separa tus vales del dinero para tarjetas y registra por texto como en WhatsApp.</p>
           </div>
           <div class="grid grid-cols-2 gap-2 text-left">
             ${[['calendar-check', 'Calendario', 'Cada ingreso y pago en su día'], ['bell-ring', 'Avisos', 'Vencidos, hoy y próximos'], ['credit-card', 'Tarjetas', 'Corte, pago y meses'], ['target', 'Metas', 'Ahorro con progreso']].map(([icon, t, d]) => `
@@ -8095,6 +8347,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'calendar', prep: 'txNew', sel: '#tx-title', title: 'Concepto y monto', text: 'Escribe un concepto claro, por ejemplo «Súper», «Nómina» o «Pago tarjeta Nu», y el monto en pesos. Un buen concepto hace que luego encuentres el movimiento con el buscador.' },
         { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
+        { tab: 'calendar', find: '¿Me alcanza?', title: '¿Me alcanza hasta mi nómina?', text: 'Esta tarjeta suma tu débito y efectivo (sin vales), más entradas pendientes y menos salidas y pagos de tarjetas hasta tu próxima nómina. Verde alcanza, amarillo justo y rojo no alcanza. Tócala para ver el cálculo completo.' },
+        { tab: 'calendar', find: 'Registro rápido', title: 'Registro rápido por texto', text: 'Toca Registro rápido y escribe como mensaje: «gasté 200 comida mercado pago» o «ingreso 2300 nómina». FINORA entiende monto, concepto, cuenta y categoría, te muestra una vista previa editable y solo guarda cuando confirmas.' },
         { tab: 'calendar', sel: 'button[aria-label="Nuevo movimiento"]', title: 'El botón +', text: 'Este botón flotante siempre está a la mano, en cualquier pestaña, para registrar un gasto o ingreso en segundos. Y recuerda: también puedes dictárselo a Muse por WhatsApp.' }
       ]},
       { id: 'accounts', icon: '👛', name: 'Cuentas', desc: 'Débito, efectivo, tarjetas, transferencias y pagos', steps: [
@@ -8106,7 +8360,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'accounts', find: 'Cuentas de Débito / Ahorro', title: 'Débito, ahorro y efectivo', text: 'Cada tarjeta de esta lista es una cuenta: banco, vales, efectivo o ahorro. Muestra su saldo actual y, si tiene rendimiento, cuánto genera al mes y al año. Toca una cuenta para editarla.' },
         { tab: 'accounts', onclick: 'openDebitAccountModal()', title: 'Agregar una cuenta', text: 'Con Agregar creas una cuenta nueva: otro banco, efectivo, vales de despensa o un apartado de ahorro. Después podrás elegirla al registrar movimientos.' },
         { tab: 'accounts', prep: 'debitNew', sel: '#acc-name', title: 'Datos de la cuenta', text: 'Pon Nombre, Saldo actual real de hoy y Rendimiento anual si la cuenta genera intereses (0 si no). Abajo eliges Apariencia y Color: ícono, emoji o imagen, para reconocerla de un vistazo. Guardar Cuenta la crea.' },
-        { tab: 'accounts', find: 'Tarjetas de Crédito', title: 'Tus tarjetas de crédito', text: 'Cada tarjeta muestra límite, día de corte, día límite de pago, cuánto tienes disponible (Disp.) y cuánto debes (Usado). Toca una tarjeta para corregir cualquiera de esos datos.' },
+        { tab: 'accounts', find: 'Tarjetas de Crédito', title: 'Tus tarjetas de crédito', text: 'Cada tarjeta muestra límite, corte, día de pago, disponible y usado. Abajo, «Próximo pago a meses» es la mensualidad que sigue (no el total usado) y «Pagos programados» suma las mensualidades futuras del Calendario. Si el corte es en 3 días o menos, verás una alerta. Toca una tarjeta para corregir sus datos.' },
         { tab: 'accounts', onclick: 'openCreditCardModal()', title: 'Nueva TDC', text: 'Con Nueva TDC agregas una tarjeta. Tenerla aquí te deja registrar compras a crédito, programar sus pagos en el Calendario y recibir avisos de corte y vencimiento en la campana.' },
         { tab: 'accounts', prep: 'creditNew', sel: '#cc-name', title: 'Datos de la tarjeta', text: 'Nombre, Límite crédito, Deuda actual, Día corte y Día límite pago. El corte es cuando cierra el estado de cuenta; el día límite es tu fecha máxima para pagar. También eliges su apariencia y guardas con Guardar Tarjeta.' },
         { tab: 'accounts', find: 'Rendimientos Pasivos Netos', title: 'Rendimientos pasivos', text: 'Si tus cuentas o metas tienen rendimiento, aquí ves cuánto interés compuesto generan al día, semana, mes y año, y cuánto llevas invertido. Es una proyección según el porcentaje que configuraste.' },
@@ -8122,6 +8376,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'summary', prep: 'summaryDrill', find: 'Semanas de', title: 'Semanas y días', text: 'Toca una semana y luego un día para ver los movimientos exactos de ese día. Tocar un movimiento lo abre para editarlo, igual que en el Calendario. Con Cerrar desglose vuelves a la gráfica.' },
         { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo: cada categoría con su monto y porcentaje del gasto total. Si una categoría se come tu presupuesto, aquí se nota primero.' },
         { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'En Resumen, arriba ves la proyección acumulada del mes activo y el balance del mes. Si la proyección baja mes con mes, es señal de ajustar gastos o pagos antes de que apriete.' },
+        { tab: 'summary', find: '¿Me alcanza?', title: '¿Me alcanza?', text: 'Arriba del Resumen: dinero libre hasta tu próxima nómina ya descontando salidas y pagos de tarjetas a meses. Toca «Ver cómo se calculó» para el desglose entrada por entrada y salida por salida.' },
+        { tab: 'summary', find: 'Nómina y vales, separados', title: 'Vales separados', text: 'Tu dinero para tarjetas es débito más efectivo. Los vales de despensa y restaurante van aparte porque no pagan tarjetas: así nunca cuentas dinero que no puedes usar para una mensualidad.' },
         { tab: 'summary', sel: '#bottom-nav [data-tab="summary"]', title: 'Cómo usarlo cada semana', text: 'Un hábito simple: revisa Semana para tu gasto reciente, Mes Activo para tus pagos fuertes y Gastos por Categoría para decidir un solo ajuste. FINORA hace las cuentas; tú decides el cambio.' }
       ]},
       { id: 'categories', icon: '🏷️', name: 'Categorías', desc: 'Crear, editar, apariencia y uso al registrar', steps: [
@@ -8536,6 +8792,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       toggleCustomDropdown,
       selectCustomDropdownOption,
       openTransactionModal,
+      openFinoraMeAlcanzaDetail,
+      openFinoraQuickRegister,
+      finoraQuickRegisterPreview,
+      finoraQuickRegisterSave,
       toggleModalTxConfirmed,
       setModalTxType,
       onTxFrequencyChange,
