@@ -3564,27 +3564,18 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     function finoraShortDateEs(dateStr){const d=parseLocalDate(dateStr);return `${d.getDate()} ${MONTH_NAMES_SHORT[d.getMonth()]}`;}
     function finoraMeAlcanzaHtml(compact=false){
       const r=finoraMeAlcanza();
-      const color=r.estado==='verde'?'emeraldAccent':r.estado==='ambar'?'amber-400':'coralAccent';
-      const label=r.estado==='verde'?'Sí te alcanza':r.estado==='ambar'?'Justo, con cuidado':'No te alcanza';
-      const dot=r.estado==='verde'?'bg-emeraldAccent':r.estado==='ambar'?'bg-amber-400':'bg-coralAccent';
-      if(compact)return `<button type="button" onclick="openFinoraMeAlcanzaDetail()" class="w-full glass-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition">
-        <span class="flex items-center gap-2 min-w-0"><span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span><span class="text-xs font-extrabold text-white truncate">¿Me alcanza? ${label}</span></span>
-        <span class="text-xs font-black text-${color} shrink-0">${formatCurrency(r.libre)} libre</span></button>`;
-      return `<div id="finora-me-alcanza" class="glass-card rounded-3xl p-4 space-y-3">
-        <div class="flex items-start justify-between gap-2">
-          <div><div class="text-xs font-extrabold uppercase tracking-wider text-white">¿Me alcanza?</div>
-          <div class="text-[11px] text-zinc-400">${r.nextIncome?`Hasta tu próxima nómina: <b class="text-zinc-200">${finoraShortDateEs(r.nextIncome.occurrenceDate)}</b> (${escapeHTML(r.nextIncome.title)} +${formatCurrency(r.nextIncome.amount)})`:`Próximos 14 días, hasta el ${finoraShortDateEs(r.horizonStr)}`}</div></div>
-          <span class="px-2.5 py-1 rounded-full text-[10px] font-black bg-white/5 border border-white/10 text-${color} shrink-0">● ${label}</span>
-        </div>
-        <div class="text-2xl font-black text-${color}">${formatCurrency(r.libre)} <span class="text-xs font-bold text-zinc-400">libre</span></div>
-        <div class="grid grid-cols-3 gap-2 text-center">
-          <div class="glass-pill rounded-2xl p-2.5"><div class="text-[9px] uppercase font-bold text-zinc-400">Tienes</div><div class="text-[11px] font-extrabold text-white truncate">${formatCurrency(r.money.paraTarjetas)}</div></div>
-          <div class="glass-pill rounded-2xl p-2.5"><div class="text-[9px] uppercase font-bold text-zinc-400">Entradas</div><div class="text-[11px] font-extrabold text-emeraldAccent truncate">+${formatCurrency(r.totalEntradas)}</div></div>
-          <div class="glass-pill rounded-2xl p-2.5"><div class="text-[9px] uppercase font-bold text-zinc-400">Salidas</div><div class="text-[11px] font-extrabold text-coralAccent truncate">-${formatCurrency(r.totalSalidas)}</div></div>
-        </div>
-        <div class="text-[11px] text-zinc-400">De las salidas, <b class="text-zinc-200">${formatCurrency(r.pagosTarjeta)}</b> son pagos de tarjetas a meses. Tus vales (${formatCurrency(r.money.vales)}) no cuentan aquí.</div>
-        <button type="button" onclick="openFinoraMeAlcanzaDetail()" class="w-full py-2 rounded-xl glass-pill text-xs font-bold text-electricBlue">Ver cómo se calculó</button>
-      </div>`;
+      const hex=r.estado==='verde'?'#34d399':r.estado==='ambar'?'#fbbf24':'#fb7185';
+      const label=r.estado==='verde'?'Sí te alcanza':r.estado==='ambar'?'Justo':'No te alcanza';
+      const hasta=r.nextIncome?`libre hasta tu nómina · ${finoraShortDateEs(r.nextIncome.occurrenceDate)}`:`libre · próximos 14 días (${finoraShortDateEs(r.horizonStr)})`;
+      return `<button type="button" id="finora-me-alcanza" onclick="openFinoraMeAlcanzaDetail()" aria-label="¿Me alcanza? ${label}. ${formatCurrency(r.libre)} ${hasta}. Toca para ver el detalle" class="w-full glass-card rounded-2xl px-3 py-2.5 flex items-center gap-2.5 text-left active:scale-[0.99] transition" style="box-shadow:inset 3px 0 0 ${hex},0 8px 24px rgba(0,0,0,.28)">
+        <span class="w-2 h-2 rounded-full shrink-0" style="background:${hex};box-shadow:0 0 8px ${hex}"></span>
+        <span class="flex-1 min-w-0">
+          <span class="flex items-baseline gap-1.5 min-w-0"><span class="text-xs font-extrabold text-white shrink-0">¿Me alcanza?</span><span class="text-[11px] font-bold truncate" style="color:${hex}">${label}</span></span>
+          <span class="block text-[10px] text-zinc-500 truncate">${hasta}</span>
+        </span>
+        <span class="text-sm font-black shrink-0" style="color:${hex}">${formatCurrency(r.libre)}</span>
+        <i data-lucide="chevron-right" class="w-4 h-4 text-zinc-500 shrink-0"></i>
+      </button>`;
     }
     function openFinoraMeAlcanzaDetail(){
       const r=finoraMeAlcanza();
@@ -8522,7 +8513,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-split', title: 'Pago dividido', text: 'Si un gasto lo pagaste con 2 cuentas o tarjetas, activa Pago dividido: elige la segunda cuenta y cuánto salió de cada una. FINORA lo guarda como un solo movimiento, descuenta cada parte de su cuenta y en la lista verás ambas partes.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
-        { tab: 'calendar', find: '¿Me alcanza?', title: '¿Me alcanza hasta mi nómina?', text: 'Esta tarjeta suma tu débito y efectivo (sin vales), más entradas pendientes y menos salidas y pagos de tarjetas hasta tu próxima nómina. Verde alcanza, amarillo justo y rojo no alcanza. Tócala para ver el cálculo completo.' },
+        { tab: 'calendar', find: '¿Me alcanza?', title: '¿Me alcanza hasta mi nómina?', text: 'Esta fila compacta suma tu débito y efectivo (sin vales), más entradas pendientes y menos salidas y pagos de tarjetas hasta tu próxima nómina. Verde alcanza, amarillo justo y rojo no alcanza. Tócala para ver el cálculo completo.' },
         { tab: 'calendar', find: 'Registro rápido', title: 'Registro rápido por texto', text: 'Toca Registro rápido y escribe como mensaje: «gasté 200 comida mercado pago» o «ingreso 2300 nómina». FINORA entiende monto, concepto, cuenta y categoría, te muestra una vista previa editable y solo guarda cuando confirmas.' },
         { tab: 'calendar', sel: 'button[aria-label="Nuevo movimiento"]', title: 'El botón +', text: 'Este botón flotante siempre está a la mano, en cualquier pestaña, para registrar un gasto o ingreso en segundos. Y recuerda: también puedes dictárselo a Muse por WhatsApp.' }
       ]},
@@ -8551,7 +8542,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'summary', prep: 'summaryDrill', find: 'Semanas de', title: 'Semanas y días', text: 'Toca una semana y luego un día para ver los movimientos exactos de ese día. Tocar un movimiento lo abre para editarlo, igual que en el Calendario. Con Cerrar desglose vuelves a la gráfica.' },
         { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo: cada categoría con su monto y porcentaje del gasto total. Si una categoría se come tu presupuesto, aquí se nota primero.' },
         { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'En Resumen, arriba ves la proyección acumulada del mes activo y el balance del mes. Si la proyección baja mes con mes, es señal de ajustar gastos o pagos antes de que apriete.' },
-        { tab: 'summary', find: '¿Me alcanza?', title: '¿Me alcanza?', text: 'Arriba del Resumen: dinero libre hasta tu próxima nómina ya descontando salidas y pagos de tarjetas a meses. Toca «Ver cómo se calculó» para el desglose entrada por entrada y salida por salida.' },
+        { tab: 'summary', find: '¿Me alcanza?', title: '¿Me alcanza?', text: 'Arriba del Resumen: dinero libre hasta tu próxima nómina ya descontando salidas y pagos de tarjetas a meses. Es una sola fila compacta: toca la tarjeta para ver el desglose entrada por entrada y salida por salida.' },
         { tab: 'summary', find: 'Nómina y vales, separados', title: 'Vales separados', text: 'Tu dinero para tarjetas es débito más efectivo. Los vales de despensa y restaurante van aparte porque no pagan tarjetas: así nunca cuentas dinero que no puedes usar para una mensualidad.' },
         { tab: 'summary', sel: '#bottom-nav [data-tab="summary"]', title: 'Cómo usarlo cada semana', text: 'Un hábito simple: revisa Semana para tu gasto reciente, Mes Activo para tus pagos fuertes y Gastos por Categoría para decidir un solo ajuste. FINORA hace las cuentas; tú decides el cambio.' }
       ]},
