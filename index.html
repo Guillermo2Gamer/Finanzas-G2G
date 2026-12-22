@@ -3131,26 +3131,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     function isOccurrenceConfirmed(tx, occurrenceDate) {
-      let splits = null;
-      if (modalTxType === 'expense' && modalTxSplitEnabled) {
-        const splitRaw = document.getElementById('tx-split-account')?.value || '';
-        const [splitType, splitId] = splitRaw.split(':');
-        const firstAmount = Math.round((parseFloat(document.getElementById('tx-split-amount-1')?.value) || 0) * 100) / 100;
-        const secondAmount = Math.round((parseFloat(document.getElementById('tx-split-amount-2')?.value) || 0) * 100) / 100;
-        if (!splitId || `${splitType}:${splitId}` === accRaw) {
-          if (submitBtn) submitBtn.disabled = false;
-          return showToast('Pago dividido: elige dos cuentas distintas', 'error');
-        }
-        if (!(firstAmount > 0) || !(secondAmount > 0) || Math.abs(firstAmount + secondAmount - amount) > 0.01) {
-          if (submitBtn) submitBtn.disabled = false;
-          return showToast('Pago dividido: las dos partes deben ser mayores a 0 y sumar el monto total', 'error');
-        }
-        splits = [
-          { accountType, accountId, amount: firstAmount },
-          { accountType: splitType === 'credit' ? 'credit' : 'debit', accountId: splitId, amount: secondAmount }
-        ];
-      }
-
       if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
       const key = getOccurrenceKey(tx.id, occurrenceDate);
       if (key in appState.confirmedOccurrences) {
@@ -6138,6 +6118,26 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       if (recurrenceLimit !== null && (!Number.isInteger(recurrenceLimit) || recurrenceLimit < 1)) {
         if (submitBtn) submitBtn.disabled = false;
         return showToast('El límite de repeticiones debe ser un número entero mayor a 0, o déjalo vacío', 'error');
+      }
+
+      let splits = null;
+      if (modalTxType === 'expense' && modalTxSplitEnabled) {
+        const splitRaw = document.getElementById('tx-split-account')?.value || '';
+        const [splitType, splitId] = splitRaw.split(':');
+        const firstAmount = Math.round((parseFloat(document.getElementById('tx-split-amount-1')?.value) || 0) * 100) / 100;
+        const secondAmount = Math.round((parseFloat(document.getElementById('tx-split-amount-2')?.value) || 0) * 100) / 100;
+        if (!splitId || `${splitType}:${splitId}` === accRaw) {
+          if (submitBtn) submitBtn.disabled = false;
+          return showToast('Pago dividido: elige dos cuentas distintas', 'error');
+        }
+        if (!(firstAmount > 0) || !(secondAmount > 0) || Math.abs(firstAmount + secondAmount - amount) > 0.01) {
+          if (submitBtn) submitBtn.disabled = false;
+          return showToast('Pago dividido: las dos partes deben ser mayores a 0 y sumar el monto total', 'error');
+        }
+        splits = [
+          { accountType, accountId, amount: firstAmount },
+          { accountType: splitType === 'credit' ? 'credit' : 'debit', accountId: splitId, amount: secondAmount }
+        ];
       }
 
       if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
