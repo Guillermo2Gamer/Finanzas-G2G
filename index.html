@@ -6365,6 +6365,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <i data-lucide="smartphone" class="w-4 h-4 text-electricBlue"></i> Instalar App en Dispositivo (PWA)
           </button>
 
+          <button type="button" onclick="closeModal(); setTimeout(startFinoraTour, 300)" class="w-full py-2.5 rounded-xl glass-pill text-xs font-bold text-white flex items-center justify-center gap-2 active:scale-95 transition">
+            <i data-lucide="sparkles" class="w-4 h-4 text-emeraldAccent"></i> Ver tutorial otra vez
+          </button>
+
           <button type="button" onclick="downloadSelfContainedHTML()" class="w-full py-2.5 rounded-xl glass-pill text-xs font-bold text-emeraldAccent flex items-center justify-center gap-2">
             <i data-lucide="download" class="w-4 h-4"></i> Exportar HTML Autocontenido (Backup)
           </button>
@@ -6978,6 +6982,160 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
     }
 
+    // ===== Tutorial guiado de bienvenida (solo primera vez por dispositivo) =====
+    const FINORA_TOUR_KEY = 'finora_tour_v1_done';
+    const FINORA_TOUR_STEPS = [
+      { selector: 'button[aria-label="Nuevo movimiento"]', title: 'Agrega un movimiento', text: 'Con este botón + registras un gasto o un ingreso: monto, concepto, cuenta y fecha. También puedes ponerlo recurrente, por ejemplo cada mes.' },
+      { selector: '#bottom-nav [data-tab="accounts"]', title: 'Tus cuentas y tarjetas', text: 'Aquí ves tu débito, efectivo y tarjetas de crédito, cuánto debes y cuánto tienes disponible. Desde ahí agregas o editas cuentas y tarjetas.' },
+      { selector: 'button[title="Recordatorios y Avisos"]', title: 'Avisos y recordatorios', text: 'La campana te avisa de pagos próximos, vencidos y cortes de tarjeta. Ahí activas las notificaciones para que te lleguen aunque FINORA esté cerrada.' },
+      { selector: '#bottom-nav [data-tab="summary"]', title: 'Resumen del mes', text: 'En Resumen ves cuánto entró, cuánto salió y tu balance del mes. El Calendario, a la izquierda, muestra tus movimientos día por día.' },
+      { selector: 'a[href*="wa.me/hatch"]', title: 'Registra por WhatsApp', text: 'Con este botón hablas con Muse por WhatsApp y le dictas tus gastos e ingresos para que los registre por ti. ¡Y listo, ya conoces FINORA!' }
+    ];
+    let finoraTourState = null;
+
+    function finoraTourVisibleSteps() {
+      return FINORA_TOUR_STEPS.filter(step => {
+        const el = document.querySelector(step.selector);
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+    }
+
+    function startFinoraTour() {
+      if (finoraTourState) return;
+      const steps = finoraTourVisibleSteps();
+      if (!steps.length) return;
+      if (!document.getElementById('finora-tour-style')) {
+        const style = document.createElement('style');
+        style.id = 'finora-tour-style';
+        style.textContent = `
+          #finora-tour{position:fixed;inset:0;z-index:120;font-family:Inter,system-ui,sans-serif}
+          #finora-tour-blocker{position:absolute;inset:0;background:transparent}
+          #finora-tour-ring{position:fixed;border:3px solid #25D366;border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 18px rgba(37,211,102,.85);pointer-events:none;transition:all .3s ease}
+          #finora-tour-card{position:fixed;width:min(320px,calc(100vw - 24px));background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:all .3s ease}
+          #finora-tour-card h4{margin:0 0 6px;font-size:15px;font-weight:800}
+          #finora-tour-card p{margin:0;font-size:13px;line-height:1.45;color:#d4d4d8}
+          #finora-tour-count{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#25D366;margin-bottom:6px}
+          #finora-tour-actions{display:flex;gap:8px;margin-top:14px;align-items:center}
+          #finora-tour-actions button{border:0;border-radius:12px;padding:9px 14px;font-size:12px;font-weight:800;cursor:pointer}
+          #finora-tour-skip{background:transparent;color:#a1a1aa;margin-right:auto;padding-left:2px}
+          #finora-tour-back{background:rgba(255,255,255,.1);color:#fff}
+          #finora-tour-next{background:#25D366;color:#06281a}
+          #finora-tour-actions button:disabled{opacity:.35;cursor:default}
+        `;
+        document.head.appendChild(style);
+      }
+      const root = document.createElement('div');
+      root.id = 'finora-tour';
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-modal', 'true');
+      root.setAttribute('aria-label', 'Tutorial de bienvenida de FINORA');
+      root.innerHTML = `
+        <div id="finora-tour-blocker"></div>
+        <div id="finora-tour-ring"></div>
+        <div id="finora-tour-card">
+          <div id="finora-tour-count"></div>
+          <h4 id="finora-tour-title"></h4>
+          <p id="finora-tour-text"></p>
+          <div id="finora-tour-actions">
+            <button type="button" id="finora-tour-skip">Saltar</button>
+            <button type="button" id="finora-tour-back">Atrás</button>
+            <button type="button" id="finora-tour-next">Siguiente</button>
+          </div>
+        </div>`;
+      document.body.appendChild(root);
+      finoraTourState = { steps, index: 0, root, timer: null };
+      root.querySelector('#finora-tour-skip').addEventListener('click', endFinoraTour);
+      root.querySelector('#finora-tour-back').addEventListener('click', () => showFinoraTourStep(finoraTourState.index - 1));
+      root.querySelector('#finora-tour-next').addEventListener('click', () => {
+        if (finoraTourState.index >= finoraTourState.steps.length - 1) endFinoraTour();
+        else showFinoraTourStep(finoraTourState.index + 1);
+      });
+      document.addEventListener('keydown', finoraTourKeys);
+      window.addEventListener('resize', positionFinoraTour);
+      window.addEventListener('scroll', positionFinoraTour, true);
+      finoraTourState.timer = setInterval(positionFinoraTour, 600);
+      showFinoraTourStep(0);
+    }
+
+    function finoraTourKeys(event) {
+      if (!finoraTourState) return;
+      if (event.key === 'Escape') endFinoraTour();
+      else if (event.key === 'ArrowRight') document.getElementById('finora-tour-next')?.click();
+      else if (event.key === 'ArrowLeft') document.getElementById('finora-tour-back')?.click();
+    }
+
+    function showFinoraTourStep(index) {
+      if (!finoraTourState) return;
+      // Salta pasos cuyo elemento ya no exista o no se vea.
+      let i = Math.max(0, Math.min(index, finoraTourState.steps.length - 1));
+      const direction = index >= finoraTourState.index ? 1 : -1;
+      while (i >= 0 && i < finoraTourState.steps.length) {
+        const el = document.querySelector(finoraTourState.steps[i].selector);
+        const r = el?.getBoundingClientRect();
+        if (el && r.width > 0 && r.height > 0) break;
+        i += direction;
+      }
+      if (i < 0 || i >= finoraTourState.steps.length) return endFinoraTour();
+      finoraTourState.index = i;
+      const step = finoraTourState.steps[i];
+      document.getElementById('finora-tour-count').textContent = `Paso ${i + 1} de ${finoraTourState.steps.length}`;
+      document.getElementById('finora-tour-title').textContent = step.title;
+      document.getElementById('finora-tour-text').textContent = step.text;
+      document.getElementById('finora-tour-back').disabled = i === 0;
+      document.getElementById('finora-tour-next').textContent = i === finoraTourState.steps.length - 1 ? 'Terminar' : 'Siguiente';
+      const target = document.querySelector(step.selector);
+      target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      setTimeout(positionFinoraTour, 80);
+      setTimeout(positionFinoraTour, 380);
+      document.getElementById('finora-tour-next')?.focus({ preventScroll: true });
+    }
+
+    function positionFinoraTour() {
+      if (!finoraTourState) return;
+      const step = finoraTourState.steps[finoraTourState.index];
+      const target = document.querySelector(step.selector);
+      const ring = document.getElementById('finora-tour-ring');
+      const card = document.getElementById('finora-tour-card');
+      if (!target || !ring || !card) return;
+      const r = target.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const pad = 6;
+      ring.style.left = `${r.left - pad}px`;
+      ring.style.top = `${r.top - pad}px`;
+      ring.style.width = `${r.width + pad * 2}px`;
+      ring.style.height = `${r.height + pad * 2}px`;
+      const cardW = Math.min(320, window.innerWidth - 24);
+      const cardH = card.offsetHeight || 190;
+      let left = r.left + r.width / 2 - cardW / 2;
+      left = Math.max(12, Math.min(left, window.innerWidth - cardW - 12));
+      const spaceBelow = window.innerHeight - r.bottom;
+      let top = spaceBelow > cardH + 28 ? r.bottom + 16 : r.top - cardH - 16;
+      top = Math.max(12, Math.min(top, window.innerHeight - cardH - 12));
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+    }
+
+    function endFinoraTour() {
+      try { localStorage.setItem(FINORA_TOUR_KEY, '1'); } catch (e) {}
+      if (!finoraTourState) return;
+      clearInterval(finoraTourState.timer);
+      document.removeEventListener('keydown', finoraTourKeys);
+      window.removeEventListener('resize', positionFinoraTour);
+      window.removeEventListener('scroll', positionFinoraTour, true);
+      finoraTourState.root.remove();
+      finoraTourState = null;
+    }
+
+    function maybeStartFinoraTour(attempt = 0) {
+      try { if (localStorage.getItem(FINORA_TOUR_KEY)) return; } catch (e) { return; }
+      const modal = document.getElementById('modal-backdrop');
+      const modalOpen = modal && !modal.classList.contains('hidden');
+      if (modalOpen && attempt < 6) return setTimeout(() => maybeStartFinoraTour(attempt + 1), 2000);
+      if (!modalOpen) startFinoraTour();
+    }
+
     Object.assign(window, {
       switchTab,
       selectMonth,
@@ -7038,6 +7196,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       handleProfileAvatarUpload,
       saveProfileName,
       openSettingsModal,
+      startFinoraTour,
       saveGeminiKeyFromSettings,
       toggleThemeMode,
       handleThemeBgImageFile,
@@ -7067,6 +7226,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     applyTheme();
     renderAll();
     startNotificationWatcher();
+    setTimeout(() => maybeStartFinoraTour(), 1400);
   </script>
 
 <iframe ng-non-bindable="" frameborder="0" hspace="0" marginheight="0" marginwidth="0" scrolling="no" tabindex="-1" vspace="0" width="100%" aria-hidden="true" id="I0_1797025093510" name="I0_1797025093510" src="https://my-grupo-de-finanzas.firebaseapp.com/__/auth/iframe?apiKey=AIzaSyDeon1WJHtp-4wcaFBQOtSmrso9x04pL2Y&amp;appName=%5BDEFAULT%5D&amp;v=10.12.2&amp;eid=p&amp;usegapi=1&amp;jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.es.RgGbPqkP4qc.O%2Fd%3D1%2Frs%3DAHpOoo-MKCVvOjBPfekWEswN0cuMQf1MmQ%2Fm%3D__features__#id=I0_1797025093510&amp;_gfid=I0_1797025093510&amp;parent=blob%3A%2F%2F&amp;pfname=&amp;rpctoken=38393378" style="position: absolute; top: -100px; width: 1px; height: 1px;"></iframe></body></html>
