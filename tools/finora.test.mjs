@@ -344,6 +344,11 @@ test('tutoriales: 7 recorridos, funciones actuales, sin registro rápido', () =>
   assert.match(calendarText, /selector.*FINORA|panel.*oscuro|opción azul/i, 'filtros con selector propio');
   const summary = tuts.find(t => t.id === 'summary');
   assert.match(summary.steps.map(s => s.text).join(' '), /solo.*Resumen|únicamente.*Resumen/i);
+  const categories = tuts.find(t => t.id === 'categories');
+  const categoriesText = categories.steps.map(s => `${s.title} ${s.text}`).join(' ');
+  for (const topic of ['tope que tú decides', 'Sin límite', 'suma todos los gastos', 'mes que estás viendo', 'te quedan', '80%', '100%', 'campana', 'nunca te bloquea', 'contador vuelve a $0', 'límite se queda', 'déjalo vacío', 'edita', 'borras un gasto'])
+    assert.ok(categoriesText.toLowerCase().includes(topic.toLowerCase()), `tutorial Categorías sin «${topic}»`);
+  assert.ok(categories.steps.filter(s => /Presupuesto|Cómo poner tu límite|Cómo se calcula|Avisos|Al cambiar de mes/.test(s.title)).length >= 5, 'presupuesto explicado en pasos claros');
   for (const t of tuts) assert.ok(t.steps.length >= 5, `${t.id} muy corto`);
 });
 

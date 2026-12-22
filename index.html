@@ -4697,7 +4697,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                     class="glass-input w-[84px] px-2 py-1 rounded-lg text-[11px] font-bold" />
                   ${b.limit > 0 ? `<span class="font-extrabold ${b.level === 'over' ? 'text-coralAccent' : b.level === 'warn' ? 'text-amber-400' : 'text-zinc-400'}">${b.pct}%${b.level === 'over' ? ' · ¡te pasaste!' : b.level === 'warn' ? ' · casi al límite' : ''}</span>` : ''}
                 </div>
-                ${b.limit > 0 ? `<div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, b.pct)}%; background:${barColor}"></div></div>` : ''}
+                ${b.limit > 0 ? `<div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, b.pct)}%; background:${barColor}"></div></div>
+                <div class="text-[10px] font-bold ${b.level === 'over' ? 'text-coralAccent' : 'text-zinc-400'}">${b.spent <= b.limit ? `Te quedan ${formatCurrency(b.limit - b.spent)}` : `Te pasaste por ${formatCurrency(b.spent - b.limit)}`}</div>` : ''}
               </div>` : ''}
             </div>`;
           }).join('')}
@@ -8930,8 +8931,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'categories', prep: 'categoryNew', find: 'Apariencia y Color', title: 'Ícono, emoji o imagen', text: 'Elige cómo se ve: un Ícono de la lista, un Emoji o una Imagen/logo que subas. Después escoge el color, incluso con la rueda de color y brillo. La vista previa te muestra cómo quedará su insignia.' },
         { tab: 'categories', prep: 'categoryNew', find: 'Guardar Categoría', title: 'Guardar', text: 'Guardar Categoría la deja lista para usarla al registrar movimientos. Desde ese momento aparecerá en el selector de Categoría del formulario de movimiento.' },
         { tab: 'categories', onclick: "openCategoryModal('", title: 'Editar o eliminar', text: 'Toca cualquier categoría de la lista para editar su nombre, tipo o apariencia. Dentro verás Eliminar si quieres borrarla. Piensa antes de borrar una que ya usas en muchos movimientos.' },
-        { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Dónde se usan', text: 'Al registrar un gasto o ingreso eliges su categoría; en el Calendario cada movimiento muestra su insignia, y en Resumen los Gastos por Categoría suman todo. Y en cada categoría de gasto puedes poner presupuesto mensual, como ves en el paso siguiente.' },
-        { tab: 'categories', onclick: "setCategoryTypeTab('expense')", title: 'Presupuesto por categoría', text: 'En cada categoría de gasto escribe tu límite del mes, por ejemplo Comida $2,000. FINORA suma lo gastado, llena la barra, te avisa en amarillo al 80% y en rojo si te pasas, también en la campana. Déjalo vacío para no tener límite.' }
+        { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Dónde se usan', text: 'Al registrar un gasto o ingreso eliges su categoría; en el Calendario cada movimiento muestra su insignia, y en Resumen los Gastos por Categoría suman todo. Y en cada categoría de gasto puedes poner presupuesto mensual, como ves en los pasos siguientes.' },
+        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Presupuesto por categoría: tu tope del mes', text: 'El límite es el tope que tú decides gastar en una categoría cada mes. Ejemplo: Comida $1,000. Si dice «Sin límite», FINORA solo suma lo gastado y no te avisa de ningún tope.' },
+        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Cómo poner tu límite', text: 'Toca la cajita «Sin límite» de la categoría, escribe el monto, por ejemplo 1000, y toca fuera o Enter para guardarlo. Para quitarlo, borra el monto y déjalo vacío: vuelve a «Sin límite».' },
+        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Cómo se calcula', text: 'FINORA suma todos los gastos de esa categoría en el mes que estás viendo. Ejemplo: $759.24 de $1,000 es 76% y te quedan $240.76; la barra se llena con ese porcentaje. Si editas o borras un gasto, la suma se recalcula sola.' },
+        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Avisos: no te bloquea', text: 'Al llegar a 80% se pone amarillo «casi al límite» y al 100% rojo «¡te pasaste!», con aviso en la campana. Es solo un aviso: FINORA nunca te bloquea ni te impide registrar más gastos.' },
+        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Al cambiar de mes', text: 'Cuando empieza un mes nuevo, el contador vuelve a $0 solo, pero tu límite se queda puesto para ese mes y los siguientes, hasta que lo cambies o lo borres. No tienes que volver a escribirlo cada mes.' }
       ]},
       { id: 'goals', icon: '🎯', name: 'Metas', desc: 'Crear metas, abonar, rendimiento y progreso', steps: [
         { tab: 'goals', sel: '#bottom-nav [data-tab="goals"]', title: 'Tus Metas de ahorro', text: 'Aquí apartas dinero con un objetivo: fondo de emergencia, un viaje, un gusto. Cada meta lleva su saldo, su progreso y, si quieres, rendimiento compuesto diario.' },
@@ -9113,6 +9118,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         case 'debitNew': openDebitAccountModal(); break;
         case 'creditNew': openCreditCardModal(); break;
         case 'categoryNew': openCategoryModal(); break;
+        case 'categoriesExpense': closeModal(); if (activeCategoryTypeTab !== 'expense') setCategoryTypeTab('expense'); break;
         case 'goalNew': openGoalModal(); break;
         case 'goalDeposit': if (appState.goals?.length) openDepositGoalModal(appState.goals[0].id); else closeModal(); break;
         case 'settings': openSettingsModal(); break;
