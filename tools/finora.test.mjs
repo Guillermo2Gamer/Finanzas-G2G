@@ -748,3 +748,247 @@ test('IA: Gemini 503 reintenta breve con modelo alternativo', async () => {
   assert.match(html, /Inténtalo otra vez, o/);
   assert.doesNotMatch(html, /Gemini no respondió[^`]*Revisa tu API Key en Ajustes, o dime/);
 });
+
+// --- 30 conversaciones IA interrumpiendo/hablando (Guille, 2026-12-22) ---
+// Cada prueba es una conversación multi-turno contra funciones reales con
+// estado simulado: interrupciones casuales, correcciones, cancelaciones,
+// ambiguos, duplicados, crear entidades, fechas, estados y errores Gemini.
+const say = (w, msg) => w.parseAndCreateLocalAITransaction(msg);
+
+test('IA30-01 casual interrumpe gasto y luego «pendiente» por texto', () => {
+  const w = makeWorld();
+  assert.match(say(w, 'hola').text, /¡Hola!/);
+  assert.ok(say(w, 'Gasto de 200 en comida con Mercado Pago').actionId);
+  assert.match(say(w, 'que haces?').text, /vista previa sigue pendiente/);
+  assert.match(say(w, 'pendiente').text, /Pendiente/);
+  say(w, 'sí');
+  assert.equal(w.appState.transactions[0].confirmed, false);
+  assert.equal(w.appState.debitAccounts[0].balance, 1000);
+});
+test('IA30-02 gasto explícito con concepto limpio', () => {
+  const w = makeWorld();
+  say(w, 'Ya pagué 175 de tacos con Mercado Pago');
+  assert.equal(w.appState.transactions[0].title, 'Tacos');
+  assert.equal(w.appState.debitAccounts[0].balance, 825);
+});
+test('IA30-03 suegra: corregir monto, concepto, cuenta y estado', () => {
+  const w = makeWorld();
+  say(w, 'Crea un movimiento de ingreso de 100 de suegra en efectivo');
+  say(w, 'monto 150'); say(w, 'concepto Suegra Maria'); say(w, 'con Mercado Pago');
+  assert.match(say(w, 'ya lo recibí').text, /Recibido/);
+  w.confirmPendingAIAction();
+  const tx = w.appState.transactions[0];
+  assert.deepEqual([tx.title, tx.amount, tx.accountId, tx.confirmed], ['Suegra Maria', 150, 'mp', true]);
+});
+test('IA30-04 BBVA: «jajaja» no pierde vista previa y «cancelar» por texto', () => {
+  const w = makeWorld();
+  say(w, 'Crea una tarjeta de crédito BBVA con límite de $2000 y me he gastado 125');
+  const r = say(w, 'jajaja');
+  assert.ok(r.actionId); assert.match(r.text, /vista previa sigue pendiente/);
+  say(w, 'Mejor corte día 10 y pago 20');
+  assert.match(say(w, 'mejor límite 3000').text, /límite \$3,000\.00/);
+  say(w, 'cancelar');
+  assert.equal(w.appState.creditCards.length, 2);
+});
+test('IA30-05 crear cuenta, corregir saldo y confirmar con «sí»', () => {
+  const w = makeWorld();
+  say(w, 'Crea una cuenta BBVA con saldo de $500');
+  say(w, 'saldo 750'); say(w, 'sí');
+  assert.equal(w.appState.debitAccounts.find(a => a.name === 'BBVA').balance, 750);
+});
+test('IA30-06 categoría: sin límite y cambio a ingreso', () => {
+  const w = makeWorld();
+  say(w, 'Crea una categoría Mascotas con presupuesto mensual de $800');
+  say(w, 'sin límite'); say(w, 'de ingreso');
+  w.confirmPendingAIAction();
+  const c = w.appState.categories.find(x => x.name === 'Mascotas');
+  assert.equal(c.type, 'income');
+  assert.equal(w.appState.categoryBudgets[c.id], undefined);
+});
+test('IA30-07 duplicado avisa y cancelar no duplica', () => {
+  const w = makeWorld();
+  say(w, 'Ya pagué un gasto de 96.62 en comida con Mercado Pago');
+  assert.match(say(w, 'Gasto de 96.62 en comida con Mercado Pago').text, /posible duplicado/);
+  w.cancelPendingAIAction();
+  assert.equal(w.appState.transactions.length, 1);
+});
+test('IA30-08 cuenta inexistente: avisa y concepto limpio', () => {
+  const w = makeWorld();
+  const r = say(w, 'Ya pagué un gasto de 200 en comida con BBVA');
+  assert.ok(r.actionId);
+  assert.match(r.text, /no dijiste cuenta o no la reconocí/);
+  assert.match(r.text, /«Comida»/);
+  assert.equal(w.appState.transactions.length, 0);
+});
+test('IA30-09 ayer: Uber no cae en Pago de Tarjetas por «Mercado Pago»', () => {
+  const w = makeWorld();
+  const r = say(w, 'Ayer ya pagué 50 de uber con Mercado Pago');
+  assert.doesNotMatch(r.text, /Pago de Tarjetas/);
+  assert.match(r.text, /21 de Diciembre 2026/);
+});
+test('IA30-10 mañana ingreso queda Pendiente sin sumar', () => {
+  const w = makeWorld();
+  say(w, 'Ingreso de 2300 de nómina mañana en Mercado Pago');
+  assert.equal(w.appState.transactions[0].date, '2026-12-23');
+  assert.equal(w.appState.transactions[0].confirmed, false);
+  assert.equal(w.appState.debitAccounts[0].balance, 1000);
+});
+test('IA30-11 fecha inválida 31 de febrero va a vista previa', () => {
+  const w = makeWorld();
+  const r = say(w, 'Gasto de 200 en comida con Mercado Pago el 31 de febrero de 2027');
+  assert.ok(r.actionId); assert.match(r.text, /fecha no es válida/);
+  assert.equal(w.appState.transactions.length, 0);
+});
+test('IA30-12 fecha futura explícita Pendiente', () => {
+  const w = makeWorld();
+  say(w, 'Ingreso de 1800 de Joselyn en efectivo el 15 de enero de 2027');
+  assert.deepEqual([w.appState.transactions[0].date, w.appState.transactions[0].confirmed], ['2027-01-15', false]);
+});
+test('IA30-13 varios montos avisa en vista previa', () => {
+  const w = makeWorld();
+  const r = say(w, 'Ya pagué un gasto de 200 y 50 en comida con Mercado Pago');
+  assert.ok(r.actionId); assert.match(r.text, /varios montos/);
+  assert.equal(w.appState.transactions.length, 0);
+});
+test('IA30-14 dos movimientos en un mensaje se separan', () => {
+  const w = makeWorld();
+  const r = say(w, 'Ya pagué un gasto de 200 en comida con Mercado Pago y ya recibí un ingreso de 500 de bono en Mercado Pago');
+  assert.match(r.text, /Gasto «Comida» \$200\.00/);
+  assert.match(r.text, /Ingreso «Bono» \$500\.00/);
+  w.confirmPendingAIAction();
+  assert.equal(w.appState.transactions.length, 2);
+});
+test('IA30-15 meta de ahorro con vista previa', () => {
+  const w = makeWorld(); w.appState.goals = [];
+  assert.ok(say(w, 'Meta de ahorro de 10000 para una moto').actionId);
+  w.confirmPendingAIAction();
+  assert.equal(w.appState.goals[0].name, 'Moto');
+});
+test('IA30-16 ambiguo sin cuenta/categoría, corregir a Nu y pagado', () => {
+  const w = makeWorld();
+  assert.match(say(w, 'Gasto de 200 en videojuegos').text, /no reconocí la categoría/);
+  say(w, 'con Nu'); say(w, 'ya lo pagué');
+  w.confirmPendingAIAction();
+  assert.equal(w.appState.creditCards[0].used, 400);
+});
+test('IA30-17 «mi nómina» concepto Nómina, no «Mi»', () => {
+  const w = makeWorld();
+  say(w, 'Ya recibí mi nómina de 2300 en Mercado Pago');
+  assert.equal(w.appState.transactions[0].title, 'Nómina');
+  assert.equal(w.appState.debitAccounts[0].balance, 3300);
+});
+test('IA30-18 gasto con crédito Nu sube usado', () => {
+  const w = makeWorld();
+  say(w, 'Ya pagué un gasto de 300 en comida con Nu');
+  assert.equal(w.appState.creditCards[0].used, 500);
+});
+test('IA30-19 tarjeta sin límite: responder «límite 2000» completa', () => {
+  const w = makeWorld();
+  assert.match(say(w, 'Crea una tarjeta de crédito BBVA').text, /me falta su límite/);
+  const r = say(w, 'límite 2000');
+  assert.ok(r.actionId); assert.match(r.text, /BBVA.*límite \$2,000\.00/);
+  assert.equal(w.appState.creditCards.length, 2);
+  w.confirmPendingAIAction();
+  assert.equal(w.appState.creditCards.length, 3);
+});
+test('IA30-20 tarjeta existente no duplica y gracias casual', () => {
+  const w = makeWorld();
+  assert.match(say(w, 'Crea una tarjeta de crédito Nu con límite de 5000').text, /no la dupliqué/);
+  assert.match(say(w, 'gracias').text, /De nada/);
+  assert.equal(w.appState.creditCards.length, 2);
+});
+test('IA30-21 corregir fecha a ayer en vista previa', () => {
+  const w = makeWorld();
+  say(w, 'Gasto de 200 en comida con Mercado Pago');
+  assert.match(say(w, 'mejor ayer').text, /21 de Diciembre 2026/);
+  w.confirmPendingAIAction('confirmed');
+  assert.equal(w.appState.transactions[0].date, '2026-12-21');
+});
+test('IA30-22 «sí» sin estado re-pregunta, luego ya pagué', () => {
+  const w = makeWorld();
+  say(w, 'Gasto de 200 en comida con Mercado Pago');
+  assert.match(say(w, 'sí').text, /dime el estado/);
+  assert.equal(w.appState.transactions.length, 0);
+  say(w, 'ya lo pagué'); w.confirmPendingAIAction();
+  assert.equal(w.appState.transactions[0].confirmed, true);
+});
+test('IA30-23 «no» solo aclara pendiente o cancelar, no cae a Gemini', () => {
+  const w = makeWorld();
+  say(w, 'Gasto de 200 en comida con Mercado Pago');
+  const r = say(w, 'no');
+  assert.ok(r && r.actionId);
+  assert.match(r.text, /aún no lo recibes\/pagas, o que lo cancele/);
+  assert.equal(w.appState.transactions.length, 0);
+});
+test('IA30-24 sin acentos entiende gasto pagado', () => {
+  const w = makeWorld();
+  say(w, 'gaste 96.62 en comida con mercado pago ya pague');
+  assert.equal(w.appState.transactions[0].amount, 96.62);
+  assert.equal(w.appState.transactions[0].confirmed, true);
+});
+test('IA30-25 montos $1,250.50 y 96,62 no se parten por la coma', () => {
+  const w = makeWorld();
+  const r = say(w, 'Ya recibí un ingreso de $1,250.50 de bono en Mercado Pago');
+  assert.match(r.text, /Ingreso «Bono» \$1,250\.50/);
+  const w2 = makeWorld();
+  say(w2, 'Ya pagué un gasto de 96,62 en comida con Mercado Pago');
+  assert.equal(w2.appState.transactions.length, 1);
+  assert.equal(w2.appState.transactions[0].amount, 96.62);
+});
+test('IA30-26 «ingreso pago de nómina» es ingreso, no gasto', () => {
+  const w = makeWorld();
+  say(w, 'Ingreso pago de nómina de 2300 en Mercado Pago ya recibido');
+  assert.equal(w.appState.transactions[0].type, 'income');
+  assert.equal(w.appState.debitAccounts[0].balance, 3300);
+});
+test('IA30-27 categoría corregida a tipo duplicado avisa antes de confirmar', () => {
+  const w = makeWorld();
+  say(w, 'Crea una categoría Efectivo');
+  assert.match(say(w, 'de ingreso').text, /ya tienes una categoría de ingreso llamada «Efectivo»/);
+  w.cancelPendingAIAction();
+  assert.equal(w.appState.categories.filter(c => c.name === 'Efectivo').length, 1);
+});
+test('IA30-28 «espera» pausa sin perder vista previa y «mejor no» cancela', () => {
+  const w = makeWorld();
+  say(w, 'Gasto de 200 en comida con Mercado Pago');
+  const r = say(w, 'espera');
+  assert.ok(r.actionId); assert.match(r.text, /aquí te espero/);
+  say(w, 'mejor no');
+  assert.equal(w.sandbox.pendingAIAction, null);
+  assert.equal(w.appState.transactions.length, 0);
+});
+test('IA30-29 comando nuevo descarta vista previa anterior avisando; futuro+ya pagué contradicción', () => {
+  const w = makeWorld();
+  say(w, 'Gasto de 200 en comida con Mercado Pago');
+  assert.match(say(w, 'Crea una tarjeta de crédito BBVA con límite de 2000').text, /Descarté la vista previa anterior/);
+  const w2 = makeWorld();
+  const r = say(w2, 'Mañana ya pagué un gasto de 200 en comida con Mercado Pago');
+  assert.ok(r.actionId); assert.match(r.text, /fecha es futura pero dijiste que ya/);
+  assert.equal(w2.appState.transactions.length, 0);
+});
+test('IA30-30 estados «aún no lo recibí»/«no lo he recibido», monto $0 y Gemini 429', async () => {
+  const w = makeWorld();
+  say(w, 'Ingreso de 100 de suegra en efectivo, aún no lo recibí');
+  assert.deepEqual([w.appState.transactions[0].title, w.appState.transactions[0].confirmed], ['Suegra', false]);
+  const w2 = makeWorld();
+  say(w2, 'Ingreso de 100 de suegra en efectivo, no lo he recibido');
+  assert.equal(w2.appState.transactions[0].confirmed, false);
+  assert.equal(w2.appState.debitAccounts.find(a => a.id === 'efe').balance, 1800);
+  const w3 = makeWorld();
+  assert.match(say(w3, 'Gasto de 0 en comida con Mercado Pago').text, /monto es \$0/);
+  assert.match(say(w3, 'Crea una tarjeta de crédito BBVA con límite de 2000').text, /BBVA/);
+  assert.match(say(w3, 'llámala BBVA Azul').text, /BBVA Azul/);
+  // Gemini 429 (cuota) reintenta con modelo alternativo, igual que 503.
+  const w4 = makeWorld(); const calls = [];
+  w4.sandbox.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes('gemini-2.5-flash:')) return { ok: false, status: 429, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'listo' }] } }] }) };
+  };
+  const gem = await w4.finoraGeminiGenerate({ contents: [{ parts: [{ text: 'hola' }] }] });
+  assert.equal(gem.ok, true);
+  assert.equal(calls.length, 2);
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
+  assert.ok(allText.includes('interrupciones como «jajaja» o «espera»'), 'tutorial IA interrupciones');
+  assert.ok(allText.includes('«límite 2000»'), 'tutorial IA dato faltante');
+});
