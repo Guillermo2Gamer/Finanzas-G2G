@@ -2256,7 +2256,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
               Lista (0)
             </button>
           </div>
-          <button type="button" onclick="openFinoraQuickRegister()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emeraldAccent/15 border border-emeraldAccent/35 text-emeraldAccent active:scale-95 transition">Registro rápido</button>
           <div class="relative flex-1 min-w-[160px] max-w-xs">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="search" aria-hidden="true" class="lucide lucide-search w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
             <input type="text" value="" oninput="onCalendarSearchInput(this.value)" placeholder="Buscar movimiento..." class="glass-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs">
@@ -3601,16 +3600,17 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
     function finoraValesHtml(){
       const b=finoraMoneyBreakdown();
-      return `<div id="finora-vales" class="glass-card rounded-3xl p-4 space-y-3">
-        <div class="text-xs font-extrabold uppercase tracking-wider text-white">Nómina y vales, separados</div>
-        <div class="grid grid-cols-2 gap-2">
-          <div class="glass-pill rounded-2xl p-3"><div class="text-[9px] uppercase font-bold text-zinc-400">Dinero para tarjetas</div>
-            <div class="text-sm font-black text-electricBlue">${formatCurrency(b.paraTarjetas)}</div>
-            <div class="text-[10px] text-zinc-400">Débito ${formatCurrency(b.debito)} + efectivo ${formatCurrency(b.efectivo)}</div></div>
-          <div class="glass-pill rounded-2xl p-3"><div class="text-[9px] uppercase font-bold text-zinc-400">Vales (no pagan tarjetas)</div>
-            <div class="text-sm font-black text-emeraldAccent">${formatCurrency(b.vales)}</div>
-            <div class="text-[10px] text-zinc-400">Despensa ${formatCurrency(b.valesDespensa)} • Restaurante ${formatCurrency(b.valesRestaurante)}</div></div>
-        </div></div>`;
+      return `<div id="finora-vales" class="glass-card rounded-2xl px-3 py-2 flex items-center gap-3" aria-label="Nómina y vales, separados. Dinero para tarjetas ${formatCurrency(b.paraTarjetas)}. Vales ${formatCurrency(b.vales)}, no pagan tarjetas.">
+        <div class="flex-1 min-w-0">
+          <div class="text-[9px] uppercase font-bold text-zinc-500 truncate">Dinero para tarjetas</div>
+          <div class="flex items-baseline gap-1.5 min-w-0"><span class="text-xs font-black text-electricBlue shrink-0">${formatCurrency(b.paraTarjetas)}</span><span class="text-[9px] text-zinc-500 truncate">débito + efectivo</span></div>
+        </div>
+        <div class="w-px self-stretch bg-white/10 shrink-0"></div>
+        <div class="flex-1 min-w-0 text-right">
+          <div class="text-[9px] uppercase font-bold text-zinc-500 truncate">Vales · no pagan tarjetas</div>
+          <div class="flex items-baseline justify-end gap-1.5 min-w-0"><span class="text-[9px] text-zinc-500 truncate">desp. ${formatCurrency(b.valesDespensa)} · rest. ${formatCurrency(b.valesRestaurante)}</span><span class="text-xs font-black text-emeraldAccent shrink-0">${formatCurrency(b.vales)}</span></div>
+        </div>
+      </div>`;
     }
     function finoraCardPaymentInfo(card,today=new Date()){
       const todayStr=finoraDateStrOf(new Date(today.getFullYear(),today.getMonth(),today.getDate()));
@@ -4069,7 +4069,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 </div>
               `;
             }).join('');
-        return `${finoraMeAlcanzaHtml(true)}${controls}<div class="space-y-2">${listHtml}</div>`;
+        return `${controls}<div class="space-y-2">${listHtml}</div>`;
       }
 
       const firstDayWeek = new Date(y, m, 1).getDay();
@@ -4107,7 +4107,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
 
       return `
-        ${finoraMeAlcanzaHtml(true)}
         ${controls}
         ${appState.transactions.length === 0 ? finoraEmptyStateHtml('Tu calendario está vacío', 'Agrega tu primer ingreso o gasto con el botón +, o configura tu cuenta y tu nómina en 1 minuto desde Ajustes.', 'Agregar mi primer movimiento', 'openTransactionModal()') : ''}
         <div class="glass-card rounded-3xl p-3">
@@ -4779,7 +4778,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       return `
         ${finoraMeAlcanzaHtml()}
         ${finoraValesHtml()}
-        <button type="button" onclick="openFinoraQuickRegister()" class="w-full py-2.5 rounded-2xl bg-emeraldAccent/15 border border-emeraldAccent/35 text-emeraldAccent text-xs font-extrabold active:scale-[0.99] transition">Registro rápido por texto</button>
         ${appState.transactions.length === 0 ? finoraEmptyStateHtml('Tu resumen nace de tus movimientos', 'Cuando registres ingresos y gastos, aquí verás cuánto entró, cuánto salió y en qué se va tu dinero.', 'Agregar mi primer movimiento', 'openTransactionModal()') : ''}
         <div class="glass-card rounded-3xl p-3.5 space-y-2.5">
           <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl glass-pill">
@@ -7730,7 +7728,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           <div class="text-center space-y-2 pt-1">
             <div class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-emeraldAccent">Bienvenido a FINORA IA</div>
             <h3 class="text-xl font-black text-white leading-tight">Tu dinero, claro<br/>antes de que venza</h3>
-            <p class="text-xs text-zinc-400 leading-relaxed">Pensada para la vida real en México: <b class="text-zinc-200">nómina</b> semanal o quincenal, <b class="text-zinc-200">vales</b> de despensa y restaurante, <b class="text-zinc-200">tarjetas a meses</b> con su corte y pago, y <b class="text-zinc-200">avisos</b> antes de cada vencimiento. FINORA te dice <b class="text-zinc-200">si te alcanza</b> hasta tu próxima nómina, separa tus vales del dinero para tarjetas y registra por texto como en WhatsApp.</p>
+            <p class="text-xs text-zinc-400 leading-relaxed">Pensada para la vida real en México: <b class="text-zinc-200">nómina</b> semanal o quincenal, <b class="text-zinc-200">vales</b> de despensa y restaurante, <b class="text-zinc-200">tarjetas a meses</b> con su corte y pago, y <b class="text-zinc-200">avisos</b> antes de cada vencimiento. FINORA te dice <b class="text-zinc-200">si te alcanza</b> hasta tu próxima nómina, y separa tus vales del dinero para tarjetas.</p>
           </div>
           <div class="grid grid-cols-2 gap-2 text-left">
             ${[['calendar-check', 'Calendario', 'Cada ingreso y pago en su día'], ['bell-ring', 'Avisos', 'Vencidos, hoy y próximos'], ['credit-card', 'Tarjetas', 'Corte, pago y meses'], ['target', 'Metas', 'Ahorro con progreso']].map(([icon, t, d]) => `
@@ -8513,8 +8511,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-split', title: 'Pago dividido', text: 'Si un gasto lo pagaste con 2 cuentas o tarjetas, activa Pago dividido: elige la segunda cuenta y cuánto salió de cada una. FINORA lo guarda como un solo movimiento, descuenta cada parte de su cuenta y en la lista verás ambas partes.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
-        { tab: 'calendar', find: '¿Me alcanza?', title: '¿Me alcanza hasta mi nómina?', text: 'Esta fila compacta suma tu débito y efectivo (sin vales), más entradas pendientes y menos salidas y pagos de tarjetas hasta tu próxima nómina. Verde alcanza, amarillo justo y rojo no alcanza. Tócala para ver el cálculo completo.' },
-        { tab: 'calendar', find: 'Registro rápido', title: 'Registro rápido por texto', text: 'Toca Registro rápido y escribe como mensaje: «gasté 200 comida mercado pago» o «ingreso 2300 nómina». FINORA entiende monto, concepto, cuenta y categoría, te muestra una vista previa editable y solo guarda cuando confirmas.' },
         { tab: 'calendar', sel: 'button[aria-label="Nuevo movimiento"]', title: 'El botón +', text: 'Este botón flotante siempre está a la mano, en cualquier pestaña, para registrar un gasto o ingreso en segundos. Y recuerda: también puedes dictárselo a Muse por WhatsApp.' }
       ]},
       { id: 'accounts', icon: '👛', name: 'Cuentas', desc: 'Débito, efectivo, tarjetas, transferencias y pagos', steps: [
@@ -8543,7 +8539,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo: cada categoría con su monto y porcentaje del gasto total. Si una categoría se come tu presupuesto, aquí se nota primero.' },
         { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'En Resumen, arriba ves la proyección acumulada del mes activo y el balance del mes. Si la proyección baja mes con mes, es señal de ajustar gastos o pagos antes de que apriete.' },
         { tab: 'summary', find: '¿Me alcanza?', title: '¿Me alcanza?', text: 'Arriba del Resumen: dinero libre hasta tu próxima nómina ya descontando salidas y pagos de tarjetas a meses. Es una sola fila compacta: toca la tarjeta para ver el desglose entrada por entrada y salida por salida.' },
-        { tab: 'summary', find: 'Nómina y vales, separados', title: 'Vales separados', text: 'Tu dinero para tarjetas es débito más efectivo. Los vales de despensa y restaurante van aparte porque no pagan tarjetas: así nunca cuentas dinero que no puedes usar para una mensualidad.' },
+        { tab: 'summary', find: 'Dinero para tarjetas', title: 'Vales separados', text: 'Tu dinero para tarjetas es débito más efectivo. Los vales de despensa y restaurante van aparte porque no pagan tarjetas: así nunca cuentas dinero que no puedes usar para una mensualidad.' },
         { tab: 'summary', sel: '#bottom-nav [data-tab="summary"]', title: 'Cómo usarlo cada semana', text: 'Un hábito simple: revisa Semana para tu gasto reciente, Mes Activo para tus pagos fuertes y Gastos por Categoría para decidir un solo ajuste. FINORA hace las cuentas; tú decides el cambio.' }
       ]},
       { id: 'categories', icon: '🏷️', name: 'Categorías', desc: 'Crear, editar, apariencia y uso al registrar', steps: [
