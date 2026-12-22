@@ -6986,8 +6986,8 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       { id: 'calendar', icon: '📅', name: 'Calendario', desc: 'Meses, días, movimientos, registro y recurrentes', steps: [
         { tab: 'calendar', sel: '#bottom-nav [data-tab="calendar"]', title: 'Tu Calendario', text: 'Esta pestaña es el centro de FINORA: aquí ves, día por día, todo lo que entra y sale en el mes elegido. Los ingresos van en verde con + y los gastos en rojo con −.' },
         { tab: 'calendar', sel: '#month-carousel', title: 'Cambia de mes', text: 'Desliza esta fila y toca un mes para verlo. Todo lo de abajo —calendario, ingresos, gastos y proyección— cambia a ese mes. Puedes revisar meses pasados y planear meses futuros.' },
-        { tab: 'calendar', find: 'Saldo Proyectado Acumulado', title: 'Saldo proyectado', text: 'Es cuánto tendrías acumulado al cerrar el mes elegido si se cumplen los movimientos registrados. Abajo ves Débito Hoy (tu dinero actual en cuentas de débito y efectivo), Balance Mes y Balance del año.' },
-        { tab: 'calendar', find: 'Ingresos del Mes', title: 'Ingresos y gastos del mes', text: 'Estas dos tarjetas resumen el mes elegido: cuánto entra y cuánto sale en total, incluyendo movimientos pendientes y recurrentes ya programados.' },
+        { tab: 'calendar', find: 'Saldo Proyectado Acumulado', up: 2, title: 'Saldo proyectado', text: 'Es cuánto tendrías acumulado al cerrar el mes elegido si se cumplen los movimientos registrados. Abajo ves Débito Hoy (tu dinero actual en cuentas de débito y efectivo), Balance Mes y Balance del año.' },
+        { tab: 'calendar', find: 'Ingresos del Mes', up: 2, title: 'Ingresos y gastos del mes', text: 'Estas dos tarjetas resumen el mes elegido: cuánto entra y cuánto sale en total, incluyendo movimientos pendientes y recurrentes ya programados.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: "setCalendarMode('grid')", title: 'Vista Cuadrícula o Lista', text: 'Cuadrícula muestra el mes completo de un vistazo. Lista muestra cada movimiento en una fila con su día, cuenta, categoría y estado. Cambia entre ambas cuando quieras; es el mismo mes.' },
         { tab: 'calendar', prep: 'calendarGrid', sel: 'input[placeholder="Buscar movimiento..."]', title: 'Busca un movimiento', text: 'Escribe parte del concepto o de la categoría, por ejemplo «nómina» o «comida», y el calendario filtra solo las coincidencias de ese mes. Borra el texto para ver todo otra vez.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: 'openDayDetailModal(', title: 'Lee cada día', text: 'Cada casilla es un día. Las etiquetas muestran hasta 3 montos: verde si entra, rojo si sale, y ✓ si ya está pagado o recibido. Si hay más, verás «+N». El día de hoy lleva un anillo azul.' },
@@ -7110,7 +7110,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         #finora-tour{position:fixed;inset:0;z-index:120;font-family:Inter,system-ui,sans-serif}
         #finora-tour-blocker{position:absolute;inset:0;background:transparent}
         #finora-tour-ring{position:fixed;border:3px solid #25D366;border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 18px rgba(37,211,102,.85);pointer-events:none;transition:all .3s ease}
-        #finora-tour-card{position:fixed;width:min(330px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:all .3s ease}
+        #finora-tour-card{position:fixed;width:min(330px,calc(100vw - 24px));max-height:min(46dvh,calc(100dvh - 24px));overflow-y:auto;background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:all .3s ease}
         #finora-tour-card h4{margin:0 0 6px;font-size:15px;font-weight:800}
         #finora-tour-card p{margin:0;font-size:13px;line-height:1.5;color:#d4d4d8}
         #finora-tour-count{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#25D366;margin-bottom:6px}
@@ -7194,10 +7194,13 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
       if (!el && step.find) {
         const scope = document.querySelectorAll('#modal-box *, #app-header *, #main-content *');
+        const needle = step.find.toLowerCase();
         let best = null, bestArea = Infinity;
         scope.forEach(n => {
-          const txt = (n.innerText || '').trim();
-          if (!txt.includes(step.find)) return;
+          // innerText refleja text-transform: una etiqueta con clase uppercase
+          // devuelve «SALDO PROYECTADO…», por eso la búsqueda ignora mayúsculas.
+          const txt = (n.innerText || '').trim().toLowerCase();
+          if (!txt.includes(needle)) return;
           const r = n.getBoundingClientRect();
           if (!r.width || !r.height) return;
           const area = r.width * r.height;
@@ -7206,6 +7209,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         el = best;
       }
       if (!el) return null;
+      for (let u = 0; u < (step.up || 0) && el.parentElement; u++) el = el.parentElement;
       const r = el.getBoundingClientRect();
       return (r.width > 0 && r.height > 0) ? el : null;
     }
@@ -7235,7 +7239,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         </div>`;
       document.body.appendChild(root);
       finoraTourState = { tutorial, steps: tutorial.steps, index: 0, root, timer: null };
-      root.querySelector('#finora-tour-skip').addEventListener('click', () => endFinoraTour(false, false));
+      root.querySelector('#finora-tour-skip').addEventListener('click', () => endFinoraTour(false, true));
       root.querySelector('#finora-tour-back').addEventListener('click', () => showFinoraTourStep(finoraTourState.index - 1));
       root.querySelector('#finora-tour-next').addEventListener('click', () => {
         if (finoraTourState.index >= finoraTourState.steps.length - 1) endFinoraTour(true, true);
@@ -7252,7 +7256,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
     function finoraTourKeys(event) {
       if (!finoraTourState) return;
-      if (event.key === 'Escape') endFinoraTour(false, false);
+      if (event.key === 'Escape') endFinoraTour(false, true);
       else if (event.key === 'ArrowRight') document.getElementById('finora-tour-next')?.click();
       else if (event.key === 'ArrowLeft') document.getElementById('finora-tour-back')?.click();
     }
@@ -7276,10 +7280,44 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       document.getElementById('finora-tour-text').textContent = step.text;
       document.getElementById('finora-tour-back').disabled = i === 0;
       document.getElementById('finora-tour-next').textContent = i === finoraTourState.steps.length - 1 ? 'Terminar ✓' : 'Siguiente';
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const tr = target.getBoundingClientRect();
+      if (tr.top < window.innerHeight * 0.72) {
+        try { target.style.scrollMarginTop = '84px'; } catch (e) {}
+        target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
       setTimeout(positionFinoraTour, 80);
       setTimeout(positionFinoraTour, 380);
       document.getElementById('finora-tour-next')?.focus({ preventScroll: true });
+    }
+
+    // Elige dónde va la ventanita sin tapar el objetivo ni lo que sigue debajo
+    // de él (monto bajo una etiqueta, campos bajo un título, etc.).
+    // Candidatas: debajo, arriba, fija abajo y fija arriba. Gana la de menor
+    // solape con la zona protegida (objetivo + 160px hacia abajo), con un
+    // costo por distancia para preferir la cercana cuando ninguna tapa.
+    function finoraTourPlace(r, cardW, cardH, vw, vh) {
+      const margin = 12, gap = 14;
+      const centeredLeft = Math.max(margin, Math.min(r.left + r.width / 2 - cardW / 2, vw - cardW - margin));
+      const sheetLeft = Math.max(margin, Math.min((vw - cardW) / 2, vw - cardW - margin));
+      const candidates = [
+        { left: centeredLeft, top: r.bottom + gap },
+        { left: centeredLeft, top: r.top - cardH - gap },
+        { left: sheetLeft, top: vh - cardH - margin },
+        { left: sheetLeft, top: margin }
+      ];
+      const zone = { left: r.left - 6, right: r.right + 6, top: r.top - 10, bottom: Math.min(vh, r.bottom + 160) };
+      let best = null, bestScore = Infinity;
+      candidates.forEach(c => {
+        const left = Math.max(margin, Math.min(c.left, vw - cardW - margin));
+        const top = Math.max(margin, Math.min(c.top, vh - cardH - margin));
+        const overlapW = Math.max(0, Math.min(left + cardW, zone.right) - Math.max(left, zone.left));
+        const overlapH = Math.max(0, Math.min(top + cardH, zone.bottom) - Math.max(top, zone.top));
+        const dx = (left + cardW / 2) - (r.left + r.width / 2);
+        const dy = (top + cardH / 2) - (r.top + r.height / 2);
+        const score = overlapW * overlapH + Math.hypot(dx, dy) * 15;
+        if (score < bestScore) { bestScore = score; best = { left, top }; }
+      });
+      return best;
     }
 
     function positionFinoraTour() {
@@ -7298,14 +7336,9 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       ring.style.height = `${r.height + pad * 2}px`;
       const cardW = Math.min(330, window.innerWidth - 24);
       const cardH = card.offsetHeight || 210;
-      let left = r.left + r.width / 2 - cardW / 2;
-      left = Math.max(12, Math.min(left, window.innerWidth - cardW - 12));
-      const spaceBelow = window.innerHeight - r.bottom;
-      const spaceAbove = r.top;
-      let top = spaceBelow >= cardH + 28 ? r.bottom + 16 : (spaceAbove >= cardH + 28 ? r.top - cardH - 16 : (spaceBelow > spaceAbove ? window.innerHeight - cardH - 12 : 12));
-      top = Math.max(12, Math.min(top, window.innerHeight - cardH - 12));
-      card.style.left = `${left}px`;
-      card.style.top = `${top}px`;
+      const placed = finoraTourPlace(r, cardW, cardH, window.innerWidth, window.innerHeight);
+      card.style.left = `${placed.left}px`;
+      card.style.top = `${placed.top}px`;
     }
 
     function endFinoraTour(completed = false, backToCenter = false) {
