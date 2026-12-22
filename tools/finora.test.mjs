@@ -103,6 +103,7 @@ const FUNCTIONS = [
   'finoraFiltersHtml', 'finoraDuplicateGroups', 'finoraFindDuplicateCandidates',
   'renderCustomDropdown', 'finoraPreserveLocalUi', 'finoraCloudStatePayload',
   'saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse', 'finoraConfirmedDates',
+  'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
 ];
 
 function makeWorld() {
@@ -119,7 +120,10 @@ function makeWorld() {
     TODAY_STR: '2026-12-22',
     modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false,
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
-    finoraFiltersOpen: false,
+    finoraFiltersOpen: false, finoraOpenWeeks: null,
+    WEEKDAYS_FULL: ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],
+    ORDINAL_LABELS: { '1': '1er' },
+    renderBadgeVisual: () => '<span></span>',
     auth: null,
     document: { getElementById: field, querySelectorAll: () => [] },
     window: { confirm: () => true },
@@ -377,4 +381,26 @@ test('foto de ticket ofrece cámara y galería', () => {
   assert.match(html, /id="tx-ticket-file" accept="image\/\*" capture="environment"/);
   assert.match(html, /id="tx-ticket-gallery" accept="image\/\*" onchange="handleFinoraTicketPhoto\(event\)"/);
   assert.doesNotMatch(html, /id="tx-ticket-gallery"[^>]*capture=/);
+});
+
+test('lista por semanas: lunes-domingo, totales semana/día, actual abierta', () => {
+  const w = makeWorld();
+  // Diciembre 2026: 1 = martes; semana 1 = 1-6, semana 4 = 21-27, semana 5 = 28-31
+  assert.equal(w.finoraWeekIndex(2026, 11, 1), 0);
+  assert.equal(w.finoraWeekIndex(2026, 11, 7), 1);
+  assert.equal(w.finoraWeekIndex(2026, 11, 22), 3);
+  assert.equal(w.finoraWeekIndex(2026, 11, 31), 4);
+  const occs = [
+    { id: 'a', title: 'Nómina', type: 'income', amount: 2300, day: 22, occurrenceDate: '2026-12-22', categoryId: 'nomina', accountId: 'mp', frequency: 'once', isConfirmed: true },
+    { id: 'b', title: 'Comida', type: 'expense', amount: 96.62, day: 22, occurrenceDate: '2026-12-22', categoryId: 'comida', accountId: 'mp', frequency: 'once', isConfirmed: true },
+    { id: 'c', title: 'Uber', type: 'expense', amount: 50, day: 9, occurrenceDate: '2026-12-09', categoryId: 'comida', accountId: 'mp', frequency: 'once', isConfirmed: true },
+  ];
+  const html = w.finoraWeeksListHtml(2026, 11, occs, false);
+  for (const t of ['Semana 1','Semana 2','Semana 3','Semana 4','Semana 5','Martes 22','Sin movimientos']) assert.ok(html.includes(t), t);
+  assert.ok(html.includes('+$2,300.00') && html.includes('-$96.62'), 'totales semana/día');
+  assert.ok(html.includes('Comida'), 'semana actual (22 dic) abierta por defecto');
+  assert.ok(!html.includes('Uber'), 'semana 2 cerrada por defecto');
+  const all = w.finoraWeeksListHtml(2026, 11, occs, true);
+  assert.ok(all.includes('Uber'), 'con búsqueda/filtros se abren semanas con resultados');
+  assert.ok(html.includes('toggleFinoraWeek(2026, 11, 3)'));
 });

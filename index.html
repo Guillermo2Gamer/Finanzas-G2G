@@ -3305,6 +3305,7 @@
     // ===== Fase 4: presupuesto por categoría, filtros, duplicados, foto de ticket =====
     let finoraTxFilters = { account: '', category: '', min: '', max: '', month: '' };
     let finoraFiltersOpen = false;
+    let finoraOpenWeeks = null; // null = semana actual abierta por defecto
     let finoraTicketThumb = '';
 
     function normalizeCategoryBudgets(value) {
@@ -3571,6 +3572,115 @@
       }
     }
 
+
+    function finoraWeekIndex(year, month, day) {
+      const offset = (new Date(year, month, 1).getDay() + 6) % 7; // lunes = 0
+      return Math.floor((offset + day - 1) / 7);
+    }
+    function finoraDefaultOpenWeek(year, month) {
+      const now = new Date();
+      if (year === now.getFullYear() && month === now.getMonth()) return finoraWeekIndex(year, month, now.getDate());
+      return 0;
+    }
+    function toggleFinoraWeek(year, month, idx) {
+      if (!finoraOpenWeeks) finoraOpenWeeks = new Set([`${year}-${month}-${finoraDefaultOpenWeek(year, month)}`]);
+      const key = `${year}-${month}-${idx}`;
+      if (finoraOpenWeeks.has(key)) finoraOpenWeeks.delete(key); else finoraOpenWeeks.add(key);
+      renderMainView();
+    }
+    function finoraListRowHtml(o) {
+      const cat = appState.categories.find(c => c.id === o.categoryId);
+      const acc = appState.debitAccounts.find(a => a.id === o.accountId) || appState.creditCards.find(c => c.id === o.accountId);
+      const isInc = o.type === 'income';
+      const confirmed = Boolean(o.isConfirmed);
+      return `
+        <div onclick="openTransactionModal('${o.id}')" class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99] transition ${confirmed ? 'border-emeraldAccent/40' : ''}">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button type="button" onclick="toggleOccurrenceConfirmation('${o.id}', '${o.occurrenceDate}', event)"
+              title="${confirmed ? (isInc ? 'Recibido (clic para desmarcar)' : 'Pagado (clic para desmarcar)') : (isInc ? 'Marcar como recibido' : 'Marcar como pagado')}"
+              class="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition active:scale-90 ${confirmed ? 'bg-emeraldAccent text-white shadow-md shadow-emeraldAccent/30' : 'glass-pill text-zinc-400 hover:border-electricBlue'}">
+              <i data-lucide="${confirmed ? 'check' : 'circle'}" class="w-3.5 h-3.5"></i>
+            </button>
+            ${renderBadgeVisual(cat)}
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold text-white truncate">${escapeHTML(o.title)}</span>
+                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0 ${confirmed ? 'bg-emeraldAccent/20 text-emeraldAccent' : 'bg-amber-500/15 text-amber-400'}">
+                  ${confirmed ? (isInc ? 'Recibido' : 'Pagado') : 'Pendiente'}
+                </span>
+              </div>
+              <div class="text-[10px] text-zinc-400 truncate">
+                Día ${o.day} • ${escapeHTML(finoraTxAccountLabel(o, acc?.name || 'Cuenta'))} ${o.frequency === 'monthly_weekday' ? `• ${ORDINAL_LABELS[o.monthlyOrdinal || '1'] || '1er'} ${WEEKDAYS_FULL[Number(o.monthlyWeekday) || 0]}/mes` : (o.frequency !== 'once' ? '• Recurrente' : '')}
+              </div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-xs font-extrabold ${isInc ? 'text-emeraldAccent' : 'text-coralAccent'}">
+              ${isInc ? '+' : '-'}${formatCurrency(o.amount)}
+            </div>
+            <div class="text-[10px] text-zinc-400">${escapeHTML(cat?.name || '')}</div>
+          </div>
+        </div>
+      `;
+    }
+    function finoraWeeksListHtml(year, month, occs, expandAll) {
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const weekCount = finoraWeekIndex(year, month, daysInMonth) + 1;
+      const defaultOpen = finoraDefaultOpenWeek(year, month);
+      let html = '';
+      for (let w = 0; w < weekCount; w++) {
+        const weekDays = [];
+        for (let d = 1; d <= daysInMonth; d++) if (finoraWeekIndex(year, month, d) === w) weekDays.push(d);
+        const weekOccs = occs.filter(o => finoraWeekIndex(year, month, o.day) === w);
+        const wInc = weekOccs.filter(o => o.type === 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+        const wExp = weekOccs.filter(o => o.type !== 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+        const key = `${year}-${month}-${w}`;
+        const isOpen = expandAll ? weekOccs.length > 0 : (finoraOpenWeeks ? finoraOpenWeeks.has(key) : w === defaultOpen);
+        const range = `${weekDays[0]}–${weekDays[weekDays.length - 1]} ${MONTH_NAMES_SHORT[month].toLowerCase()}`;
+        let daysHtml = '';
+        if (isOpen) {
+          daysHtml = weekDays.map(d => {
+            const dayOccs = weekOccs.filter(o => o.day === d);
+            const dInc = dayOccs.filter(o => o.type === 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+            const dExp = dayOccs.filter(o => o.type !== 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+            const weekday = WEEKDAYS_FULL[new Date(year, month, d).getDay()];
+            return `
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2 px-1 pt-1">
+                  <span class="text-[11px] font-extrabold text-zinc-300 truncate">${weekday} ${d}</span>
+                  <span class="text-[10px] font-bold shrink-0 whitespace-nowrap">
+                    ${dInc ? `<span class="text-emeraldAccent">+${formatCurrency(dInc)}</span>` : ''}
+                    ${dInc && dExp ? '<span class="text-zinc-500"> · </span>' : ''}
+                    ${dExp ? `<span class="text-coralAccent">-${formatCurrency(dExp)}</span>` : ''}
+                    ${!dInc && !dExp ? '<span class="text-zinc-500">Sin movimientos</span>' : ''}
+                  </span>
+                </div>
+                ${dayOccs.map(finoraListRowHtml).join('')}
+              </div>`;
+          }).join('');
+        }
+        html += `
+          <div class="glass-card rounded-3xl p-2 space-y-2">
+            <button type="button" onclick="toggleFinoraWeek(${year}, ${month}, ${w})" aria-expanded="${isOpen ? 'true' : 'false'}"
+              class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-2xl text-left active:scale-[0.99] transition">
+              <span class="min-w-0">
+                <span class="block text-xs font-extrabold text-white truncate">Semana ${w + 1}</span>
+                <span class="block text-[10px] text-zinc-400 truncate">${range} · ${weekOccs.length} movimiento${weekOccs.length === 1 ? '' : 's'}</span>
+              </span>
+              <span class="flex items-center gap-2 shrink-0">
+                <span class="text-right leading-tight">
+                  <span class="block text-[11px] font-extrabold text-emeraldAccent whitespace-nowrap">+${formatCurrency(wInc)}</span>
+                  <span class="block text-[11px] font-extrabold text-coralAccent whitespace-nowrap">-${formatCurrency(wExp)}</span>
+                </span>
+                <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-zinc-400"></i>
+              </span>
+            </button>
+            ${isOpen ? `<div class="space-y-2 px-0.5 pb-1">${daysHtml}</div>` : ''}
+          </div>`;
+      }
+      return html;
+    }
+
     function setCalendarMode(mode) {
       appState.calendarMode = mode;
       saveState(true);
@@ -3616,41 +3726,7 @@
           ? (appState.transactions.length === 0
               ? finoraEmptyStateHtml('Tu calendario está vacío', 'Agrega tu primer ingreso o gasto, o deja que la configuración inicial cree tu cuenta y tu nómina en 1 minuto.', 'Agregar mi primer movimiento', 'openTransactionModal()')
               : `<div class="glass-card rounded-3xl p-8 text-center text-xs text-zinc-400">No hay movimientos en ${MONTH_NAMES_FULL[m]} ${y}. Toca <b>+</b> para agregar uno.</div>`)
-          : occs.map(o => {
-              const cat = appState.categories.find(c => c.id === o.categoryId);
-              const acc = appState.debitAccounts.find(a => a.id === o.accountId) || appState.creditCards.find(c => c.id === o.accountId);
-              const isInc = o.type === 'income';
-              const confirmed = Boolean(o.isConfirmed);
-              return `
-                <div onclick="openTransactionModal('${o.id}')" class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99] transition ${confirmed ? 'border-emeraldAccent/40' : ''}">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <button type="button" onclick="toggleOccurrenceConfirmation('${o.id}', '${o.occurrenceDate}', event)"
-                      title="${confirmed ? (isInc ? 'Recibido (clic para desmarcar)' : 'Pagado (clic para desmarcar)') : (isInc ? 'Marcar como recibido' : 'Marcar como pagado')}"
-                      class="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition active:scale-90 ${confirmed ? 'bg-emeraldAccent text-white shadow-md shadow-emeraldAccent/30' : 'glass-pill text-zinc-400 hover:border-electricBlue'}">
-                      <i data-lucide="${confirmed ? 'check' : 'circle'}" class="w-3.5 h-3.5"></i>
-                    </button>
-                    ${renderBadgeVisual(cat)}
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-bold text-white truncate ">${escapeHTML(o.title)}</span>
-                        <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0 ${confirmed ? 'bg-emeraldAccent/20 text-emeraldAccent' : 'bg-amber-500/15 text-amber-400'}">
-                          ${confirmed ? (isInc ? 'Recibido' : 'Pagado') : 'Pendiente'}
-                        </span>
-                      </div>
-                      <div class="text-[10px] text-zinc-400 truncate">
-                        Día ${o.day} • ${escapeHTML(finoraTxAccountLabel(o, acc?.name || 'Cuenta'))} ${o.frequency === 'monthly_weekday' ? `• ${ORDINAL_LABELS[o.monthlyOrdinal || '1'] || '1er'} ${WEEKDAYS_FULL[Number(o.monthlyWeekday) || 0]}/mes` : (o.frequency !== 'once' ? '• Recurrente' : '')}
-                      </div>
-                    </div>
-                  </div>
-                  <div class="text-right shrink-0">
-                    <div class="text-xs font-extrabold ${isInc ? 'text-emeraldAccent' : 'text-coralAccent'}">
-                      ${isInc ? '+' : '-'}${formatCurrency(o.amount)}
-                    </div>
-                    <div class="text-[10px] text-zinc-400">${escapeHTML(cat?.name || '')}</div>
-                  </div>
-                </div>
-              `;
-            }).join('');
+          : finoraWeeksListHtml(monthMatch ? Number(monthMatch[1]) : y, monthMatch ? Number(monthMatch[2]) - 1 : m, occs, Boolean(q || finoraFiltersActive()));
         return `${controls}${finoraDuplicatesRowHtml()}<div class="space-y-2">${listHtml}</div>`;
       }
 
@@ -8182,12 +8258,13 @@
         { tab: 'calendar', sel: '#month-carousel', title: 'Cambia de mes', text: 'Desliza esta fila y toca un mes para verlo. Todo lo de abajo —calendario, ingresos, gastos y proyección— cambia a ese mes. Puedes revisar meses pasados y planear meses futuros.' },
         { tab: 'calendar', find: 'Saldo Proyectado Acumulado', up: 2, title: 'Saldo proyectado', text: 'Es cuánto tendrías acumulado al cerrar el mes elegido si se cumplen los movimientos registrados. Abajo ves Débito Hoy (tu dinero actual en cuentas de débito y efectivo), Balance Mes y Balance del año.' },
         { tab: 'calendar', find: 'Ingresos del Mes', up: 2, title: 'Ingresos y gastos del mes', text: 'Estas dos tarjetas resumen el mes elegido: cuánto entra y cuánto sale en total, incluyendo movimientos pendientes y recurrentes ya programados.' },
-        { tab: 'calendar', prep: 'calendarGrid', onclick: "setCalendarMode('grid')", title: 'Vista Cuadrícula o Lista', text: 'Cuadrícula muestra el mes completo de un vistazo. Lista muestra cada movimiento en una fila con su día, cuenta, categoría y estado. Cambia entre ambas cuando quieras; es el mismo mes.' },
+        { tab: 'calendar', prep: 'calendarGrid', onclick: "setCalendarMode('grid')", title: 'Vista Cuadrícula o Lista', text: 'Cuadrícula muestra el mes completo de un vistazo. Lista ordena el mes por semanas desplegables, de lunes a domingo, con ingresos y gastos de cada semana y de cada día. Cambia entre ambas cuando quieras; es el mismo mes.' },
         { tab: 'calendar', prep: 'calendarGrid', sel: 'input[aria-label="Buscar movimiento"]', title: 'Busca un movimiento', text: 'Escribe parte del concepto, categoría, cuenta o monto, por ejemplo «nómina» o «comida». Con el botón de filtros, a la derecha del buscador, acotas por cuenta, categoría, monto mínimo/máximo y mes. Cuenta, Categoría y Mes abren el selector propio de FINORA: panel oscuro redondeado con la opción elegida en azul, como el calendario de fecha, nada de selector anticuado de Android. El mismo botón de filtros cierra el panel y Limpiar quita todo.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: 'openDayDetailModal(', title: 'Lee cada día', text: 'Cada casilla es un día. Las etiquetas muestran hasta 3 montos: verde si entra, rojo si sale, y ✓ si ya está pagado o recibido. Si hay más, verás «+N». El día de hoy lleva un anillo azul.' },
         { tab: 'calendar', prep: 'dayDetail', sel: '#day-detail-container', title: 'Detalle del día', text: 'Al tocar un día se abre esta ventana con todos sus movimientos: concepto, categoría, cuenta y monto. Toca un movimiento para editarlo. El botón circular de la izquierda marca esa ocurrencia como Pagado o Recibido, o la desmarca.' },
         { tab: 'calendar', prep: 'dayDetail', find: 'Agregar en este día', title: 'Agrega en una fecha exacta', text: 'Con este botón creas un movimiento ya puesto en ese día, sin tener que cambiar la fecha a mano. Sirve igual para hoy, para un pago futuro o para registrar algo que olvidaste.' },
-        { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'La vista Lista', text: 'En Lista cada fila dice si está Pendiente, Pagado o Recibido. El círculo de la izquierda confirma solo esa ocurrencia —clave en recurrentes— y tocar la fila abre la edición completa del movimiento.' },
+        { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'La vista Lista por semanas', text: 'La Lista se ordena por Semana 1, 2, 3 y 4 —o 5 si el mes la trae—, de lunes a domingo. A la derecha de cada semana ves cuánto entró en verde y cuánto salió en rojo esa semana. Toca una semana para desplegarla o cerrarla: adentro, cada día muestra su total de ingresos y gastos y sus movimientos. La semana actual se abre sola al entrar, y si buscas o filtras, se abren las semanas con resultados.' },
+        { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'Cada movimiento en la Lista', text: 'Cada fila dice si está Pendiente, Pagado o Recibido. El círculo de la izquierda confirma solo esa ocurrencia —clave en recurrentes— y tocar la fila abre la edición completa del movimiento.' },
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-expense', up: 1, place: 'bottom', title: 'Gasto o Ingreso', text: 'Al registrar, primero elige Gasto o Ingreso. Justo debajo está la casilla de confirmación: márcala si ya lo pagaste o ya lo recibiste; si es un plan futuro, déjala sin marcar y quedará Pendiente.' },
         { tab: 'calendar', prep: 'txNew', sel: '#tx-title', title: 'Concepto y monto', text: 'Escribe un concepto claro, por ejemplo «Súper», «Nómina» o «Pago tarjeta Nu», y el monto en pesos. Un buen concepto hace que luego encuentres el movimiento con el buscador.' },
         { tab: 'calendar', prep: 'txNew', find: 'Cuenta o Tarjeta', title: 'Cuenta y categoría', text: 'Elige de dónde sale o a dónde entra el dinero: una cuenta de débito/efectivo o una tarjeta de crédito. Después elige la categoría; eso alimenta el Resumen de gastos por categoría.' },
@@ -8635,6 +8712,7 @@
       setCalendarMode,
       onCalendarSearchInput,
       toggleFinoraFilters,
+      toggleFinoraWeek,
       setFinoraTxFilter,
       clearFinoraTxFilters,
       setCategoryBudget,
