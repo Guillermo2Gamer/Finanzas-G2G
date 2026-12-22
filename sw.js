@@ -1,9 +1,15 @@
 // FINORA IA — Service Worker real (push + caché).
 // Antes el SW se creaba como Blob en tiempo de ejecución, lo que no permite
 // recibir Web Push ni instalar la PWA de forma fiable.
-const CACHE_NAME = 'finora-ia-cache-v2';
+const CACHE_NAME = 'finora-ia-cache-v3';
 
-self.addEventListener('install', (e) => { self.skipWaiting(); });
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  // Precarga del cascaron (index trae iconos incrustados): abre offline.
+  e.waitUntil(caches.open(CACHE_NAME).then((cache) =>
+    Promise.allSettled(['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'].map((u) => cache.add(u)))
+  ).catch(() => {}));
+});
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {

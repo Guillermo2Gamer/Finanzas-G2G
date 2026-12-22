@@ -404,3 +404,15 @@ test('lista por semanas: lunes-domingo, totales semana/día, actual abierta', ()
   assert.ok(all.includes('Uber'), 'con búsqueda/filtros se abren semanas con resultados');
   assert.ok(html.includes('toggleFinoraWeek(2026, 11, 3)'));
 });
+
+test('iconos locales sin CDN: subconjunto incrustado con fallback', () => {
+  assert.doesNotMatch(html, /unpkg\.com\/lucide|cdn\.jsdelivr\.net\/npm\/lucide/);
+  assert.match(html, /FINORA iconos locales/);
+  assert.match(html, /window\.lucide = \{ createIcons:/);
+  assert.match(html, /MutationObserver/);
+  // Iconos dinamicos de la captura (Lista por semanas) y catalogo
+  for (const name of ['check','circle','square','wallet','credit-card','utensils','car','home','landmark','gift','zap','briefcase','shopping-cart','piggy-bank','dollar-sign','heart','plane']) {
+    assert.ok(html.includes(`"${name}":[[`), `icono incrustado ${name}`);
+  }
+  assert.match(html, /ICONS\[name\] \|\| ICONS\[FALLBACK\]/);
+});
