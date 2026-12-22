@@ -1,0 +1,35 @@
+name: FINORA pruebas (calidad)
+
+# Fase 5: suite automática antes de publicar. Para activarla, copia este
+# archivo a .github/workflows/finora-tests.yml en la web de GitHub
+# (la app de Muse no tiene permiso de workflows).
+# Corre en cada push/PR que toque index.html o tools/, sin secretos:
+# las pruebas extraen funciones reales de index.html y usan stubs.
+
+on:
+  push:
+    paths:
+      - "index.html"
+      - "tools/**"
+  pull_request:
+    paths:
+      - "index.html"
+      - "tools/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Pruebas FINORA (guardar/editar, login, filtros, presupuesto, duplicados, Me alcanza, navegación)
+        run: node --test tools/finora.test.mjs
+      - name: Pruebas del emisor push
+        run: node --test tools/push-sender.test.mjs

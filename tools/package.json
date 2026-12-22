@@ -1,1 +1,16 @@
-{"dependencies":{"firebase-admin":"^13.0.0","web-push":"^3.6.7"},"engines":{"node":">=20"},"name":"finora-push-sender","private":true,"type":"module"}
+{
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "web-push": "^3.6.7"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "finora-push-sender",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test finora.test.mjs push-sender.test.mjs",
+    "test:finora": "node --test finora.test.mjs"
+  }
+}

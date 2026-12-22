@@ -1,0 +1,357 @@
+// FINORA — suite de calidad (Fase 5)
+// Extrae funciones REALES de index.html (sin copiarlas) y las prueba con
+// stubs de DOM/estado. Si un cambio futuro rompe guardar/editar, el login,
+// filtros, presupuesto, duplicados, ¿Me alcanza? o la navegación por
+// dispositivo, esta suite truena antes de publicar.
+//
+// Uso:  node --test tools/finora.test.mjs
+//   o:  cd tools && npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import vm from 'node:vm';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const html = readFileSync(join(here, '..', 'index.html'), 'utf8');
+
+// --- Extracción de funciones reales por balanceo de llaves ---
+function extractFunction(name) {
+  const re = new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`);
+  const m = re.exec(html);
+  assert.ok(m, `No se encontró la función ${name} en index.html`);
+  const start = m.index;
+  let i = html.indexOf('{', start);
+  // Pila: 'code' | 'tpl' | comilla. En template, ${ entra a code con marca.
+  const stack = [{mode:'code'}];
+  let depth = 0, esc = false, inLine = false, inBlock = false, started = false;
+  for (; i < html.length; i++) {
+    const c = html[i], n = html[i + 1], frame = stack[stack.length - 1], top = frame.mode;
+    if (inLine) { if (c === '\n') inLine = false; continue; }
+    if (inBlock) { if (c === '*' && n === '/') { inBlock = false; i++; } continue; }
+    if (top === "'" || top === '"') {
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === top) stack.pop();
+      continue;
+    }
+    if (top === 'tpl') {
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === '`') { stack.pop(); continue; }
+      if (c === '$' && n === '{') { stack.push({mode:'tplExpr', d:1}); i++; continue; }
+      continue;
+    }
+    // code o tplExpr
+    if (c === '/' && n === '/') { inLine = true; i++; continue; }
+    if (c === '/' && n === '*') { inBlock = true; i++; continue; }
+    if (c === '/') { // literal regex: saltarlo (puede traer comillas/llaves)
+      let j = i - 1; while (j >= start && /\s/.test(html[j])) j--;
+      const prev = html[j] || '';
+      if ('(=,:[!&|?{};'.includes(prev) || html.slice(Math.max(start, j - 5), j + 1).includes('return')) {
+        let inClass = false, e2 = false;
+        for (i++; i < html.length; i++) {
+          const d = html[i];
+          if (e2) { e2 = false; continue; }
+          if (d === '\\') { e2 = true; continue; }
+          if (d === '[') inClass = true;
+          else if (d === ']') inClass = false;
+          else if (d === '/' && !inClass) break;
+          else if (d === '\n') break;
+        }
+        continue;
+      }
+    }
+    if (c === "'" || c === '"') { stack.push({mode:c}); continue; }
+    if (c === '`') { stack.push({mode:'tpl'}); continue; }
+    if (c === '{') { if (top === 'tplExpr') frame.d++; else { depth++; started = true; } continue; }
+    if (c === '}') {
+      if (top === 'tplExpr') { frame.d--; if (frame.d === 0) stack.pop(); continue; }
+      depth--;
+      if (started && depth === 0) return html.slice(start, i + 1);
+    }
+  }
+  throw new Error(`Llaves desbalanceadas extrayendo ${name}`);
+}
+
+function extractConst(name) {
+  const idx = html.indexOf(`const ${name} =`);
+  assert.ok(idx >= 0, `No se encontró const ${name}`);
+  let i = html.indexOf('[', idx), depth = 0, inStr = null, esc = false;
+  for (; i < html.length; i++) {
+    const c = html[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === inStr) inStr = null; continue; }
+    if (c === "'" || c === '"' || c === '`') { inStr = c; continue; }
+    if (c === '[' || c === '{') depth++;
+    else if (c === ']' || c === '}') { depth--; if (depth === 0) return html.slice(idx, i + 1) + ';'; }
+  }
+  throw new Error(`No se pudo extraer const ${name}`);
+}
+
+const FUNCTIONS = [
+  'escapeHTML', 'formatCurrency', 'parseLocalDate', 'getOccurrenceKey',
+  'isOccurrenceConfirmed', 'isWithinRecurrenceLimit', 'getNthWeekdayOfMonth',
+  'getMonthlyWeekdayOccurrenceIndex', 'getMonthOccurrences',
+  'finoraValidSplits', 'finoraSplitAccountName', 'finoraTxAccountLabel',
+  'finoraNormText', 'finoraAccountKind', 'finoraIsValesAccount',
+  'finoraDateStrOf', 'finoraOccurrencesBetween', 'finoraIsCardPaymentOcc',
+  'finoraMoneyBreakdown', 'finoraNextMainIncome', 'finoraMeAlcanza',
+  'finoraAffordExpenseAmount', 'applyConfirmedFinancialDelta',
+  'normalizeCategoryBudgets', 'finoraCategoryBudget', 'finoraCategorySpent',
+  'finoraBudgetStatus', 'finoraFiltersActive', 'finoraTxMatchesFilters',
+  'finoraFiltersHtml', 'finoraDuplicateGroups', 'finoraFindDuplicateCandidates',
+  'renderCustomDropdown', 'finoraPreserveLocalUi', 'finoraCloudStatePayload',
+  'saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse',
+];
+
+function makeWorld() {
+  const fields = new Map();
+  const field = (id) => {
+    if (!fields.has(id)) fields.set(id, { id, value: '', disabled: false, textContent: '', classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+    return fields.get(id);
+  };
+  const toasts = [];
+  const sandbox = {
+    console, Date, Math, JSON, Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
+    MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
+    MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
+    TODAY_STR: '2026-12-22',
+    modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false,
+    finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
+    finoraFiltersOpen: false,
+    auth: null,
+    document: { getElementById: field, querySelectorAll: () => [] },
+    window: { confirm: () => true },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    showToast: (msg, tone) => toasts.push({ msg, tone }),
+    saveState: () => { sandbox.__saved = (sandbox.__saved || 0) + 1; },
+    closeModal: () => { sandbox.__closed = true; },
+    renderAll: () => { sandbox.__rendered = true; },
+    renderMainView: () => {},
+    finoraIsDemoActive: () => false,
+    GoogleAuthProvider: class {},
+    signInWithPopup: async () => {},
+    appState: {
+      activeTab: 'calendar', calendarMode: 'grid', calendarSearch: '',
+      selectedYear: 2026, selectedMonth: 11, geminiApiKey: 'secreto-local',
+      debitAccounts: [
+        { id: 'mp', name: 'Mercado Pago', balance: 1000 },
+        { id: 'efe', name: 'Efectivo', balance: 1800 },
+        { id: 'des', name: 'Despensa', balance: 500 },
+      ],
+      creditCards: [{ id: 'nu', name: 'Nu', used: 200, limit: 4600 }],
+      categories: [
+        { id: 'comida', name: 'Comida', type: 'expense' },
+        { id: 'nomina', name: 'Nómina', type: 'income' },
+        { id: 'tarjetas', name: 'Pago de Tarjetas', type: 'expense' },
+      ],
+      transactions: [], confirmedOccurrences: {}, categoryBudgets: {},
+    },
+    __fields: fields, __toasts: toasts,
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_TUTORIALS') +
+    '\n;globalThis.__api = { ' + FUNCTIONS.join(', ') + ', FINORA_TUTORIALS };';
+  vm.runInContext(code, sandbox);
+  return { ...sandbox.__api, sandbox, appState: sandbox.appState, fields, toasts };
+}
+const ev = { preventDefault() {} };
+function setForm(w, vals) {
+  for (const [id, v] of Object.entries(vals)) {
+    if (!w.fields.has(id)) w.fields.set(id, { id, value: '', disabled: false });
+    w.fields.get(id).value = v; w.fields.get(id).disabled = false;
+  }
+}
+const baseForm = {
+  'btn-save-tx': '', 'tx-title': 'Comida', 'tx-amount': '100', 'tx-account': 'debit:mp',
+  'tx-category': 'comida', 'tx-frequency': 'once', 'tx-recurrence-limit': '',
+  'tx-monthly-ordinal': '1', 'tx-monthly-weekday': '5', 'tx-start-date': '2026-12-22',
+  'tx-split-account': 'credit:nu', 'tx-split-amount-1': '60', 'tx-split-amount-2': '40',
+};
+
+// --- Guardar / editar (regresión: botón Guardar cambios no hacía nada) ---
+test('guardar gasto normal descuenta saldo y persiste', () => {
+  const w = makeWorld(); setForm(w, baseForm);
+  w.saveTransactionForm(ev, null);
+  assert.equal(w.appState.transactions.length, 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 900);
+  assert.equal(w.sandbox.__saved, 1);
+});
+
+test('editar gasto normal revierte y aplica el nuevo monto', () => {
+  const w = makeWorld(); setForm(w, baseForm);
+  w.saveTransactionForm(ev, null);
+  const id = w.appState.transactions[0].id;
+  setForm(w, { ...baseForm, 'tx-amount': '200' });
+  w.saveTransactionForm(ev, id);
+  assert.equal(w.appState.transactions.length, 1);
+  assert.equal(w.appState.transactions[0].amount, 200);
+  assert.equal(w.appState.debitAccounts[0].balance, 800);
+});
+
+test('pago dividido: un movimiento, descuenta cada parte', () => {
+  const w = makeWorld(); w.sandbox.modalTxSplitEnabled = true;
+  setForm(w, baseForm);
+  w.saveTransactionForm(ev, null);
+  assert.equal(w.appState.transactions.length, 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 940); // 1000-60
+  assert.equal(w.appState.creditCards[0].used, 240);     // 200+40
+  assert.match(w.finoraTxAccountLabel(w.appState.transactions[0]), /Pago dividido/);
+});
+
+test('editar pago dividido revierte partes anteriores', () => {
+  const w = makeWorld(); w.sandbox.modalTxSplitEnabled = true;
+  setForm(w, baseForm); w.saveTransactionForm(ev, null);
+  const id = w.appState.transactions[0].id;
+  setForm(w, { ...baseForm, 'tx-split-amount-1': '30', 'tx-split-amount-2': '70' });
+  w.saveTransactionForm(ev, id);
+  assert.equal(w.appState.debitAccounts[0].balance, 970);
+  assert.equal(w.appState.creditCards[0].used, 270);
+});
+
+test('pago dividido inválido no guarda', () => {
+  const w = makeWorld(); w.sandbox.modalTxSplitEnabled = true;
+  setForm(w, { ...baseForm, 'tx-split-amount-1': '10', 'tx-split-amount-2': '10' });
+  w.saveTransactionForm(ev, null);
+  assert.equal(w.appState.transactions.length, 0);
+  assert.equal(w.appState.debitAccounts[0].balance, 1000);
+});
+
+// --- Regresión: isOccurrenceConfirmed tronaba y rompía arranque/login ---
+test('isOccurrenceConfirmed no truena con gasto confirmado', () => {
+  const w = makeWorld();
+  const tx = { id: 't1', type: 'expense', amount: 50, confirmed: true, date: '2026-12-22' };
+  assert.equal(w.isOccurrenceConfirmed(tx, '2026-12-22'), true);
+  w.appState.transactions = [tx];
+  assert.equal(w.getMonthOccurrences(2026, 11).length, 1);
+});
+
+test('login: signInWithGoogle existe y está exportado a window', () => {
+  const w = makeWorld();
+  assert.equal(typeof w.signInWithGoogle, 'function');
+  assert.match(html, /Object\.assign\(window, \{[^}]*signInWithGoogle/s);
+});
+
+// --- Filtros + selector propio sin nativos ---
+test('filtros por cuenta, categoría, monto y texto', () => {
+  const w = makeWorld();
+  const occ = { title: 'Tacos', amount: 175, accountType: 'debit', accountId: 'mp', categoryId: 'comida' };
+  assert.equal(w.finoraTxMatchesFilters(occ, 'tacos'), true);
+  w.sandbox.finoraTxFilters.account = 'credit:nu';
+  assert.equal(w.finoraTxMatchesFilters(occ, ''), false);
+  w.sandbox.finoraTxFilters = { account: '', category: 'comida', min: '100', max: '200', month: '' };
+  assert.equal(w.finoraTxMatchesFilters(occ, ''), true);
+  assert.equal(w.finoraFiltersActive(), true);
+});
+
+test('panel de filtros usa selector propio, sin select ni month nativos', () => {
+  const w = makeWorld(); w.sandbox.finoraFiltersOpen = true;
+  const out = w.finoraFiltersHtml(3);
+  assert.doesNotMatch(out, /<select/);
+  assert.doesNotMatch(out, /type="month"/);
+  for (const label of ['Cuenta', 'Categoría', 'Monto mínimo', 'Monto máximo', 'Mes', 'Todas las cuentas', 'Todas las categorías', 'Todos los meses', 'Limpiar', 'Cerrar filtros'])
+    assert.ok(out.includes(label), `falta «${label}» en filtros`);
+  assert.match(out, /role="listbox"/);
+  assert.match(out, /aria-expanded/);
+});
+
+// --- Presupuesto por categoría ---
+test('presupuesto: gastado, % y niveles 80/100', () => {
+  const w = makeWorld();
+  w.appState.categoryBudgets = w.normalizeCategoryBudgets({ comida: 200, malo: -5, cero: 0 });
+  assert.deepEqual({ ...w.appState.categoryBudgets }, { comida: 200 });
+  w.appState.transactions = [
+    { id: 'a', type: 'expense', title: 'Comida', amount: 170, categoryId: 'comida', accountType: 'debit', accountId: 'mp', date: '2026-12-10', frequency: 'once', confirmed: true },
+  ];
+  let st = w.finoraBudgetStatus('comida', 2026, 11);
+  assert.equal(st.spent, 170); assert.equal(st.pct, 85); assert.equal(st.level, 'warn');
+  w.appState.transactions[0].amount = 250;
+  st = w.finoraBudgetStatus('comida', 2026, 11);
+  assert.equal(st.level, 'over');
+});
+
+// --- Duplicados ---
+test('duplicados: grupo mismo día y candidatos ±3 días', () => {
+  const w = makeWorld();
+  w.appState.transactions = [1, 2, 3].map(i => ({
+    id: 'v' + i, type: 'expense', title: 'Vending', amount: 16, categoryId: 'comida',
+    accountType: 'debit', accountId: 'mp', date: '2026-12-21', frequency: 'once', confirmed: true,
+  }));
+  const groups = w.finoraDuplicateGroups(2026, 11);
+  assert.equal(groups.length, 1); assert.equal(groups[0].length, 3);
+  const cand = w.finoraFindDuplicateCandidates(
+    { type: 'expense', title: 'Vending', amount: 16, accountType: 'debit', accountId: 'mp', date: '2026-12-22' }, null);
+  assert.ok(cand.length >= 1);
+  const none = w.finoraFindDuplicateCandidates(
+    { type: 'expense', title: 'Otra cosa', amount: 999, accountType: 'debit', accountId: 'efe', date: '2026-12-22' }, null);
+  assert.equal(none.length, 0);
+});
+
+// --- ¿Me alcanza? ---
+test('¿Me alcanza?: vales aparte, nómina no suma al libre', () => {
+  const w = makeWorld();
+  w.appState.transactions = [
+    { id: 'n', type: 'income', title: 'Nomina', amount: 2300, categoryId: 'nomina', accountType: 'debit', accountId: 'mp', date: '2026-12-25', frequency: 'once', confirmed: false },
+    { id: 'p', type: 'expense', title: 'Pago tarjeta Nu', amount: 800, categoryId: 'tarjetas', accountType: 'debit', accountId: 'mp', date: '2026-12-24', frequency: 'once', confirmed: false },
+  ];
+  const r = w.finoraMeAlcanza(new Date(2026, 11, 22));
+  assert.equal(r.money.paraTarjetas, 2800); // 1000 mp + 1800 efectivo, sin 500 despensa
+  assert.equal(r.money.vales, 500);
+  assert.equal(r.totalSalidas, 800);
+  assert.equal(r.libre, 2000);
+  assert.equal(r.estado, 'verde');
+});
+
+// --- Navegación por dispositivo: no sube a la nube ni la nube la mueve ---
+test('payload nube excluye navegación y clave Gemini', () => {
+  const w = makeWorld();
+  const payload = w.finoraCloudStatePayload(w.appState);
+  for (const k of ['activeTab', 'calendarMode', 'calendarSearch', 'selectedYear', 'selectedMonth', 'geminiApiKey'])
+    assert.ok(!(k in payload), `${k} no debe subir a la nube`);
+});
+
+test('estado remoto en Resumen no mueve la pestaña local', () => {
+  const w = makeWorld();
+  const remote = { ...w.appState, activeTab: 'summary', calendarMode: 'list', selectedMonth: 0 };
+  const applied = w.finoraPreserveLocalUi(remote);
+  assert.equal(applied.activeTab, 'calendar');
+  assert.equal(applied.calendarMode, 'grid');
+  assert.equal(applied.selectedMonth, 11);
+});
+
+// --- Foto de ticket: parser ---
+test('parser de ticket lee JSON y rechaza basura', () => {
+  const w = makeWorld();
+  const ok = w.finoraParseTicketResponse('```json {"amount": 123.5, "title": "Super", "date": "2026-12-22", "category": "Comida"} ```');
+  assert.equal(ok.amount, 123.5); assert.equal(ok.title, 'Super');
+  assert.equal(w.finoraParseTicketResponse('sin json'), null);
+});
+
+// --- Tutoriales al estado actual ---
+test('tutoriales: 7 recorridos, funciones actuales, sin registro rápido', () => {
+  const w = makeWorld();
+  const tuts = w.FINORA_TUTORIALS;
+  assert.equal(tuts.length, 7);
+  const allText = tuts.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
+  for (const topic of ['Pago dividido', 'Foto del ticket', 'Posibles duplicados', 'Presupuesto por categoría', '¿Me alcanza?'])
+    assert.ok(allText.includes(topic), `tutorial sin «${topic}»`);
+  assert.doesNotMatch(allText, /[Rr]egistro rápido/);
+  const calendar = tuts.find(t => t.id === 'calendar');
+  const calendarText = calendar.steps.map(s => `${s.title} ${s.text}`).join(' ');
+  assert.doesNotMatch(calendarText, /¿Me alcanza\?/, '¿Me alcanza? no va en Calendario');
+  assert.match(calendarText, /selector.*FINORA|panel.*oscuro|opción azul/i, 'filtros con selector propio');
+  const summary = tuts.find(t => t.id === 'summary');
+  assert.match(summary.steps.map(s => s.text).join(' '), /solo.*Resumen|únicamente.*Resumen/i);
+  for (const t of tuts) assert.ok(t.steps.length >= 5, `${t.id} muy corto`);
+});
+
+// --- Accesibilidad / móvil (auditoría estática segura) ---
+test('accesibilidad: foco visible, aria en iconos, sin overflow-x', () => {
+  assert.match(html, /:focus-visible/);
+  assert.match(html, /overflow-x:\s*hidden/);
+  assert.match(html, /aria-label="Cerrar"/);
+  assert.match(html, /aria-label="Recordatorios y Avisos"/);
+  assert.match(html, /aria-label="Configuración"/);
+});
