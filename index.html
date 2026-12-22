@@ -7767,11 +7767,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       openModal(`
         <div class="space-y-3">
           <h3 class="text-base font-extrabold text-white">Contacto y soporte</h3>
-          <p class="text-xs text-zinc-400 leading-relaxed">Escríbenos a este correo. Puedes copiarlo o abrir Gmail para redactar tu mensaje.</p>
+          <p class="text-xs text-zinc-400 leading-relaxed">Escríbenos a este correo. Puedes copiarlo, abrir Gmail o usar tu app de correo.</p>
           <input id="finora-contact-email" type="text" readonly value="soporte.finora.ia@gmail.com" onclick="this.select()" class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-center text-sm font-bold text-white outline-none" aria-label="Correo de soporte de FINORA" />
           <button type="button" onclick="copyFinoraContactEmail()" class="w-full py-2.5 rounded-xl bg-emeraldAccent text-zinc-900 text-xs font-extrabold">Copiar correo</button>
           <a href="https://mail.google.com/mail/?view=cm&fs=1&to=soporte.finora.ia@gmail.com&su=Soporte%20FINORA%20IA" target="_blank" rel="noopener" class="block w-full py-2.5 rounded-xl bg-white text-zinc-900 text-center text-xs font-extrabold">Abrir Gmail</a>
-          <a href="mailto:soporte.finora.ia@gmail.com?subject=Soporte%20FINORA%20IA" class="block w-full py-2 rounded-xl bg-white/10 text-center text-zinc-200 text-xs font-bold">Abrir app de correo</a>
+          <button type="button" onclick="openFinoraMailApp()" class="w-full py-2.5 rounded-xl bg-white/10 text-white text-xs font-extrabold">Abrir app de correo</button>
           <button type="button" onclick="closeModal()" class="w-full py-2 rounded-xl text-zinc-400 text-xs font-bold">Cerrar</button>
         </div>`);
     }
@@ -7785,6 +7785,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           throw new Error('clipboard unavailable');
         }
         showToast('Correo copiado', 'success');
+        return true;
       } catch (_) {
         try {
           const helper = document.createElement('textarea');
@@ -7799,11 +7800,62 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           helper.remove();
           if (!copied) throw new Error('copy failed');
           showToast('Correo copiado', 'success');
+          return true;
         } catch (_) {
           if (input) { input.focus(); input.select(); input.setSelectionRange(0, email.length); }
           showToast('Mantén presionado el correo para copiarlo', 'info');
+          return false;
         }
       }
+    }
+    function openFinoraMailApp() {
+      const email = 'soporte.finora.ia@gmail.com';
+      const subject = 'Soporte FINORA IA';
+      if (!/Android/i.test(navigator.userAgent || '')) {
+        window.location.href = 'mailto:' + email + '?subject=' + encodeURIComponent(subject);
+        return;
+      }
+      // Brave/Android puede abrir mailto: en una pestaña en blanco. El intent
+      // SENDTO entrega el correo a la app elegida y, si no hay ninguna,
+      // browser_fallback_url regresa a FINORA para ofrecer copiar el correo.
+      const fallbackUrl = new URL(window.location.href);
+      fallbackUrl.searchParams.set('contacto', 'app-no-disponible');
+      fallbackUrl.hash = '';
+      const intentUrl = 'intent://' + email +
+        '#Intent;scheme=mailto;action=android.intent.action.SENDTO' +
+        ';S.android.intent.extra.SUBJECT=' + encodeURIComponent(subject) +
+        ';S.browser_fallback_url=' + encodeURIComponent(fallbackUrl.toString()) +
+        ';end';
+      let leftPage = false;
+      const markLeftPage = () => { leftPage = true; };
+      const markHidden = () => { if (document.hidden) leftPage = true; };
+      window.addEventListener('pagehide', markLeftPage, { once: true });
+      window.addEventListener('blur', markLeftPage, { once: true });
+      document.addEventListener('visibilitychange', markHidden);
+      window.location.href = intentUrl;
+      setTimeout(async () => {
+        document.removeEventListener('visibilitychange', markHidden);
+        if (!leftPage && !document.hidden) {
+          const copied = await copyFinoraContactEmail();
+          showToast(copied
+            ? 'No se abrió una app de correo; el correo quedó copiado'
+            : 'No se abrió una app de correo; copia el correo de arriba', 'info');
+        }
+      }, 2500);
+    }
+    function finoraHandleContactFallback() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('contacto') !== 'app-no-disponible') return false;
+      params.delete('contacto');
+      const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
+      try { window.history.replaceState(null, '', cleanUrl); } catch (_) {}
+      setTimeout(() => {
+        openFinoraContactModal();
+        const input = document.getElementById('finora-contact-email');
+        if (input) { input.focus(); input.select(); }
+        showToast('No se encontró una app de correo; copia el correo o abre Gmail', 'info');
+      }, 700);
+      return true;
     }
     function finoraSecuritySettingsHtml() {
       const snaps = finoraSnapshots();
@@ -8561,6 +8613,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       expandFinoraSecuritySettings,
       openFinoraContactModal,
       copyFinoraContactEmail,
+      openFinoraMailApp,
       finoraCreateManualSnapshot,
       finoraUndoLastSnapshot,
       openRestoreSnapshotConfirm,
@@ -8583,7 +8636,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       setTimeout(openFinoraConflictModal, 2500);
     }
     startNotificationWatcher();
-    setTimeout(() => maybeStartFinoraOnboarding(), 1800);
+    if (!finoraHandleContactFallback()) setTimeout(() => maybeStartFinoraOnboarding(), 1800);
   </script>
 
 <iframe ng-non-bindable="" frameborder="0" hspace="0" marginheight="0" marginwidth="0" scrolling="no" tabindex="-1" vspace="0" width="100%" aria-hidden="true" id="I0_1797025093510" name="I0_1797025093510" src="https://my-grupo-de-finanzas.firebaseapp.com/__/auth/iframe?apiKey=AIzaSyDeon1WJHtp-4wcaFBQOtSmrso9x04pL2Y&amp;appName=%5BDEFAULT%5D&amp;v=10.12.2&amp;eid=p&amp;usegapi=1&amp;jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.es.RgGbPqkP4qc.O%2Fd%3D1%2Frs%3DAHpOoo-MKCVvOjBPfekWEswN0cuMQf1MmQ%2Fm%3D__features__#id=I0_1797025093510&amp;_gfid=I0_1797025093510&amp;parent=blob%3A%2F%2F&amp;pfname=&amp;rpctoken=38393378" style="position: absolute; top: -100px; width: 1px; height: 1px;"></iframe></body></html>
