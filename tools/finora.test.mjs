@@ -106,7 +106,7 @@ const FUNCTIONS = [
   'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'cleanConceptText', 'finoraAIDuplicateCandidates',
-  'finoraAIParseActions', 'finoraAIActionSummary', 'finoraAIApplyActions',
+  'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIActionSummary', 'finoraAIApplyActions',
   'confirmPendingAIAction', 'cancelPendingAIAction', 'parseAndCreateLocalAITransaction',
   'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate',
 ];
@@ -559,5 +559,72 @@ test('IA: diagnóstico y prompt usan el mes actual, no el seleccionado', () => {
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
   for (const topic of ['Asistente IA de FINORA', 'diagnóstico siempre es del mes actual', 'Si no dices fecha, usa hoy', 'Nunca asume que ya lo recibiste o pagaste', '¿Ya lo recibiste o aún no?', 'botones Recibido/Pagado, Pendiente y Cancelar', 'vista previa antes de guardar']) {
     assert.ok(allText.includes(topic), `tutorial IA sin «${topic}»`);
+  }
+});
+
+test('IA: crear tarjeta de crédito BBVA con vista previa, sin guardar hasta confirmar', () => {
+  const w = makeWorld();
+  const reply = w.parseAndCreateLocalAITransaction('Crea una nueva tarjeta de crédito BBVA con tope límite de $2000 y me he gastado 125');
+  assert.ok(reply && reply.actionId, 'crear = vista previa con confirmación');
+  assert.match(reply.text, /vista previa/);
+  assert.match(reply.text, /BBVA/);
+  assert.match(reply.text, /\$2,000\.00/);
+  assert.match(reply.text, /usado \$125\.00/);
+  assert.match(reply.text, /disponible \$1,875\.00/);
+  assert.match(reply.text, /corte día 15/);
+  assert.match(reply.text, /pago día 20/);
+  assert.match(reply.text, /no dijiste día de corte ni día de pago/);
+  assert.equal(w.appState.creditCards.length, 2, 'nada guardado antes de confirmar');
+  w.confirmPendingAIAction();
+  assert.equal(w.appState.creditCards.length, 3);
+  const bbva = w.appState.creditCards.find(c => c.name === 'BBVA');
+  assert.ok(bbva);
+  assert.equal(bbva.limit, 2000);
+  assert.equal(bbva.used, 125);
+  assert.equal(bbva.limit - bbva.used, 1875);
+  assert.equal(bbva.cutDay, 15);
+  assert.equal(bbva.payDay, 20);
+  // No duplicar si ya existe.
+  const again = w.parseAndCreateLocalAITransaction('Crea una tarjeta de crédito BBVA con límite de $3000');
+  assert.ok(again && !again.actionId);
+  assert.match(again.text, /ya tienes una tarjeta de crédito llamada «BBVA», no la dupliqué/);
+  assert.equal(w.appState.creditCards.filter(c => c.name === 'BBVA').length, 1);
+});
+
+test('IA: crear cuenta débito y categoría con vista previa; cancelar no guarda', () => {
+  const w = makeWorld();
+  const reply = w.parseAndCreateLocalAITransaction('Crea una cuenta BBVA con saldo de $500');
+  assert.ok(reply.actionId);
+  assert.match(reply.text, /Cuenta de débito «BBVA»: saldo \$500\.00/);
+  assert.equal(w.appState.debitAccounts.length, 3);
+  w.cancelPendingAIAction();
+  assert.equal(w.appState.debitAccounts.length, 3, 'cancelar no guarda');
+
+  const cat = w.parseAndCreateLocalAITransaction('Crea una categoría de gasto Mascotas con presupuesto mensual de $800');
+  assert.ok(cat.actionId);
+  assert.match(cat.text, /Categoría de gasto «Mascotas», presupuesto mensual \$800\.00/);
+  w.confirmPendingAIAction();
+  const mascotas = w.appState.categories.find(c => c.name === 'Mascotas');
+  assert.ok(mascotas && mascotas.type === 'expense');
+  assert.equal(w.appState.categoryBudgets[mascotas.id], 800);
+
+  const dup = w.parseAndCreateLocalAITransaction('Crea una categoría de gasto Mascotas');
+  assert.match(dup.text, /ya tienes una categoría de gasto llamada «Mascotas», no la dupliqué/);
+});
+
+test('IA: crear sin límite o sin nombre da error claro, no genérico', () => {
+  const w = makeWorld();
+  const noLimit = w.parseAndCreateLocalAITransaction('Crea una tarjeta de crédito BBVA');
+  assert.ok(noLimit && !noLimit.actionId);
+  assert.match(noLimit.text, /me falta su límite/);
+  assert.doesNotMatch(noLimit.text, /No pude generar una respuesta/);
+  assert.equal(w.appState.creditCards.length, 2);
+  const withDays = w.parseAndCreateLocalAITransaction('Crea una tarjeta de crédito Banorte con límite de $5000, usado 1000, corte día 3 y pago día 13');
+  assert.match(withDays.text, /disponible \$4,000\.00/);
+  assert.match(withDays.text, /corte día 3 · pago día 13/);
+  assert.doesNotMatch(withDays.text, /no dijiste/);
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
+  for (const topic of ['crear por chat una tarjeta de crédito', 'Crea una tarjeta de crédito BBVA con límite de $2,000 y me he gastado 125', 'si ya existe una con ese nombre no la duplica']) {
+    assert.ok(allText.includes(topic), `tutorial IA crear sin «${topic}»`);
   }
 });
