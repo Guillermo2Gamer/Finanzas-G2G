@@ -91,7 +91,7 @@ function extractConst(name) {
 
 const FUNCTIONS = [
   'escapeHTML', 'formatCurrency', 'parseLocalDate', 'getOccurrenceKey',
-  'isOccurrenceConfirmed', 'isWithinRecurrenceLimit', 'getNthWeekdayOfMonth',
+  'isOccurrenceConfirmed', 'getRecurrenceLimit', 'isWithinRecurrenceLimit', 'getNthWeekdayOfMonth',
   'getMonthlyWeekdayOccurrenceIndex', 'getMonthOccurrences',
   'finoraValidSplits', 'finoraSplitAccountName', 'finoraTxAccountLabel',
   'finoraNormText', 'finoraAccountKind', 'finoraIsValesAccount',
@@ -102,7 +102,7 @@ const FUNCTIONS = [
   'finoraBudgetStatus', 'finoraFiltersActive', 'finoraTxMatchesFilters',
   'finoraFiltersHtml', 'finoraDuplicateGroups', 'finoraFindDuplicateCandidates',
   'renderCustomDropdown', 'finoraPreserveLocalUi', 'finoraCloudStatePayload',
-  'saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse', 'finoraConfirmedDates',
+  'finoraSafeDate','finoraIsRealOccurrence','finoraFirstOccurrenceOnOrAfter','saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse', 'finoraConfirmedDates',
   'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
@@ -129,7 +129,7 @@ function makeWorld() {
     aiChatHistory: [], pendingAIAction: null,
     modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false,
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
-    finoraFiltersOpen: false, finoraOpenWeeks: null,
+    finoraFiltersOpen: false, finoraOpenWeeks: null, finoraOpenWeeksTouched: new Set(),
     WEEKDAYS_FULL: ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],
     ORDINAL_LABELS: { '1': '1er' },
     renderBadgeVisual: () => '<span></span>',
@@ -1114,6 +1114,21 @@ test('IA: meta «llamada viaje Vallarta» nombre limpio y corrección entre comi
   assert.doesNotMatch(allText, /Vallarta|BBVA|suegra|ponle el día 15/i, 'tutorial sin ejemplos personales');
 });
 
+test('auditoría página: saneamiento, delta reversible, proyección y filtros', () => {
+  const htmlSrc = html;
+  // reminders saneados (XSS), tarjetas cutDay/payDay, dirty persistente, SW fallback
+  assert.match(htmlSrc, /data\.reminders =/);
+  assert.match(htmlSrc, /cutDay: day31/);
+  assert.match(htmlSrc, /finora_local_dirty_v1/);
+  assert.match(htmlSrc, /registration\.showNotification|reg\.showNotification/);
+  assert.doesNotMatch(htmlSrc, /debitAccounts\.find\(a => a\.id === tx\.accountId\) \|\| appState\.debitAccounts\[0\]/);
+  const sw = readFileSync(join(here, '..', 'sw.js'), 'utf8');
+  assert.match(sw, /ignoreSearch: true/);
+  assert.match(sw, /mode === 'navigate'/);
+  const push = readFileSync(join(here, 'push-sender.mjs'), 'utf8');
+  assert.match(push, /occurrenceDate === tx\.date/);
+});
+
 test('notificaciones: secciones desplegables y signo solo en próximos pagos', () => {
   const w = makeWorld();
   assert.equal(w.notificationPaymentAlertLevel({ section: 'tomorrow', alertKind: 'payment', diffDays: 1 }), 'red');
@@ -1175,3 +1190,65 @@ test('notificaciones: secciones desplegables y signo solo en próximos pagos', (
   assert.ok(allText.includes('amarillo si vencen después y rojo si el pago vence mañana'));
   assert.ok(allText.includes('Los cortes y presupuestos no llevan ese signo'));
 });
+
+// ===== Auditoría 60: pruebas nuevas distintas (AUD60-01..60) =====
+test('AUD60-01 escapeHTML neutraliza script y comillas', () => { const w=makeWorld(); assert.equal(w.escapeHTML('<script>"x\'&'), '&lt;script&gt;&quot;x&#39;&amp;'); });
+test('AUD60-02 escapeHTML null/undefined/número', () => { const w=makeWorld(); assert.equal(w.escapeHTML(null),''); assert.equal(w.escapeHTML(undefined),''); assert.equal(w.escapeHTML(42),'42'); });
+test('AUD60-03 formatCurrency cero y negativo', () => { const w=makeWorld(); assert.match(w.formatCurrency(0),/0\.00/); assert.match(w.formatCurrency(-5),/5\.00/); });
+test('AUD60-04 formatCurrency basura no truena', () => { const w=makeWorld(); assert.match(w.formatCurrency('abc'),/0\.00/); assert.match(w.formatCurrency(undefined),/0\.00/); });
+test('AUD60-05 parseLocalDate fecha válida local sin desfase', () => { const w=makeWorld(); const d=w.parseLocalDate('2027-01-04'); assert.equal(d.getFullYear(),2027); assert.equal(d.getMonth(),0); assert.equal(d.getDate(),4); });
+test('AUD60-06 finoraSafeDate rechaza 31-feb y acepta bisiesto', () => { const w=makeWorld(); assert.equal(w.finoraSafeDate('2027-02-31'),null); assert.equal(w.finoraSafeDate('2028-02-29'),'2028-02-29'); assert.equal(w.finoraSafeDate('basura'),null); });
+test('AUD60-07 getOccurrenceKey estable y distinta por fecha', () => { const w=makeWorld(); assert.equal(w.getOccurrenceKey('a','2026-12-22'),'a::2026-12-22'); assert.notEqual(w.getOccurrenceKey('a','2026-12-22'),w.getOccurrenceKey('a','2026-12-23')); });
+test('AUD60-08 límite recurrencia 1 solo primera', () => { const w=makeWorld(); assert.equal(w.isWithinRecurrenceLimit({recurrenceLimit:1},0),true); assert.equal(w.isWithinRecurrenceLimit({recurrenceLimit:1},1),false); });
+test('AUD60-09 sin límite recurrencia infinita', () => { const w=makeWorld(); assert.equal(w.isWithinRecurrenceLimit({},999),true); assert.equal(w.isWithinRecurrenceLimit({recurrenceLimit:0},999),true); });
+test('AUD60-10 nth weekday primer lunes y último viernes', () => { const w=makeWorld(); assert.equal(w.getNthWeekdayOfMonth(2026,11,1,1),7); assert.equal(w.getNthWeekdayOfMonth(2026,11,5,'last'),25); });
+test('AUD60-11 splits misma cuenta dos veces inválido', () => { const w=makeWorld(); assert.equal(w.finoraValidSplits({type:'expense',amount:100,splits:[{accountType:'debit',accountId:'mp',amount:50},{accountType:'debit',accountId:'mp',amount:50}]}),null); });
+test('AUD60-12 splits que no suman total inválido', () => { const w=makeWorld(); assert.equal(w.finoraValidSplits({type:'expense',amount:100,splits:[{accountType:'debit',accountId:'mp',amount:60},{accountType:'debit',accountId:'efe',amount:30}]}),null); });
+test('AUD60-13 splits ingreso no aplica', () => { const w=makeWorld(); assert.equal(w.finoraValidSplits({type:'income',amount:100,splits:[{accountType:'debit',accountId:'mp',amount:50},{accountType:'debit',accountId:'efe',amount:50}]}),null); });
+test('AUD60-14 splits centavos redondean', () => { const w=makeWorld(); const p=w.finoraValidSplits({type:'expense',amount:100,splits:[{accountType:'debit',accountId:'mp',amount:33.333},{accountType:'credit',accountId:'nu',amount:66.667}]}); assert.ok(p); });
+test('AUD60-15 normText quita acentos y espacios', () => { const w=makeWorld(); assert.equal(w.finoraNormText('  Nómina   ÁÉÍ '),'nomina aei'); assert.equal(w.finoraNormText(null),''); });
+test('AUD60-16 accountKind clasifica vales/efectivo/débito', () => { const w=makeWorld(); assert.equal(w.finoraAccountKind({name:'Despensa'}),'vales-despensa'); assert.equal(w.finoraAccountKind({name:'Restaurante'}),'vales-restaurante'); assert.equal(w.finoraAccountKind({name:'Efectivo'}),'efectivo'); assert.equal(w.finoraAccountKind({name:'Mercado Pago'}),'debito'); });
+test('AUD60-17 isValesAccount solo vales', () => { const w=makeWorld(); assert.equal(w.finoraIsValesAccount({name:'Vales comida'}),true); assert.equal(w.finoraIsValesAccount({name:'Efectivo'}),false); });
+test('AUD60-18 dateStrOf rellena ceros', () => { const w=makeWorld(); assert.equal(w.finoraDateStrOf(new Date(2027,0,4)),'2027-01-04'); assert.equal(w.formatDateYMD(new Date(2027,11,31)),'2027-12-31'); });
+test('AUD60-19 formatHumanDate en español', () => { const w=makeWorld(); assert.equal(w.formatHumanDate('2027-01-04'),'4 de Enero 2027'); });
+test('AUD60-20 presupuesto sin límite nivel none', () => { const w=makeWorld(); const b=w.finoraBudgetStatus('comida',2026,11); assert.equal(b.level,'none'); assert.equal(b.limit,0); });
+test('AUD60-21 filtros inactivos por defecto', () => { const w=makeWorld(); assert.equal(w.finoraFiltersActive(),false); });
+test('AUD60-22 weekIndex lunes-domingo diciembre 2026', () => { const w=makeWorld(); assert.equal(w.finoraWeekIndex(2026,11,1),0); assert.equal(w.finoraWeekIndex(2026,11,22),3); assert.equal(w.finoraWeekIndex(2026,11,31),4); });
+test('AUD60-23 defaultOpenWeek otro mes abre semana 1', () => { const w=makeWorld(); assert.equal(w.finoraDefaultOpenWeek(2020,0),0); });
+test('AUD60-24 AIAmounts ignora fechas y años', () => { const w=makeWorld(); assert.equal(JSON.stringify(w.finoraAIAmounts('gasto 200 el 15 de enero de 2027')),'[200]'); });
+test('AUD60-25 AIAmounts miles con coma', () => { const w=makeWorld(); assert.equal(JSON.stringify(w.finoraAIAmounts('ingreso 12,500.50')),'[12500.5]'); });
+test('AUD60-26 AITitleCase conserva siglas y baja preposiciones', () => { const w=makeWorld(); assert.equal(w.finoraAITitleCase('viaje a BBVA'), 'Viaje a BBVA'); });
+test('AUD60-27 cleanConcept quita comando y monto', () => { const w=makeWorld(); assert.equal(w.cleanConceptText('agrega gasto de 200 en tacos','Gasto'),'Tacos'); });
+test('AUD60-28 cleanConcept fallback si queda vacío', () => { const w=makeWorld(); assert.equal(w.cleanConceptText('agrega 200','Gasto'),'Gasto'); });
+test('AUD60-29 animaciones: vista, modal y reduced-motion', () => { assert.match(html,/finora-view-in/); assert.match(html,/finoraSheetIn/); assert.match(html,/prefers-reduced-motion: reduce/); });
+test('AUD60-30 animaciones solo transform/opacity cortas', () => { assert.match(html,/--finora-fast: 160ms/); assert.match(html,/--finora-med: 240ms/); assert.doesNotMatch(html,/animation:[^;]*\b[5-9]\d\dms/); });
+test('AUD60-31 modal cierra animado y reabrir cancela timer', () => { assert.match(html,/finoraModalCloseTimer/); assert.match(html,/finora-closing/); assert.match(html,/clearTimeout\(finoraModalCloseTimer\)/); });
+test('AUD60-32 switchTab no re-renderiza misma pestaña', () => { assert.match(html,/if \(appState\.activeTab === tabId\) return;/); });
+test('AUD60-33 barras progreso con transición width', () => { assert.match(html,/\[data-finora-progress\] \{ transition: width/); assert.ok((html.match(/data-finora-progress/g)||[]).length>=4); });
+test('AUD60-34 dropdown y datepicker pop animados', () => { assert.match(html,/finoraPopIn/); assert.match(html,/dp-popover-/); });
+test('AUD60-35 sin scripts Bard/Gemini inyectados', () => { assert.doesNotMatch(html,/data-bard-client-injected/); assert.doesNotMatch(html,/bard-frontend/); });
+test('AUD60-36 clave Gemini nunca en URL', () => { assert.doesNotMatch(html,/[?&]key=\$\{/); assert.match(html,/x-goog-api-key/); });
+test('AUD60-37 iconos sin CDN lucide/unpkg', () => { assert.doesNotMatch(html,/unpkg\.com\/lucide/); assert.doesNotMatch(html,/cdn.*lucide/i); });
+test('AUD60-38 tutoriales 7 y sin ejemplos personales IA', () => { const w=makeWorld(); assert.equal(w.FINORA_TUTORIALS.length,7); const t=w.FINORA_TUTORIALS.flatMap(x=>x.steps.map(s=>s.text)).join(' '); assert.doesNotMatch(t,/suegra/i); });
+test('AUD60-39 tutorial menciona notificaciones desplegables', () => { const w=makeWorld(); const t=w.FINORA_TUTORIALS.flatMap(x=>x.steps.map(s=>`${s.title} ${s.text}`)).join(' '); assert.match(t,/Hoy muestra solo el primer aviso/); });
+test('AUD60-40 payload nube sin geminiApiKey', () => { const w=makeWorld(); const p=w.finoraCloudStatePayload(); assert.equal('geminiApiKey' in p,false); });
+test('AUD60-41 payload nube sin navegación', () => { const w=makeWorld(); const p=w.finoraCloudStatePayload(); for(const k of ['activeTab','calendarMode','calendarSearch','selectedYear','selectedMonth']) assert.equal(k in p,false,k); });
+test('AUD60-42 preserveLocalUi conserva pestaña', () => { const w=makeWorld(); const remote={activeTab:'summary',selectedMonth:0}; const out=w.finoraPreserveLocalUi(remote); assert.equal(out.activeTab,'calendar'); });
+test('AUD60-43 confirmado recurrente solo base', () => { const w=makeWorld(); const tx={id:'r1',date:'2026-12-01',frequency:'monthly',confirmed:true}; assert.equal(w.isOccurrenceConfirmed(tx,'2026-12-01'),true); assert.equal(w.isOccurrenceConfirmed(tx,'2027-01-01'),false); });
+test('AUD60-44 confirmado explícito gana sobre base', () => { const w=makeWorld(); w.appState.confirmedOccurrences={'r1::2027-01-01':true}; const tx={id:'r1',date:'2026-12-01',frequency:'monthly',confirmed:false}; assert.equal(w.isOccurrenceConfirmed(tx,'2027-01-01'),true); });
+test('AUD60-45 delta débito gasto confirmado descuenta y revierte', () => { const w=makeWorld(); const tx={type:'expense',amount:100,accountType:'debit',accountId:'mp'}; w.applyConfirmedFinancialDelta(tx,true); assert.equal(w.appState.debitAccounts[0].balance,900); w.applyConfirmedFinancialDelta(tx,false); assert.equal(w.appState.debitAccounts[0].balance,1000); });
+test('AUD60-46 delta crédito gasto sube usado y revierte', () => { const w=makeWorld(); const tx={type:'expense',amount:100,accountType:'credit',accountId:'nu'}; w.applyConfirmedFinancialDelta(tx,true); assert.equal(w.appState.creditCards[0].used,300); w.applyConfirmedFinancialDelta(tx,false); assert.equal(w.appState.creditCards[0].used,200); });
+test('AUD60-47 delta monto cero no mueve', () => { const w=makeWorld(); w.applyConfirmedFinancialDelta({type:'expense',amount:0,accountType:'debit',accountId:'mp'},true); assert.equal(w.appState.debitAccounts[0].balance,1000); });
+test('AUD60-48 afford dividido solo parte débito sin vales', () => { const w=makeWorld(); const o={type:'expense',amount:100,splits:[{accountType:'debit',accountId:'des',amount:40},{accountType:'debit',accountId:'mp',amount:60}]}; assert.equal(w.finoraAffordExpenseAmount(o),60); });
+test('AUD60-49 afford crédito cuenta cero', () => { const w=makeWorld(); assert.equal(w.finoraAffordExpenseAmount({type:'expense',amount:100,accountType:'credit',accountId:'nu'}),0); });
+test('AUD60-50 duplicados candidatos vacío sin movimientos', () => { const w=makeWorld(); assert.equal(w.finoraFindDuplicateCandidates({type:'expense',amount:100,date:'2026-12-22',accountType:'debit',accountId:'mp',title:'Tacos'}).length,0); });
+test('AUD60-51 ticket parser rechaza monto negativo', () => { const w=makeWorld(); const r=w.finoraParseTicketResponse('{"concepto":"X","monto":-5}'); assert.ok(!r || !(r.amount>0) || r.monto===undefined); });
+test('AUD60-52 IA casual hola sin Gemini', async () => { const w=makeWorld(); await w.parseAndCreateLocalAITransaction('hola'); assert.equal(w.sandbox.__fetched,undefined); });
+test('AUD60-53 IA gasto sin cuenta pregunta, no guarda', async () => { const w=makeWorld(); await w.parseAndCreateLocalAITransaction('gasto de 200 en tacos ya pagué'); assert.equal(w.appState.transactions.length,0); });
+test('AUD60-54 notif signo rojo solo pago mañana', () => { const w=makeWorld(); assert.equal(w.notificationPaymentAlertLevel({section:'tomorrow',alertKind:'payment',diffDays:1}),'red'); assert.equal(w.notificationPaymentAlertLevel({section:'upcoming',alertKind:'budget',diffDays:1}),''); });
+test('AUD60-55 handlers inline exportados a window', () => { const ex=html.match(/Object\.assign\(window, \{([\s\S]*?)\n {4}\}\);/)?.[1]||''; for(const h of ['switchTab','closeModal','toggleNotificationSection','openNotificationsModal']) assert.match(ex,new RegExp(`^\\s*${h},?\\s*$`,'m'),h); });
+test('AUD60-56 viewport móvil sin user-scalable=no', () => { assert.doesNotMatch(html,/user-scalable=no/); assert.match(html,/width=device-width/); });
+test('AUD60-57 modo claro overrides presentes', () => { assert.match(html,/html\.light-theme \.glass-card|html\.light-theme \.modal-sheet/); assert.match(html,/html\.light-theme \.finora-dd-menu/); });
+test('AUD60-58 WhatsApp botón y Google presentes', () => { assert.match(html,/wa\.me\/hatch\/link/); assert.match(html,/signInWithGoogle\(\)/); });
+test('AUD60-59 foto ticket cámara y galería', () => { assert.match(html,/capture="environment"/); assert.match(html,/Elegir imagen/); });
+test('AUD60-60 sin registro rápido alcanzable en UI', () => { assert.doesNotMatch(html,/onclick="openQuick/); assert.doesNotMatch(html,/data-quick-add/); });

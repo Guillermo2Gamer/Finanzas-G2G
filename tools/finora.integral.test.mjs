@@ -103,7 +103,7 @@ const FUNCTIONS = [
   'finoraBudgetStatus', 'finoraFiltersActive', 'finoraTxMatchesFilters',
   'finoraFiltersHtml', 'finoraDuplicateGroups', 'finoraFindDuplicateCandidates',
   'renderCustomDropdown', 'finoraPreserveLocalUi', 'finoraCloudStatePayload',
-  'saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse',
+  'finoraIsRealOccurrence','finoraFirstOccurrenceOnOrAfter','saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse',
   'finoraConfirmedDates', 'deleteTransaction', 'toggleOccurrenceConfirmation',
   'finoraSanitizeCollections', 'mergeWithDefaults', 'createDefaultState', 'getRecurrenceLimit',
   'finoraSafeId', 'finoraSafeColor', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSafeDate',

@@ -91,7 +91,7 @@ function isOccurrenceConfirmed(state, tx, occurrenceDate) {
   const map = state.confirmedOccurrences || {};
   const key = `${tx.id}::${occurrenceDate}`;
   if (key in map) return Boolean(map[key]);
-  return Boolean(tx.confirmed);
+  return Boolean(tx.confirmed) && ((tx.frequency || 'once') === 'once' || occurrenceDate === tx.date);
 }
 export function getMonthOccurrences(state, year, month) {
   const results = [];

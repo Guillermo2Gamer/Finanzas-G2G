@@ -1,7 +1,7 @@
 // FINORA IA — Service Worker real (push + caché).
 // Antes el SW se creaba como Blob en tiempo de ejecución, lo que no permite
 // recibir Web Push ni instalar la PWA de forma fiable.
-const CACHE_NAME = 'finora-ia-cache-v3';
+const CACHE_NAME = 'finora-ia-cache-v4';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -33,7 +33,15 @@ self.addEventListener('fetch', (e) => {
         caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy)).catch(() => {});
       }
       return res;
-    }).catch(() => caches.match(e.request))
+    }).catch(async () => {
+      const hit = await caches.match(e.request, { ignoreSearch: true });
+      if (hit) return hit;
+      if (e.request.mode === 'navigate') {
+        const shell = await caches.match('index.html', { ignoreSearch: true }) || await caches.match('./', { ignoreSearch: true });
+        if (shell) return shell;
+      }
+      return Response.error();
+    })
   );
 });
 
@@ -62,6 +70,7 @@ self.addEventListener('notificationclick', (e) => {
     const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {
       if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
+        if ('navigate' in client && client.url !== targetUrl) { try { await client.navigate(targetUrl); } catch (_) {} }
         return client.focus();
       }
     }

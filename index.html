@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es" class="dark"><head><script>try { if (!localStorage.getItem('finora_ia_state_v1')) { localStorage.setItem('finora_ia_state_v1', "{\"profileName\":\"FINORA IA\",\"avatarImage\":\"\",\"themeMode\":\"dark\",\"bgImage\":\"\",\"bgBloomMode\":\"none\",\"startDate\":\"2026-12-01\",\"selectedYear\":2026,\"selectedMonth\":11,\"activeTab\":\"calendar\",\"calendarMode\":\"grid\",\"calendarSearch\":\"\",\"donutMode\":\"debit\",\"geminiApiKey\":\"\",\"debitAccounts\":[{\"id\":\"acc-default\",\"name\":\"Cuenta Principal\",\"balance\":0,\"annualYield\":0,\"color\":\"#5B9BF3\",\"icon\":\"landmark\",\"customEmoji\":\"\",\"customImage\":\"\"}],\"creditCards\":[],\"categories\":[{\"id\":\"cat-nomina\",\"name\":\"Nómina / Sueldo\",\"type\":\"income\",\"color\":\"#22C55E\",\"icon\":\"briefcase\",\"customEmoji\":\"\",\"customImage\":\"\"},{\"id\":\"cat-super\",\"name\":\"Despensa y Súper\",\"type\":\"expense\",\"color\":\"#EF4444\",\"icon\":\"shopping-cart\",\"customEmoji\":\"\",\"customImage\":\"\"},{\"id\":\"cat-comida\",\"name\":\"Comida\",\"type\":\"expense\",\"color\":\"#F59E0B\",\"icon\":\"utensils\",\"customEmoji\":\"\",\"customImage\":\"\"},{\"id\":\"cat-hogar\",\"name\":\"Servicios y Hogar\",\"type\":\"expense\",\"color\":\"#A855F7\",\"icon\":\"zap\",\"customEmoji\":\"\",\"customImage\":\"\"},{\"id\":\"cat-transporte\",\"name\":\"Transporte\",\"type\":\"expense\",\"color\":\"#06B6D4\",\"icon\":\"car\",\"customEmoji\":\"\",\"customImage\":\"\"},{\"id\":\"cat-tarjetas\",\"name\":\"Pago de Tarjetas\",\"type\":\"expense\",\"color\":\"#EC4899\",\"icon\":\"credit-card\",\"customEmoji\":\"\",\"customImage\":\"\"}],\"transactions\":[],\"confirmedOccurrences\":{},\"goals\":[],\"reminders\":[],\"notificationsEnabled\":false,\"lastNotifiedDate\":\"\",\"lastUpdated\":1797025092852}"); } } catch(e) {}</script>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0A0B0F">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -216,6 +216,38 @@
       to { opacity: 1; transform: translateY(0); }
     }
     .animate-fade-up { animation: fadeUp 0.22s ease-out forwards; }
+    /* Animaciones fluidas FINORA: cortas, solo transform/opacity (GPU), sin marear */
+    :root { color-scheme: dark; --finora-ease: cubic-bezier(0.22, 1, 0.36, 1); --finora-fast: 160ms; --finora-med: 240ms; }
+    html { scroll-behavior: smooth; }
+    body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+    @keyframes finoraViewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .finora-view-in { animation: finoraViewIn var(--finora-med) var(--finora-ease) both; }
+    @keyframes finoraSheetIn { from { opacity: 0; transform: translateY(18px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes finoraBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+    #modal-backdrop.finora-open { animation: finoraBackdropIn var(--finora-fast) ease-out both; }
+    #modal-backdrop.finora-open #modal-box { animation: finoraSheetIn var(--finora-med) var(--finora-ease) both; }
+    #modal-backdrop.finora-closing { opacity: 0; transition: opacity var(--finora-fast) ease-in; }
+    #modal-backdrop.finora-closing #modal-box { transform: translateY(12px); opacity: 0; transition: transform var(--finora-fast) ease-in, opacity var(--finora-fast) ease-in; }
+    @keyframes finoraPopIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .finora-dd-menu:not(.hidden), [id^="dp-popover-"]:not(.hidden) { animation: finoraPopIn var(--finora-fast) var(--finora-ease) both; transform-origin: top center; }
+    .nav-btn { transition: background-color var(--finora-med) ease, color var(--finora-fast) ease, border-color var(--finora-med) ease, transform var(--finora-fast) ease; will-change: transform; }
+    .nav-btn:active { transform: scale(0.96); }
+    button { transition: transform var(--finora-fast) ease, background-color var(--finora-fast) ease, color var(--finora-fast) ease, border-color var(--finora-fast) ease, opacity var(--finora-fast) ease; }
+    button:active { transform: scale(0.98); }
+    .glass-card, .glass-pill, .modal-sheet { transition: background-color var(--finora-med) ease, border-color var(--finora-med) ease, box-shadow var(--finora-med) ease; }
+    [data-finora-progress] { transition: width 480ms var(--finora-ease); }
+    .finora-chevron { transition: transform var(--finora-med) var(--finora-ease); }
+    .finora-expand-in { animation: finoraViewIn var(--finora-med) var(--finora-ease) both; }
+    #toast-container > div { will-change: transform, opacity; }
+    html.light-theme { color-scheme: light; }
+    #bottom-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
+    @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
+    html.light-theme .bg-electricBlue.text-white, html.light-theme .bg-gradient-to-br.text-white, html.light-theme .bg-gradient-to-r.text-white { color: #FFFFFF !important; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+
     /* Fase 5: accesibilidad y móvil */
     :focus-visible { outline: 2px solid #5B9BF3; outline-offset: 2px; border-radius: 8px; }
     html:not(.light-theme) .text-zinc-500 { color: #A8A8B3; }
@@ -232,7 +264,7 @@
   <div id="custom-bg-layer" class="fixed inset-0 -z-10 bg-cover bg-center opacity-45 pointer-events-none hidden"></div>
 
   <!-- Toast de notificaciones -->
-  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[90] flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
+  <div id="toast-container" aria-live="polite" class="fixed top-4 left-1/2 -translate-x-1/2 z-[90] flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
 
   <!-- Encabezado principal -->
   <header id="app-header" class="max-w-2xl mx-auto px-3.5 pt-3.5 pb-2">
@@ -1528,7 +1560,7 @@
           </div>
           <div class="relative flex-1 min-w-[160px] max-w-xs">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="search" aria-hidden="true" class="lucide lucide-search w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
-            <input type="text" value="" oninput="onCalendarSearchInput(this.value)" placeholder="Buscar movimiento..." class="glass-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs">
+            id="calendar-search-input" <input type="text" value="" oninput="onCalendarSearchInput(this.value)" placeholder="Buscar movimiento..." class="glass-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs">
           </div>
         </div>
       
@@ -1806,7 +1838,7 @@
 
   <!-- Modal universal -->
   <div id="modal-backdrop" onclick="if(event.target === this) closeModal()" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md items-end sm:items-center justify-center p-2 sm:p-4 hidden">
-    <div id="modal-box" class="modal-sheet w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto animate-fade-up relative">
+    <div id="modal-box" role="dialog" aria-modal="true" class="modal-sheet w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 max-h-[90dvh] overflow-y-auto relative">
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-base font-extrabold text-white">Configuración</h3>
           <button type="button" onclick="closeModal()" aria-label="Cerrar" class="p-2.5 rounded-xl bg-white/5 text-zinc-400"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" aria-hidden="true" class="lucide lucide-x w-4 h-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
@@ -1824,7 +1856,7 @@
 
           <div class="glass-pill rounded-2xl p-3 space-y-2">
             <div class="text-xs font-bold text-white">Imagen de Fondo Personalizada</div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <label class="flex-1 py-2 px-3 rounded-xl bg-white/10 text-center text-xs font-semibold text-white cursor-pointer">
                 Subir imagen
                 <input type="file" accept="image/*" onchange="handleThemeBgImageFile(event)" class="hidden">
@@ -1889,7 +1921,7 @@
     let finoraCloudBaseKnown = false;
     let finoraCloudReady = false;
     let finoraCloudPaused = false;
-    let finoraLocalDirty = false;
+    let finoraLocalDirty = (() => { try { return localStorage.getItem('finora_local_dirty_v1') === '1'; } catch (_) { return false; } })();
     let finoraLocalRevision = 0;
     let finoraLastWrittenVersion = -1;
     let finoraCloudWriteTimer = null;
@@ -2041,9 +2073,10 @@
           color: finoraSafeColor(x.color), icon: finoraSafeIcon(x.icon),
           customImage: finoraSafeImage(x.customImage), ...extra(x) }));
       data.debitAccounts = cleanNamed(data.debitAccounts, 'acc', x => ({ balance: num(x.balance), annualYield: Math.min(100, Math.max(0, num(x.annualYield))) }));
+      const day31 = v => Math.min(31, Math.max(1, Math.round(num(v, 1)) || 1));
       data.creditCards = cleanNamed(data.creditCards, 'card', x => ({ used: num(x.used), limit: Math.max(0, num(x.limit)),
-        cutoffDay: Math.min(31, Math.max(1, Math.round(num(x.cutoffDay, 1)) || 1)),
-        paymentDay: Math.min(31, Math.max(1, Math.round(num(x.paymentDay, 1)) || 1)) }));
+        cutDay: day31(x.cutDay ?? x.cutoffDay), payDay: day31(x.payDay ?? x.paymentDay),
+        cutoffDay: day31(x.cutDay ?? x.cutoffDay), paymentDay: day31(x.payDay ?? x.paymentDay) }));
       data.categories = cleanNamed(data.categories, 'cat', x => ({ type: x.type === 'income' ? 'income' : 'expense' }));
       const freqs = ['once','weekly','biweekly','monthly','monthly_weekday'];
       data.transactions = (Array.isArray(data.transactions) ? data.transactions : [])
@@ -2056,10 +2089,43 @@
           accountId: finoraSafeId(x.accountId, ''),
           categoryId: finoraSafeId(x.categoryId, ''),
           frequency: freqs.includes(x.frequency) ? x.frequency : 'once',
+          recurrenceLimit: (Number.isInteger(Number(x.recurrenceLimit)) && Number(x.recurrenceLimit) >= 1) ? Number(x.recurrenceLimit) : null,
+          monthlyOrdinal: ['1','2','3','4','last'].includes(String(x.monthlyOrdinal)) ? String(x.monthlyOrdinal) : '1',
+          monthlyWeekday: (Number.isInteger(Number(x.monthlyWeekday)) && Number(x.monthlyWeekday) >= 0 && Number(x.monthlyWeekday) <= 6) ? Number(x.monthlyWeekday) : 5,
+          splits: (Array.isArray(x.splits) && x.splits.length === 2) ? x.splits.map(part => ({
+            accountType: part?.accountType === 'credit' ? 'credit' : 'debit',
+            accountId: finoraSafeId(part?.accountId, ''),
+            amount: Math.round(num(part?.amount) * 100) / 100
+          })) : undefined,
           confirmed: Boolean(x.confirmed) }));
-      data.goals = cleanNamed(data.goals, 'goal', x => ({ saved: num(x.saved), target: Math.max(0, num(x.target)) }));
+      data.goals = cleanNamed(data.goals, 'goal', x => ({ saved: num(x.saved), target: Math.max(0, num(x.target)),
+        annualYield: Math.min(100, Math.max(0, num(x.annualYield))),
+        targetDate: finoraSafeDate(x.targetDate) || undefined,
+        createdDate: finoraSafeDate(x.createdDate) || undefined }));
       if (data.avatarImage) data.avatarImage = finoraSafeImage(data.avatarImage);
       if (data.bgImage) data.bgImage = finoraSafeImage(data.bgImage);
+      if (data.themeBgImage) data.themeBgImage = finoraSafeImage(data.themeBgImage);
+      // Recordatorios: id seguro (sin XSS en onclick), textos y fecha validados.
+      data.reminders = (Array.isArray(data.reminders) ? data.reminders : [])
+        .filter(x => x && typeof x === 'object' && finoraSafeDate(x.date))
+        .map((x, i) => ({ id: uniqId(x.id, 'rem', i),
+          title: String(x.title ?? 'Recordatorio').slice(0, 120),
+          date: x.date,
+          time: /^\d{2}:\d{2}$/.test(String(x.time || '')) ? String(x.time) : '',
+          done: Boolean(x.done) }));
+      // confirmedOccurrences: solo claves tx::fecha-real con booleano.
+      const cleanConfirmed = {};
+      if (data.confirmedOccurrences && typeof data.confirmedOccurrences === 'object') {
+        Object.entries(data.confirmedOccurrences).forEach(([k, v]) => {
+          const m = /^([A-Za-z0-9_-]+)::(\d{4}-\d{2}-\d{2})$/.exec(k);
+          if (m && finoraSafeDate(m[2])) cleanConfirmed[k] = Boolean(v);
+        });
+      }
+      data.confirmedOccurrences = cleanConfirmed;
+      // customEmoji acotado en colecciones con badge.
+      ['debitAccounts','creditCards','categories','goals'].forEach(k => {
+        (data[k] || []).forEach(x => { if (x.customEmoji) x.customEmoji = String(x.customEmoji).slice(0, 8); });
+      });
       return data;
     }
 
@@ -2070,7 +2136,7 @@
       return {
         ...base,
         ...data,
-        debitAccounts: Array.isArray(data.debitAccounts) ? data.debitAccounts : base.debitAccounts,
+        debitAccounts: Array.isArray(data.debitAccounts) && data.debitAccounts.length ? data.debitAccounts : base.debitAccounts,
         creditCards: Array.isArray(data.creditCards) ? data.creditCards : [],
         categories: Array.isArray(data.categories) && data.categories.length ? data.categories : base.categories,
         transactions: Array.isArray(data.transactions) ? data.transactions : [],
@@ -2080,6 +2146,10 @@
         notificationAdvanceDays: [1, 3, 7].includes(Number(data.notificationAdvanceDays)) ? Number(data.notificationAdvanceDays) : 3,
         dismissedNotificationKeys: normalizeDismissedNotificationKeys(data.dismissedNotificationKeys),
         categoryBudgets: normalizeCategoryBudgets(data.categoryBudgets),
+        selectedYear: Math.min(2050, Math.max(2020, Math.round(Number(data.selectedYear)) || base.selectedYear)),
+        selectedMonth: Math.min(11, Math.max(0, Math.round(Number(data.selectedMonth)) || 0)),
+        calendarMode: data.calendarMode === 'list' ? 'list' : 'grid',
+        profileName: String(data.profileName ?? base.profileName ?? '').slice(0, 60),
         activeTab: ['calendar','accounts','summary','categories','goals'].includes(data.activeTab) ? data.activeTab : base.activeTab
       };
     }
@@ -2124,9 +2194,10 @@
       } catch (e) {
         showToast('Almacenamiento local lleno. Reduce el tamaño de imágenes.', 'error');
       }
-      if (!localOnly && !finoraIsDemoActive() && currentUser && db && !isApplyingRemote && !finoraAccountDeleting) {
+      if (!localOnly && !finoraIsDemoActive() && !isApplyingRemote && !finoraAccountDeleting) {
         finoraLocalDirty = true;
-        finoraScheduleCloudSync();
+        try { localStorage.setItem('finora_local_dirty_v1', '1'); } catch (_) {}
+        if (currentUser && db) finoraScheduleCloudSync();
       }
     }
     function finoraScheduleCloudSync() {
@@ -2177,7 +2248,7 @@
         finoraCloudBase = { version: meta.version, updatedAt: meta.updatedAt };
         finoraCloudBaseKnown = true;
         finoraLastWrittenVersion = meta.version;
-        if (finoraLocalRevision === revisionAtStart) finoraLocalDirty = false;
+        if (finoraLocalRevision === revisionAtStart) { finoraLocalDirty = false; try { localStorage.removeItem('finora_local_dirty_v1'); } catch (_) {} }
         try { localStorage.removeItem(FINORA_CONFLICT_KEY); } catch (_) {}
         finoraCloudPaused = false;
       } catch (err) {
@@ -2185,6 +2256,7 @@
           await finoraRecordSyncConflict(uid);
         } else {
           console.error('Firestore sync error:', err);
+          showToast('No se pudo sincronizar con la nube. Tus cambios quedan en este dispositivo y se reintentará.', 'error');
         }
       } finally {
         finoraCloudWriting = false;
@@ -2233,6 +2305,11 @@
     function resolveFinoraConflict(choice) {
       const conflict = finoraStoredConflict();
       if (!conflict) { closeModal(); return; }
+      if (conflict.uid && currentUser && conflict.uid !== currentUser.uid) {
+        try { localStorage.removeItem(FINORA_CONFLICT_KEY); } catch (_) {}
+        closeModal();
+        return showToast('Ese conflicto era de otra cuenta y se descartó', 'info');
+      }
       if (choice === 'later') {
         finoraCloudPaused = true;
         closeModal();
@@ -2241,8 +2318,9 @@
       if (choice === 'cloud') {
         finoraCreateSnapshot('Antes de usar la versión de la nube (conflicto)');
         const localKey = appState.geminiApiKey || '';
-        appState = finoraPreserveLocalUi(mergeWithDefaults(conflict.remoteState || {}));
-        if (!appState.geminiApiKey && localKey) appState.geminiApiKey = localKey;
+        const remoteClean = { ...(conflict.remoteState || {}) }; delete remoteClean.geminiApiKey;
+        appState = finoraPreserveLocalUi(mergeWithDefaults(remoteClean));
+        appState.geminiApiKey = localKey;
         finoraCloudBase = {
           version: Number(conflict.remoteMeta && conflict.remoteMeta.version) || 0,
           updatedAt: Number(conflict.remoteMeta && conflict.remoteMeta.updatedAt) || 0
@@ -2259,7 +2337,16 @@
         renderAll();
         return showToast('Versión de la nube aplicada. Tu versión anterior quedó en respaldos.', 'success');
       }
-      // local: fuerza la escritura con una versión nueva, sin perder la copia del conflicto hasta confirmar
+      // local: restaura la copia local del conflicto (no el estado actual, que
+      // pudo ser reemplazado por la nube al recargar) y fuerza la escritura.
+      if (conflict.localState) {
+        const localKey2 = appState.geminiApiKey || '';
+        const localClean = { ...conflict.localState }; delete localClean.geminiApiKey;
+        appState = finoraPreserveLocalUi(mergeWithDefaults(localClean));
+        appState.geminiApiKey = localKey2;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
+        applyTheme(); renderAll();
+      }
       finoraCloudPaused = false;
       finoraForceNextCloudWrite = true;
       finoraLocalDirty = true;
@@ -2288,6 +2375,14 @@
             finoraCloudReady = true;
             return;
           }
+          // Conflicto guardado de antes: no aplicar la nube hasta que Guille decida.
+          const storedConflict = finoraStoredConflict();
+          if (storedConflict && storedConflict.uid === user.uid) {
+            finoraCloudPaused = true;
+            finoraCloudReady = true;
+            setTimeout(openFinoraConflictModal, 400);
+            return;
+          }
           // Cambios locales sin subir + nube distinta a la base: conflicto, no pisar.
           if (finoraLocalDirty && finoraCloudBaseKnown && metaVersion !== finoraCloudBase.version && meta.deviceId !== finoraDeviceId()) {
             finoraCloudReady = true;
@@ -2297,14 +2392,15 @@
           if (remoteData.state) {
             const localKey = appState.geminiApiKey || '';
             isApplyingRemote = true;
-            appState = finoraPreserveLocalUi(mergeWithDefaults(remoteData.state));
-            if (!appState.geminiApiKey && localKey) appState.geminiApiKey = localKey;
+            const remoteClean2 = { ...remoteData.state }; delete remoteClean2.geminiApiKey;
+            appState = finoraPreserveLocalUi(mergeWithDefaults(remoteClean2));
+            appState.geminiApiKey = localKey;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (_) {}
             isApplyingRemote = false;
             finoraCloudBase = { version: metaVersion, updatedAt: Number(meta.updatedAt) || Number(remoteData.lastUpdated) || 0 };
             finoraCloudBaseKnown = true;
             finoraCloudReady = true;
-            finoraLocalDirty = false;
+            finoraLocalDirty = false; try { localStorage.removeItem('finora_local_dirty_v1'); } catch (_) {}
             applyTheme();
             renderAll();
             checkDeviceNotifications();
@@ -2316,7 +2412,10 @@
           finoraCloudBase = { version: 0, updatedAt: 0 };
           finoraCloudBaseKnown = true;
           finoraCloudReady = true;
-          saveState(false);
+          // Si el borrado de cuenta quedó parcial, no recrear el documento.
+          let deletedFlag = false;
+          try { deletedFlag = localStorage.getItem('finora_account_deleted_v1') === user.uid; } catch (_) {}
+          if (!deletedFlag) saveState(false);
           finoraOnAuthState(user);
         }
       }, (err) => console.error('Firestore listener error:', err));
@@ -2339,6 +2438,7 @@
 
     function applyTheme() {
       const isLight = appState.themeMode === 'light';
+      try { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isLight ? '#E8EEF7' : '#0A0B0F'); } catch (_) {}
       document.documentElement.classList.toggle('light-theme', isLight);
       document.documentElement.classList.toggle('dark', !isLight);
 
@@ -2353,7 +2453,7 @@
             intense: { filter: 'blur(24px) brightness(1.24) saturate(1.4)', transform: 'scale(1.14)', opacity: '0.56' }
           };
           const bloomCfg = bloomMap[appState.bgBloomMode || 'none'] || bloomMap.none;
-          bgLayer.style.backgroundImage = `url('${bgSrc}')`;
+          bgLayer.style.backgroundImage = `url("${String(bgSrc).replace(/"/g, '%22')}")`;
           bgLayer.style.filter = bloomCfg.filter;
           bgLayer.style.transform = bloomCfg.transform;
           bgLayer.style.opacity = bloomCfg.opacity;
@@ -2379,7 +2479,7 @@
       const iconName = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : 'info';
 
       toast.className = `glass-card ${accentClass} px-3.5 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xl animate-fade-up pointer-events-auto`;
-      toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i><span class="text-white truncate">${escapeHTML(msg)}</span>`;
+      toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i><span class="text-white">${escapeHTML(msg)}</span>`;
       container.appendChild(toast);
       window.lucide?.createIcons({ nodes: [toast] });
 
@@ -2437,6 +2537,14 @@
         if (unsubscribeSnapshot) {
           unsubscribeSnapshot();
           unsubscribeSnapshot = null;
+        }
+        if (mode === 'wipe') {
+          try {
+            const reg = await navigator.serviceWorker?.ready;
+            const sub = await reg?.pushManager?.getSubscription();
+            if (sub) await sub.unsubscribe();
+          } catch (_) {}
+          try { if ('caches' in window) { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); } } catch (_) {}
         }
         await signOut(auth);
         currentUser = null;
@@ -2506,7 +2614,7 @@
       if (parts.some(part => !part.accountId || !(part.amount > 0))) return null;
       if (`${parts[0].accountType}:${parts[0].accountId}` === `${parts[1].accountType}:${parts[1].accountId}`) return null;
       const total = Math.round((Number(tx.amount) || 0) * 100) / 100;
-      if (Math.abs(parts[0].amount + parts[1].amount - total) > 0.01) return null;
+      if (Math.abs(parts[0].amount + parts[1].amount - total) > 0.001) return null;
       return parts;
     }
     function finoraSplitAccountName(part) {
@@ -2544,10 +2652,10 @@
         splitParts.forEach(part => {
           if (part.accountType === 'credit') {
             const card = appState.creditCards.find(c => c.id === part.accountId);
-            if (card) card.used = Math.max(0, (Number(card.used) || 0) + sign * part.amount);
+            if (card) card.used = Math.round(((Number(card.used) || 0) + sign * part.amount) * 100) / 100;
           } else {
             const acc = appState.debitAccounts.find(a => a.id === part.accountId);
-            if (acc) acc.balance = (Number(acc.balance) || 0) - sign * part.amount;
+            if (acc) acc.balance = Math.round(((Number(acc.balance) || 0) - sign * part.amount) * 100) / 100;
           }
         });
         return;
@@ -2557,18 +2665,18 @@
         const card = appState.creditCards.find(c => c.id === tx.accountId);
         if (card) {
           if (tx.type === 'expense') {
-            card.used = Math.max(0, (Number(card.used) || 0) + sign * amt);
+            card.used = Math.round(((Number(card.used) || 0) + sign * amt) * 100) / 100;
           } else {
-            card.used = Math.max(0, (Number(card.used) || 0) - sign * amt);
+            card.used = Math.round(((Number(card.used) || 0) - sign * amt) * 100) / 100;
           }
         }
       } else {
-        const acc = appState.debitAccounts.find(a => a.id === tx.accountId) || appState.debitAccounts[0];
+        const acc = appState.debitAccounts.find(a => a.id === tx.accountId); // huérfano: no cobrar a otra cuenta
         if (acc) {
           if (tx.type === 'income') {
-            acc.balance = (Number(acc.balance) || 0) + sign * amt;
+            acc.balance = Math.round(((Number(acc.balance) || 0) + sign * amt) * 100) / 100;
           } else {
-            acc.balance = (Number(acc.balance) || 0) - sign * amt;
+            acc.balance = Math.round(((Number(acc.balance) || 0) - sign * amt) * 100) / 100;
           }
         }
       }
@@ -2731,7 +2839,7 @@
     function calculateGoalDailyCompounding(goal) {
       const principal = Math.max(0, Number(goal.saved) || 0);
       const target = Math.max(1, Number(goal.target) || 1);
-      const annualRate = Math.max(0, Number(goal.annualYield) || 0);
+      const annualRate = Math.min(100, Math.max(0, Number(goal.annualYield) || 0));
       const dailyRate = annualRate / 100 / 365;
 
       const createdStr = goal.createdDate || TODAY_STR;
@@ -2739,10 +2847,8 @@
       const todayClean = new Date(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate());
       const elapsedDays = Math.max(0, Math.floor((todayClean - startObj) / 86400000));
 
-      let currentBalance = principal;
-      for (let i = 0; i < elapsedDays; i++) {
-        currentBalance += currentBalance * dailyRate;
-      }
+      let currentBalance = principal * Math.pow(1 + dailyRate, Math.min(elapsedDays, 36500));
+      if (!Number.isFinite(currentBalance)) currentBalance = principal;
       const earnedToDate = Math.max(0, currentBalance - principal);
       const todayDailyInterest = currentBalance * dailyRate;
       const tomorrowProjectedBalance = currentBalance + todayDailyInterest;
@@ -2756,10 +2862,8 @@
       if (hasTargetDate) {
         const endObj = parseLocalDate(goal.targetDate);
         remainingDays = Math.max(0, Math.floor((endObj - todayClean) / 86400000));
-        let simBal = currentBalance;
-        for (let d = 0; d < remainingDays; d++) {
-          simBal += simBal * dailyRate;
-        }
+        let simBal = currentBalance * Math.pow(1 + dailyRate, Math.min(remainingDays, 36500));
+        if (!Number.isFinite(simBal)) simBal = currentBalance;
         projectedAtTargetDate = simBal;
         projectedInterestToTarget = Math.max(0, projectedAtTargetDate - currentBalance);
       }
@@ -2807,15 +2911,23 @@
         let pendingExp = 0;
         for (const o of occs) {
           const amt = Number(o.amount) || 0;
+          // Parte que mueve débito: crédito no resta débito (el pago de tarjeta
+          // pendiente ya lo hará); split cuenta solo sus partes débito.
+          const parts = finoraValidSplits(o);
+          const debitAmt = parts
+            ? parts.filter(pt => pt.accountType === 'debit').reduce((sum, pt) => sum + pt.amount, 0)
+            : ((o.accountType || 'debit') === 'debit' ? amt : 0);
           if (o.type === 'income') {
             inc += amt;
-            if (!o.isConfirmed) pendingInc += amt;
+            if (!o.isConfirmed) pendingInc += debitAmt;
           } else {
             exp += amt;
-            if (!o.isConfirmed) pendingExp += amt;
+            if (!o.isConfirmed) pendingExp += debitAmt;
           }
         }
-        const mYield = runningDebit > 0 ? runningDebit * monthlyYieldRate : 0;
+        const nowD = new Date();
+        const isPastMonth = curY < nowD.getFullYear() || (curY === nowD.getFullYear() && curM < nowD.getMonth());
+        const mYield = (!isPastMonth && runningDebit > 0) ? (yieldStats.monthlyNet || 0) : 0;
         runningDebit += (pendingInc - pendingExp + mYield);
 
         if (curY === targetYear && curM === targetMonth) {
@@ -2852,7 +2964,7 @@
     function finoraNormText(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();}
     function finoraAccountKind(acc){
       const n=finoraNormText(acc?.name);
-      if(/vale/.test(n)) return /restaurante|comida/.test(n)?'vales-restaurante':'vales-despensa';
+      if(/\bvales?\b/.test(n)) return /restaurante|comida/.test(n)?'vales-restaurante':'vales-despensa';
       if(n==='despensa'||/despensa/.test(n)) return 'vales-despensa';
       if(n==='restaurante'||/restaurante/.test(n)) return 'vales-restaurante';
       if(/efectivo|cash/.test(n)) return 'efectivo';
@@ -2885,14 +2997,16 @@
     }
     function finoraNextMainIncome(todayStr){
       const end=parseLocalDate(todayStr); end.setDate(end.getDate()+62);
-      const occs=finoraOccurrencesBetween(todayStr,finoraDateStrOf(end)).filter(o=>{
+      const startD=parseLocalDate(todayStr); startD.setDate(startD.getDate()-30);
+      const occs=finoraOccurrencesBetween(finoraDateStrOf(startD),finoraDateStrOf(end)).filter(o=>{
         if(o.type!=='income'||o.isConfirmed||(o.accountType||'debit')!=='debit')return false;
         const acc=appState.debitAccounts.find(a=>a.id===o.accountId);
         return acc&&!finoraIsValesAccount(acc);
       });
-      const nomina=occs.find(o=>{const cat=appState.categories.find(c=>c.id===o.categoryId);
+      const future=occs.filter(o=>o.occurrenceDate>=todayStr);
+      const nomina=future.find(o=>{const cat=appState.categories.find(c=>c.id===o.categoryId);
         return /nomina|sueldo|salario/.test(finoraNormText(o.title)+' '+finoraNormText(cat?.name));});
-      return nomina||occs[0]||null;
+      return nomina||future[0]||null;
     }
     function finoraMeAlcanza(today=new Date()){
       const todayStr=finoraDateStrOf(new Date(today.getFullYear(),today.getMonth(),today.getDate()));
@@ -2908,8 +3022,8 @@
         const acc=appState.debitAccounts.find(a=>a.id===o.accountId);
         return acc&&!finoraIsValesAccount(acc);
       });
-      const entradas=occs.filter(o=>o.type==='income'&&o.occurrenceDate>=todayStr&&!(nextIncome&&o.id===nextIncome.id&&o.occurrenceDate===nextIncome.occurrenceDate));
-      const salidas=occs.filter(o=>o.type==='expense');
+      const entradas=occs.filter(o=>o.type==='income'&&!(nextIncome&&o.id===nextIncome.id&&o.occurrenceDate===nextIncome.occurrenceDate));
+      const salidas=occs.filter(o=>o.type==='expense'&&(!nextIncome||o.occurrenceDate<horizonStr||o.occurrenceDate<todayStr));
       const totalEntradas=entradas.reduce((s,o)=>s+(Number(o.amount)||0),0);
       const totalSalidas=salidas.reduce((s,o)=>s+finoraAffordExpenseAmount(o),0);
       const pagosTarjeta=salidas.filter(finoraIsCardPaymentOcc).reduce((s,o)=>s+finoraAffordExpenseAmount(o),0);
@@ -3287,6 +3401,8 @@
         btn.className = active
           ? 'nav-btn flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold bg-electricBlue/20 text-electricBlue border border-electricBlue/40 shadow-inner transition-all'
           : 'nav-btn flex items-center justify-center p-2.5 rounded-2xl text-zinc-400 hover:text-white shrink-0 transition-all';
+        btn.setAttribute('aria-label', tab.label);
+        if (active) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
         btn.innerHTML = active
           ? `<i data-lucide="${tab.icon}" class="w-4 h-4 shrink-0"></i><span class="truncate">${tab.label}</span>`
           : `<i data-lucide="${tab.icon}" class="w-5 h-5"></i>`;
@@ -3294,9 +3410,13 @@
     }
 
     function switchTab(tabId) {
+      if (appState.activeTab === tabId) return;
       appState.activeTab = tabId;
       saveState(true);
       renderAll();
+      const main = document.getElementById('main-content');
+      if (main) { main.classList.remove('finora-view-in'); void main.offsetWidth; main.classList.add('finora-view-in'); }
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
     function selectMonth(y, m) {
@@ -3351,6 +3471,7 @@
     let finoraTxFilters = { account: '', category: '', min: '', max: '', month: '' };
     let finoraFiltersOpen = false;
     let finoraOpenWeeks = null; // null = semana actual abierta por defecto
+    let finoraOpenWeeksTouched = new Set();
     let finoraTicketThumb = '';
 
     function normalizeCategoryBudgets(value) {
@@ -3398,15 +3519,24 @@
     function finoraTxMatchesFilters(o, q) {
       const f = finoraTxFilters;
       const amount = Number(o.amount) || 0;
-      if (f.account && `${o.accountType || 'debit'}:${o.accountId}` !== f.account) return false;
+      const parts = finoraValidSplits(o);
+      if (f.account) {
+        const keys = parts ? parts.map(pt => `${pt.accountType}:${pt.accountId}`) : [`${o.accountType || 'debit'}:${o.accountId}`];
+        if (!keys.includes(f.account)) return false;
+      }
       if (f.category && o.categoryId !== f.category) return false;
-      if (f.min !== '' && amount < Number(f.min)) return false;
-      if (f.max !== '' && amount > Number(f.max)) return false;
+      let lo = f.min !== '' ? Number(f.min) : null;
+      let hi = f.max !== '' ? Number(f.max) : null;
+      if (lo !== null && hi !== null && lo > hi) { const t = lo; lo = hi; hi = t; }
+      if (lo !== null && amount < lo) return false;
+      if (hi !== null && amount > hi) return false;
       if (q) {
         const cat = appState.categories.find(c => c.id === o.categoryId);
-        const acc = appState.debitAccounts.find(a => a.id === o.accountId) || appState.creditCards.find(c => c.id === o.accountId);
-        const hay = finoraNormText(`${o.title || ''} ${cat?.name || ''} ${acc?.name || ''} ${amount}`);
-        if (!hay.includes(finoraNormText(q))) return false;
+        const accNames = parts
+          ? parts.map(pt => finoraSplitAccountName(pt)).join(' ')
+          : (appState.debitAccounts.find(a => a.id === o.accountId) || appState.creditCards.find(c => c.id === o.accountId))?.name || '';
+        const hay = finoraNormText(`${o.title || ''} ${cat?.name || ''} ${accNames} ${amount} ${formatCurrency(amount)}`);
+        if (!hay.includes(finoraNormText(q).replace(/[$,]/g, '')) && !hay.replace(/[$,]/g, '').includes(finoraNormText(q).replace(/[$,]/g, ''))) return false;
       }
       return true;
     }
@@ -3627,7 +3757,11 @@
       return 0;
     }
     function toggleFinoraWeek(year, month, idx) {
-      if (!finoraOpenWeeks) finoraOpenWeeks = new Set([`${year}-${month}-${finoraDefaultOpenWeek(year, month)}`]);
+      if (!finoraOpenWeeks) finoraOpenWeeks = new Set();
+      if (!finoraOpenWeeksTouched.has(`${year}-${month}`)) {
+        finoraOpenWeeks.add(`${year}-${month}-${finoraDefaultOpenWeek(year, month)}`);
+        finoraOpenWeeksTouched.add(`${year}-${month}`);
+      }
       const key = `${year}-${month}-${idx}`;
       if (finoraOpenWeeks.has(key)) finoraOpenWeeks.delete(key); else finoraOpenWeeks.add(key);
       renderMainView();
@@ -3679,7 +3813,7 @@
         const wInc = weekOccs.filter(o => o.type === 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
         const wExp = weekOccs.filter(o => o.type !== 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
         const key = `${year}-${month}-${w}`;
-        const isOpen = expandAll ? weekOccs.length > 0 : (finoraOpenWeeks ? finoraOpenWeeks.has(key) : w === defaultOpen);
+        const isOpen = expandAll ? weekOccs.length > 0 : (finoraOpenWeeksTouched.has(`${year}-${month}`) ? finoraOpenWeeks.has(key) : w === defaultOpen);
         const range = `${weekDays[0]}–${weekDays[weekDays.length - 1]} ${MONTH_NAMES_SHORT[month].toLowerCase()}`;
         let daysHtml = '';
         if (isOpen) {
@@ -3731,9 +3865,14 @@
       renderMainView();
     }
 
-    function onCalendarSearchInput(val) {
-      appState.calendarSearch = val;
+    function onCalendarSearchInput(value) {
+      appState.calendarSearch = value;
       renderMainView();
+      const input = document.getElementById('calendar-search-input');
+      if (input) {
+        input.focus();
+        try { input.setSelectionRange(input.value.length, input.value.length); } catch (_) {}
+      }
     }
 
     function renderCalendarView() {
@@ -3861,6 +4000,9 @@
       }
 
       const total = items.reduce((s, i) => s + i.value, 0);
+      const realTotal = mode === 'debit'
+        ? appState.debitAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0)
+        : total;
       let gradientStops = '';
       if (total > 0) {
         let accPct = 0;
@@ -3908,7 +4050,7 @@
             <div class="w-36 h-36 rounded-full flex items-center justify-center relative shadow-md" style="background: ${gradientStops}">
               <div class="w-28 h-28 rounded-full bg-panel flex flex-col items-center justify-center text-center px-2 border border-black/10 dark:border-white/10 shadow-inner">
                 <span class="text-[10px] uppercase tracking-wider text-zinc-400 font-bold">${centerTitle}</span>
-                <span class="text-sm font-black text-white mt-0.5">${formatCurrency(total)}</span>
+                <span class="text-sm font-black text-white mt-0.5">${formatCurrency(realTotal)}</span>
               </div>
             </div>
           </div>
@@ -4036,7 +4178,7 @@
                       </div>
                     </div>
                     <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                      <div class="h-full rounded-full transition-all" style="width:${pct}%; background:${card.color || '#EF4444'}"></div>
+                      <div data-finora-progress class="h-full rounded-full" style="width:${pct}%; background:${card.color || '#EF4444'}"></div>
                     </div>
                     ${(() => { const info = finoraCardPaymentInfo(card); return `
                       <div class="grid grid-cols-2 gap-2 pt-1">
@@ -4103,7 +4245,7 @@
                     class="glass-input w-[84px] px-2 py-1 rounded-lg text-[11px] font-bold" />
                   ${b.limit > 0 ? `<span class="font-extrabold ${b.level === 'over' ? 'text-coralAccent' : b.level === 'warn' ? 'text-amber-400' : 'text-zinc-400'}">${b.pct}%${b.level === 'over' ? ' · ¡te pasaste!' : b.level === 'warn' ? ' · casi al límite' : ''}</span>` : ''}
                 </div>
-                ${b.limit > 0 ? `<div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.min(100, b.pct)}%; background:${barColor}"></div></div>
+                ${b.limit > 0 ? `<div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div data-finora-progress class="h-full rounded-full" style="width:${Math.min(100, b.pct)}%; background:${barColor}"></div></div>
                 <div class="text-[10px] font-bold ${b.level === 'over' ? 'text-coralAccent' : 'text-zinc-400'}">${b.spent <= b.limit ? `Te quedan ${formatCurrency(b.limit - b.spent)}` : `Te pasaste por ${formatCurrency(b.spent - b.limit)}`}</div>` : ''}
               </div>` : ''}
             </div>`;
@@ -4166,7 +4308,7 @@
 
                 <div class="space-y-1">
                   <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div class="h-full rounded-full transition-all" style="width:${calc.pct}%; background:${g.color || '#A855F7'}"></div>
+                    <div data-finora-progress class="h-full rounded-full" style="width:${calc.pct}%; background:${g.color || '#A855F7'}"></div>
                   </div>
                   <div class="flex items-center justify-between text-[10px] font-bold text-zinc-400">
                     <span>Capital aportado: ${formatCurrency(calc.principal)}</span>
@@ -4316,7 +4458,7 @@
       if (summaryPeriodMode === 'day') {
         subSelectorHtml = `<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">${Array.from({ length: daysInMonth }, (_, i) => i + 1).map(d => `<button type="button" onclick="setSummaryDay(${d})" class="px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 ${summarySelectedDay === d ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">Día ${d}</button>`).join('')}</div>`;
       } else if (summaryPeriodMode === 'week') {
-        subSelectorHtml = `<div class="grid grid-cols-4 gap-1.5 pt-1">${[1, 2, 3, 4].map(w => `<button type="button" onclick="setSummaryWeek(${w})" class="py-1.5 rounded-xl text-[11px] font-bold ${summarySelectedWeek === w ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">Semana ${w}</button>`).join('')}</div>`;
+        subSelectorHtml = `<div class="grid grid-cols-5 gap-1.5 pt-1">${Array.from({ length: Math.ceil(daysInMonth / 7) }, (_, i) => i + 1).map(w => `<button type="button" onclick="setSummaryWeek(${w})" class="py-1.5 rounded-xl text-[11px] font-bold ${summarySelectedWeek === w ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">Semana ${w}</button>`).join('')}</div>`;
       } else if (summaryPeriodMode === 'year') {
         const years = [];
         for (let yr = 2026; yr <= 2050; yr++) years.push(yr);
@@ -4489,7 +4631,7 @@
                   <span class="font-extrabold text-coralAccent shrink-0">${formatCurrency(val)} (${pct}%)</span>
                 </div>
                 <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div class="h-full rounded-full" style="width:${pct}%; background:${cat.color || '#EF4444'}"></div>
+                  <div data-finora-progress class="h-full rounded-full" style="width:${pct}%; background:${cat.color || '#EF4444'}"></div>
                 </div>
               </div>
             `;
@@ -4871,19 +5013,17 @@
 
     function showDeviceNotification(title, body, tag) {
       if (!('Notification' in window) || Notification.permission !== 'granted') return false;
-      try {
-        const iconLink = document.getElementById('pwa-shortcut-icon');
-        const options = { body, tag };
-        if (iconLink && iconLink.href) options.icon = iconLink.href;
-        const notification = new Notification(title, options);
-        notification.onclick = () => {
-          try { window.focus(); } catch (_) {}
-          notification.close();
-        };
+      const iconLink = document.getElementById('pwa-shortcut-icon');
+      const options = { body, tag };
+      if (iconLink && iconLink.href) options.icon = iconLink.href;
+      // Android/PWA: el constructor directo lanza Illegal constructor; usar el SW.
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready
+          .then(reg => reg.showNotification(title, options))
+          .catch(() => { try { new Notification(title, options); } catch (_) {} });
         return true;
-      } catch (_) {
-        return false;
       }
+      try { new Notification(title, options); return true; } catch (_) { return false; }
     }
 
     // Solo pagos futuros llevan «!»: rojo si vence mañana (inminente) y
@@ -5407,21 +5547,31 @@
       window.lucide?.createIcons();
     }
 
+    let finoraModalCloseTimer = null;
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); }); // finoraEscapeModal
     function openModal(html) {
       const backdrop = document.getElementById('modal-backdrop');
       const box = document.getElementById('modal-box');
       if (!backdrop || !box) return;
+      if (finoraModalCloseTimer) { clearTimeout(finoraModalCloseTimer); finoraModalCloseTimer = null; }
       box.innerHTML = html;
-      backdrop.classList.remove('hidden');
+      box.scrollTop = 0;
+      backdrop.classList.remove('hidden', 'finora-closing');
       backdrop.classList.add('flex');
+      backdrop.classList.remove('finora-open'); void backdrop.offsetWidth; backdrop.classList.add('finora-open');
       window.lucide?.createIcons({ nodes: [box] });
     }
 
     function closeModal() {
       const backdrop = document.getElementById('modal-backdrop');
-      if (!backdrop) return;
-      backdrop.classList.add('hidden');
-      backdrop.classList.remove('flex');
+      if (!backdrop || backdrop.classList.contains('hidden')) return;
+      backdrop.classList.add('finora-closing');
+      if (finoraModalCloseTimer) clearTimeout(finoraModalCloseTimer);
+      finoraModalCloseTimer = setTimeout(() => {
+        backdrop.classList.add('hidden');
+        backdrop.classList.remove('flex', 'finora-open', 'finora-closing');
+        finoraModalCloseTimer = null;
+      }, 160);
     }
 
     let customDatePickerTargetId = '';
@@ -5612,6 +5762,16 @@
       if (onChangeExpr === 'onTxSplitAccountChange()') {
         onTxSplitAccountChange();
       }
+      try {
+        const menu = document.getElementById('dd-menu-' + id);
+        menu?.querySelectorAll('[role="option"]').forEach(opt => {
+          const sel = opt.dataset.value === String(val);
+          opt.setAttribute('aria-selected', sel ? 'true' : 'false');
+          opt.classList.toggle('bg-electricBlue', sel);
+          opt.classList.toggle('text-white', sel);
+        });
+      } catch (_) {}
+
     }
 
     document.addEventListener('click', (e) => {
@@ -5640,7 +5800,7 @@
         : (accountOptions.find(o => o.value !== defaultAccVal)?.value || defaultAccVal);
       const matchingCat = appState.categories.find(c => c.type === modalTxType) || appState.categories[0];
       const defaultCatId = existing ? existing.categoryId : (matchingCat?.id || '');
-      const catOptions = appState.categories.map(c => ({ value: c.id, label: `${c.name} (${c.type === 'income' ? 'Ingreso' : 'Gasto'})` }));
+      const catOptions = appState.categories.filter(c => c.type === modalTxType).map(c => ({ value: c.id, label: `${c.name} (${c.type === 'income' ? 'Ingreso' : 'Gasto'})` }));
 
       const freqOptions = [
         { value: 'once', label: 'Una sola vez' },
@@ -5660,7 +5820,7 @@
 
       const weekdayOptions = WEEKDAYS_FULL.map((name, idx) => ({ value: String(idx), label: name }));
 
-      const initialDateStr = existing?.date || prefillDate || `${appState.selectedYear}-${String(appState.selectedMonth + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
+      const initialDateStr = existing?.date || prefillDate || `${appState.selectedYear}-${String(appState.selectedMonth + 1).padStart(2, '0')}-${String(Math.min(todayObj.getDate(), new Date(appState.selectedYear, appState.selectedMonth + 1, 0).getDate())).padStart(2, '0')}`;
       const initialFreq = existing?.frequency || 'once';
       const initialRecurrenceLimit = existing?.recurrenceLimit ?? '';
       const initialOrdinal = existing?.monthlyOrdinal || '1';
@@ -5916,10 +6076,27 @@
       const dates = Object.keys(keys)
         .filter(k => k.startsWith(`${tx.id}::`) && keys[k])
         .map(k => k.slice(tx.id.length + 2));
-      if (!dates.length && tx.confirmed) dates.push(tx.date);
+      if (!dates.length && tx.confirmed && !(`${tx.id}::${tx.date}` in keys)) dates.push(tx.date);
       return dates;
     }
 
+    function finoraIsRealOccurrence(tx, dateStr) {
+      if (!finoraSafeDate(dateStr)) return false;
+      const d = parseLocalDate(dateStr);
+      return getMonthOccurrences(d.getFullYear(), d.getMonth())
+        .some(o => o.id === tx.id && o.occurrenceDate === dateStr);
+    }
+    function finoraFirstOccurrenceOnOrAfter(tx) {
+      const base = parseLocalDate(tx.date);
+      for (let i = 0; i < 3; i++) {
+        const d = new Date(base.getFullYear(), base.getMonth() + i, 1);
+        const occ = getMonthOccurrences(d.getFullYear(), d.getMonth())
+          .filter(o => o.id === tx.id && o.occurrenceDate >= tx.date)
+          .sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate))[0];
+        if (occ) return occ.occurrenceDate;
+      }
+      return null;
+    }
     function saveTransactionForm(e, editId) {
       e.preventDefault();
       const submitBtn = document.getElementById('btn-save-tx');
@@ -5927,7 +6104,7 @@
       if (submitBtn) submitBtn.disabled = true;
 
       const title = document.getElementById('tx-title').value.trim();
-      const amount = parseFloat(document.getElementById('tx-amount').value);
+      const amount = Math.round((parseFloat(document.getElementById('tx-amount').value) || 0) * 100) / 100;
       const accRaw = document.getElementById('tx-account').value || 'debit:acc-default';
       const [accountType, accountId] = accRaw.split(':');
       const categoryId = document.getElementById('tx-category').value;
@@ -5941,6 +6118,22 @@
       if (!title || !Number.isFinite(amount) || amount <= 0) {
         if (submitBtn) submitBtn.disabled = false;
         return showToast('Completa concepto y monto válido', 'error');
+      }
+      if (!finoraSafeDate(date)) {
+        if (submitBtn) submitBtn.disabled = false;
+        return showToast('La fecha no es válida', 'error');
+      }
+      const accExists = accountType === 'credit'
+        ? appState.creditCards.some(c => c.id === accountId)
+        : appState.debitAccounts.some(a => a.id === accountId);
+      if (!accExists) {
+        if (submitBtn) submitBtn.disabled = false;
+        return showToast('Elige una cuenta o tarjeta existente', 'error');
+      }
+      const catObj = appState.categories.find(c => c.id === categoryId);
+      if (!catObj || catObj.type !== modalTxType) {
+        if (submitBtn) submitBtn.disabled = false;
+        return showToast('Elige una categoría de ' + (modalTxType === 'income' ? 'ingreso' : 'gasto'), 'error');
       }
 
       if (recurrenceLimit !== null && (!Number.isInteger(recurrenceLimit) || recurrenceLimit < 1)) {
@@ -6004,6 +6197,14 @@
       };
 
       let confirmedDates = [];
+      if (editId && frequency === 'once') {
+        const prev0 = appState.transactions.find(t => t.id === editId);
+        const prevConfirmed = prev0 ? finoraConfirmedDates(prev0) : [];
+        if (prevConfirmed.length > 1 && !window.confirm(`Esta serie tiene ${prevConfirmed.length} pagos ya confirmados. Al dejarla como «Una sola vez» se revierten los demás y queda solo uno. ¿Continuar?`)) {
+          if (submitBtn) submitBtn.disabled = false;
+          return;
+        }
+      }
       if (editId) {
         const idx = appState.transactions.findIndex(t => t.id === editId);
         if (idx !== -1) {
@@ -6026,8 +6227,12 @@
       } else {
         // Serie: se conservan las ocurrencias ya confirmadas; el interruptor
         // del modal solo agrega/quita la ocurrencia base.
-        const dates = new Set(confirmedDates);
-        if (modalTxConfirmed) dates.add(payload.date); else dates.delete(payload.date);
+        // Solo confirmados que sigan siendo ocurrencias reales de la serie nueva;
+        // el interruptor confirma la primera ocurrencia real (monthly_weekday).
+        const dates = new Set(confirmedDates.filter(d => finoraIsRealOccurrence(payload, d)));
+        const firstOcc = finoraFirstOccurrenceOnOrAfter(payload);
+        if (modalTxConfirmed && firstOcc) dates.add(firstOcc);
+        if (!modalTxConfirmed && firstOcc) dates.delete(firstOcc);
         dates.forEach(d => {
           appState.confirmedOccurrences[getOccurrenceKey(payload.id, d)] = true;
           applyConfirmedFinancialDelta(payload, true);
@@ -6041,7 +6246,7 @@
     }
 
     function deleteTransaction(id) {
-      finoraCreateSnapshot('Antes de eliminar un movimiento');
+      const snap = finoraCreateSnapshot('Antes de eliminar un movimiento');
       const target = appState.transactions.find(t => t.id === id);
       if (target) {
         finoraConfirmedDates(target).forEach(() => applyConfirmedFinancialDelta(target, false));
@@ -6056,7 +6261,7 @@
       closeModal();
       renderAll();
       showToast('Movimiento eliminado', 'info');
-      finoraShowUndo('Movimiento eliminado');
+      if (snap) finoraShowUndo('Movimiento eliminado', snap.id);
     }
 
     function openDayDetailModal(dateStr) {
@@ -6487,12 +6692,19 @@
     }
 
     function deleteDebitAccount(id) {
-      if (appState.debitAccounts.length <= 1) return showToast('Debes conservar al menos una cuenta', 'error');
-      finoraCreateSnapshot('Antes de eliminar una cuenta');
-      appState.debitAccounts = appState.debitAccounts.filter(a => a.id !== id);
+      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id
+        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length;
+      if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta cuenta. Edítalos o bórralos primero.', 'error');
+      if (appState.debitAccounts.length <= 1) return showToast("Debe quedar al menos una cuenta de débito", "error");
+      if (!window.confirm('¿Eliminar esta cuenta?')) return;
+      const snap = finoraCreateSnapshot('Antes de eliminar cuenta');
+      appState.debitAccounts = appState.debitAccounts.filter(x => x.id !== id);
+      
       saveState();
       closeModal();
       renderAll();
+      showToast('Cuenta eliminada', 'info');
+      if (snap) finoraShowUndo('Cuenta eliminada', snap.id);
     }
 
     function openCreditCardModal(editId = null) {
@@ -6571,11 +6783,19 @@
     }
 
     function deleteCreditCard(id) {
-      finoraCreateSnapshot('Antes de eliminar una tarjeta');
-      appState.creditCards = appState.creditCards.filter(c => c.id !== id);
+      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id
+        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length;
+      if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta tarjeta. Edítalos o bórralos primero.', 'error');
+      
+      if (!window.confirm('¿Eliminar esta tarjeta?')) return;
+      const snap = finoraCreateSnapshot('Antes de eliminar tarjeta');
+      appState.creditCards = appState.creditCards.filter(x => x.id !== id);
+      
       saveState();
       closeModal();
       renderAll();
+      showToast('Tarjeta eliminada', 'info');
+      if (snap) finoraShowUndo('Tarjeta eliminada', snap.id);
     }
 
     function openCategoryModal(editId = null) {
@@ -6633,12 +6853,19 @@
     }
 
     function deleteCategory(id) {
-      if (appState.categories.length <= 1) return showToast('Debe existir al menos una categoría', 'error');
-      finoraCreateSnapshot('Antes de eliminar una categoría');
-      appState.categories = appState.categories.filter(c => c.id !== id);
+      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id
+        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length;
+      if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta categoría. Edítalos o bórralos primero.', 'error');
+      
+      if (!window.confirm('¿Eliminar esta categoría?')) return;
+      const snap = finoraCreateSnapshot('Antes de eliminar categoría');
+      appState.categories = appState.categories.filter(x => x.id !== id);
+      if (appState.categoryBudgets) delete appState.categoryBudgets[id];
       saveState();
       closeModal();
       renderAll();
+      showToast('Categoría eliminada', 'info');
+      if (snap) finoraShowUndo('Categoría eliminada', snap.id);
     }
 
     function openGoalModal(editId = null) {
@@ -6971,6 +7198,8 @@
     function importDataJSON(e) {
       const file = e.target.files?.[0];
       if (!file) return;
+      if (file.size > 5 * 1024 * 1024) return showToast('El archivo es demasiado grande (máx. 5 MB)', 'error');
+      if (!window.confirm('Importar reemplaza tus datos actuales en este dispositivo y en tu nube. Se guarda un respaldo previo. ¿Continuar?')) { e.target.value = ''; return; }
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
@@ -6979,9 +7208,11 @@
           if (!candidate || typeof candidate !== 'object' || (!Array.isArray(candidate.debitAccounts) && !Array.isArray(candidate.transactions))) {
             return showToast('El archivo JSON no tiene un formato válido de FINORA IA', 'error');
           }
-          finoraCreateSnapshot('Antes de importar JSON');
+          const snapImp = finoraCreateSnapshot('Antes de importar JSON');
+          if (!snapImp && finoraHasRealData()) return showToast('No se pudo guardar el respaldo previo; importación cancelada', 'error');
+          const cleanCandidate = { ...candidate }; delete cleanCandidate.demoData; delete cleanCandidate.geminiApiKey;
           const localGeminiKey = appState.geminiApiKey || '';
-          appState = finoraPreserveLocalUi(mergeWithDefaults(candidate));
+          appState = finoraPreserveLocalUi(mergeWithDefaults(cleanCandidate));
           appState.geminiApiKey = localGeminiKey; // la clave es solo de este dispositivo
           saveState();
           applyTheme();
@@ -7048,7 +7279,7 @@
       for (const model of FINORA_GEMINI_MODELS) {
         let resp;
         try {
-          resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(30000) : undefined,
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': appState.geminiApiKey },
             body: JSON.stringify(body)
@@ -7714,7 +7945,7 @@
             name: action.title,
             target: action.amount,
             saved: 0,
-            annualYield: 10,
+            annualYield: 0,
             targetDate: action.date,
             createdDate: getTodayStr(),
             color: '#A855F7',
@@ -8831,7 +9062,7 @@
         const stateJson = JSON.stringify(finoraCloudStatePayload());
         const snaps = finoraSnapshots();
         if (snaps.length && snaps[0].stateJson === stateJson) return snaps[0];
-        const snap = { id: 'snap-' + Date.now().toString(36), at: Date.now(), label: label || 'Respaldo automático', stateJson };
+        const snap = { id: 'snap-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), label: label || 'Respaldo automático', uid: currentUser?.uid || '', stateJson };
         let next = [snap, ...snaps].slice(0, FINORA_MAX_SNAPSHOTS);
         // Tope de tamaño local: poda los más viejos si el total crece demasiado.
         while (next.length > 1 && JSON.stringify(next).length > 1500000) next = next.slice(0, -1);
@@ -8858,21 +9089,25 @@
       applyTheme();
       renderAll();
     }
-    function finoraUndoLastSnapshot() {
+    function finoraUndoLastSnapshot(snapId) {
       const snaps = finoraSnapshots();
       if (!snaps.length) return showToast('No hay respaldo para deshacer', 'info');
-      const snap = snaps[0];
+      const snap = snapId ? snaps.find(x => x.id === snapId) : snaps[0];
+      if (!snap) return showToast('Ese respaldo ya no está disponible', 'info');
+      if (snap.uid && currentUser && snap.uid !== currentUser.uid) return showToast('Ese respaldo es de otra cuenta', 'error');
+      finoraCreateSnapshot('Antes de deshacer');
+      try { localStorage.setItem(FINORA_SNAPSHOTS_KEY, JSON.stringify(finoraSnapshots().filter(x => x.id !== snap.id))); } catch (_) {}
       finoraApplySnapshot(snap);
       document.getElementById('finora-undo-bar')?.remove();
       showToast('Listo: se restauró el respaldo anterior', 'success');
     }
-    function finoraShowUndo(label) {
+    function finoraShowUndo(label, snapId) {
       document.getElementById('finora-undo-bar')?.remove();
       const bar = document.createElement('div');
       bar.id = 'finora-undo-bar';
       bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:130;display:flex;align-items:center;gap:10px;border-radius:16px;padding:10px 12px;box-shadow:0 14px 40px rgba(0,0,0,.5);font-family:Inter,system-ui,sans-serif;max-width:calc(100vw - 24px)';
       bar.innerHTML = `<span style="font-size:12px;font-weight:700">${escapeHTML(label)}</span>
-        <button type="button" onclick="finoraUndoLastSnapshot()" style="border:0;border-radius:10px;padding:7px 12px;background:#00E676;color:#06281a;font-size:12px;font-weight:900;cursor:pointer">Deshacer</button>
+        <button type="button" onclick="finoraUndoLastSnapshot(\'${snapId || ''}\')" style="border:0;border-radius:10px;padding:7px 12px;background:#00E676;color:#06281a;font-size:12px;font-weight:900;cursor:pointer">Deshacer</button>
         <button type="button" aria-label="Cerrar" onclick="document.getElementById('finora-undo-bar')?.remove()" style="border:0;background:transparent;color:#a1a1aa;font-size:14px;cursor:pointer">✕</button>`;
       document.body.appendChild(bar);
       setTimeout(() => bar.remove(), 9000);
@@ -9193,6 +9428,7 @@
         reauthenticate: () => reauthenticateWithPopup(user, new GoogleAuthProvider()),
         prepare: async () => {
           finoraAccountDeleting = true;
+          try { localStorage.setItem('finora_account_deleted_v1', uid); } catch (_) {}
           if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
           try {
             const registration = await navigator.serviceWorker.ready;
@@ -9241,12 +9477,12 @@
     const FINORA_TUTORIALS_KEY = 'finora_tutorials_v2';
     const FINORA_TUTORIALS = [
       { id: 'calendar', icon: '📅', name: 'Calendario', desc: 'Meses, días, movimientos, registro y recurrentes', steps: [
-        { tab: 'calendar', sel: '#bottom-nav [data-tab="calendar"]', title: 'Tu Calendario', text: 'Esta pestaña es el centro de FINORA: aquí ves, día por día, todo lo que entra y sale en el mes elegido. Los ingresos van en verde con + y los gastos en rojo con −.' },
+        { tab: 'calendar', sel: '#bottom-nav [data-tab="calendar"]', title: 'Tu Calendario', text: 'Esta pestaña es el centro de FINORA: aquí ves, día por día, todo lo que entra y sale en el mes elegido. Los ingresos van en verde con + y los gastos en rojo con −. Al cambiar de pestaña o abrir una ventana, FINORA se mueve suave y rápido; si tu celular tiene activado reducir movimiento, las animaciones se apagan solas.' },
         { tab: 'calendar', sel: '#month-carousel', title: 'Cambia de mes', text: 'Desliza esta fila y toca un mes para verlo. Todo lo de abajo —calendario, ingresos, gastos y proyección— cambia a ese mes. Puedes revisar meses pasados y planear meses futuros.' },
         { tab: 'calendar', find: 'Saldo Proyectado Acumulado', up: 2, title: 'Saldo proyectado', text: 'Es cuánto tendrías acumulado al cerrar el mes elegido si se cumplen los movimientos registrados. Abajo ves Débito Hoy (tu dinero actual en cuentas de débito y efectivo), Balance Mes y Balance del año.' },
         { tab: 'calendar', find: 'Ingresos del Mes', up: 2, title: 'Ingresos y gastos del mes', text: 'Estas dos tarjetas resumen el mes elegido: cuánto entra y cuánto sale en total, incluyendo movimientos pendientes y recurrentes ya programados.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: "setCalendarMode('grid')", title: 'Vista Cuadrícula o Lista', text: 'Cuadrícula muestra el mes completo de un vistazo. Lista ordena el mes por semanas desplegables, de lunes a domingo, con ingresos y gastos de cada semana y de cada día. Cambia entre ambas cuando quieras; es el mismo mes.' },
-        { tab: 'calendar', prep: 'calendarGrid', sel: 'input[aria-label="Buscar movimiento"]', title: 'Busca un movimiento', text: 'Escribe parte del concepto, categoría, cuenta o monto, por ejemplo «nómina» o «comida». Con el botón de filtros, a la derecha del buscador, acotas por cuenta, categoría, monto mínimo/máximo y mes. Cuenta, Categoría y Mes abren el selector propio de FINORA: panel oscuro redondeado con la opción elegida en azul, como el calendario de fecha, nada de selector anticuado de Android. El mismo botón de filtros cierra el panel y Limpiar quita todo.' },
+        { tab: 'calendar', prep: 'calendarGrid', sel: 'input[aria-label="Buscar movimiento"]', title: 'Busca un movimiento', text: 'Escribe parte del concepto, categoría, cuenta o monto, por ejemplo «nómina» o «comida». Con el botón de filtros, a la derecha del buscador, acotas por cuenta, categoría, monto mínimo/máximo y mes. Cuenta, Categoría y Mes abren el selector propio de FINORA: panel propio de FINORA redondeado con la opción elegida en azul, como el calendario de fecha, nada de selector anticuado de Android. El mismo botón de filtros cierra el panel y Limpiar quita todo.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: 'openDayDetailModal(', title: 'Lee cada día', text: 'Cada casilla es un día. Las etiquetas muestran hasta 3 montos: verde si entra, rojo si sale, y ✓ si ya está pagado o recibido. Si hay más, verás «+N». El día de hoy lleva un anillo azul.' },
         { tab: 'calendar', prep: 'dayDetail', sel: '#day-detail-container', title: 'Detalle del día', text: 'Al tocar un día se abre esta ventana con todos sus movimientos: concepto, categoría, cuenta y monto. Toca un movimiento para editarlo. El botón circular de la izquierda marca esa ocurrencia como Pagado o Recibido, o la desmarca.' },
         { tab: 'calendar', prep: 'dayDetail', find: 'Agregar en este día', title: 'Agrega en una fecha exacta', text: 'Con este botón creas un movimiento ya puesto en ese día, sin tener que cambiar la fecha a mano. Sirve igual para hoy, para un pago futuro o para registrar algo que olvidaste.' },
