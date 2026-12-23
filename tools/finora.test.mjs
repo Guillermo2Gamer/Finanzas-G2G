@@ -112,7 +112,7 @@ const FUNCTIONS = [
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
   'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'finoraAICasualReply', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
-  'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate', 'notificationPaymentAlertLevel', 'toggleNotificationSection',
+  'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate', 'notificationPaymentAlertLevel', 'toggleNotificationSection', 'getPassiveYieldStats', 'calculateAccumulatedUntil',
 ];
 
 function makeWorld() {
@@ -1688,4 +1688,33 @@ test('Proyección: tarjeta botón invisible abre selector propio mes/año', () =
   for (const h of ['openProjectionMonthPicker', 'shiftProjectionPickerYear', 'selectProjectionMonth'])
     assert.match(html, new RegExp(`^\\s*${h},\\s*$`, 'm'), h);
   assert.match(html, /Toca la tarjeta de Proyección para cambiar de mes y año sin ir al Calendario/);
+});
+
+
+test('Proyección vs Invertido: invertido + sin rendimiento = proyección (caso Guille)', () => {
+  const w = makeWorld();
+  // Caso real: MP $272.65 al 12% + Despensa $1 sin rendimiento.
+  // Antes: invertido se escalaba por ratio (272.65/273.65 x proyección) y el
+  // $1 de Despensa se inflaba a ~$117; invertido + compuesto no cuadraba.
+  w.appState.startDate = '2026-12-01';
+  w.appState.debitAccounts = [
+    { id: 'mp', name: 'Mercado Pago', balance: 272.65, annualYield: 12 },
+    { id: 'des', name: 'Despensa', balance: 1 },
+  ];
+  w.appState.transactions = [
+    { id: 'ing-desp', title: 'Vales', amount: 1120, type: 'income', accountType: 'debit', accountId: 'des', categoryId: 'nomina', frequency: 'once', date: '2027-01-01', confirmed: false },
+    { id: 'ing-mp', title: 'Nómina', amount: 2300, type: 'income', accountType: 'debit', accountId: 'mp', categoryId: 'nomina', frequency: 'once', date: '2027-01-08', confirmed: false },
+  ];
+  w.appState.confirmedOccurrences = {};
+  const proj = w.calculateAccumulatedUntil(2027, 0);
+  // MP: 272.65 + rend dic 2.7265 + rend ene 2.753765 + 2300 = 2578.130265
+  assert.ok(Math.abs(proj.projectedInvested - 2578.130265) < 0.001, String(proj.projectedInvested));
+  // Despensa queda en su cuenta: 1 + 1120, sin inflarse proporcionalmente
+  assert.ok(Math.abs(proj.projectedNonYield - 1121) < 0.001, String(proj.projectedNonYield));
+  assert.ok(Math.abs((proj.projectedInvested + proj.projectedNonYield) - proj.accumulatedDebit) < 0.001);
+  // Compuesto = rendimiento del mes siguiente sobre lo invertido, no sumado aún
+  assert.ok(Math.abs(proj.projectedMonthlyYield - proj.projectedInvested * 0.01) < 0.001);
+  assert.match(html, /Invertido \+ sin rendimiento/);
+  assert.match(html, /El compuesto es el rendimiento del mes siguiente, aún no sumado/);
+  assert.doesNotMatch(html, /ratioProj/);
 });

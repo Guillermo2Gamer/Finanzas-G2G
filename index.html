@@ -2961,8 +2961,11 @@
       let curM = start.getMonth();
 
       let runningDebit = appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
-      const yieldStats = getPassiveYieldStats();
-      const monthlyYieldRate = yieldStats.totalInvested > 0 ? (yieldStats.monthlyNet / yieldStats.totalInvested) : 0;
+      // Saldo proyectado POR CUENTA: así "Invertido" es solo lo que quedaría
+      // en cuentas con rendimiento, sin escalar proporcionalmente el total
+      // (antes un $1 en Despensa se inflaba a $117 y la suma no cuadraba).
+      const runningByAccount = {};
+      for (const a of appState.debitAccounts) runningByAccount[a.id] = Number(a.balance) || 0;
 
       let monthIncome = 0;
       let monthExpense = 0;
@@ -2976,25 +2979,47 @@
         let exp = 0;
         let pendingInc = 0;
         let pendingExp = 0;
+        const pendingByAccount = {};
+        const addPending = (accountId, delta) => {
+          const key = accountId || '__sin_cuenta';
+          pendingByAccount[key] = (pendingByAccount[key] || 0) + delta;
+        };
         for (const o of occs) {
           const amt = Number(o.amount) || 0;
           // Parte que mueve débito: crédito no resta débito (el pago de tarjeta
           // pendiente ya lo hará); split cuenta solo sus partes débito.
           const parts = finoraValidSplits(o);
-          const debitAmt = parts
-            ? parts.filter(pt => pt.accountType === 'debit').reduce((sum, pt) => sum + pt.amount, 0)
-            : ((o.accountType || 'debit') === 'debit' ? amt : 0);
+          const debitParts = parts
+            ? parts.filter(pt => pt.accountType === 'debit')
+            : (((o.accountType || 'debit') === 'debit') ? [{ accountId: o.accountId, amount: amt }] : []);
+          const debitAmt = debitParts.reduce((sum, pt) => sum + pt.amount, 0);
           if (o.type === 'income') {
             inc += amt;
-            if (!o.isConfirmed) pendingInc += debitAmt;
+            if (!o.isConfirmed) { pendingInc += debitAmt; debitParts.forEach(pt => addPending(pt.accountId, pt.amount)); }
           } else {
             exp += amt;
-            if (!o.isConfirmed) pendingExp += debitAmt;
+            if (!o.isConfirmed) { pendingExp += debitAmt; debitParts.forEach(pt => addPending(pt.accountId, -pt.amount)); }
           }
         }
         const nowD = new Date();
         const isPastMonth = curY < nowD.getFullYear() || (curY === nowD.getFullYear() && curM < nowD.getMonth());
-        const mYield = (!isPastMonth && runningDebit > 0) ? (yieldStats.monthlyNet || 0) : 0;
+        // Rendimiento del mes sobre el saldo proyectado de cada cuenta con
+        // rendimiento al iniciar el mes (compuesto mes con mes).
+        let mYield = 0;
+        if (!isPastMonth) {
+          for (const a of appState.debitAccounts) {
+            const rate = Math.max(0, Number(a.annualYield) || 0);
+            const bal = runningByAccount[a.id] || 0;
+            if (rate > 0 && bal > 0) {
+              const y = bal * (rate / 100 / 12);
+              mYield += y;
+              runningByAccount[a.id] = bal + y;
+            }
+          }
+        }
+        for (const [accountId, delta] of Object.entries(pendingByAccount)) {
+          runningByAccount[accountId] = (runningByAccount[accountId] || 0) + delta;
+        }
         runningDebit += (pendingInc - pendingExp + mYield);
 
         if (curY === targetYear && curM === targetMonth) {
@@ -3006,7 +3031,22 @@
         if (curM > 11) { curM = 0; curY++; }
       }
 
-      return { accumulatedDebit: runningDebit, monthIncome, monthExpense, monthNet };
+      let projectedInvested = 0;
+      let projectedMonthlyYield = 0;
+      for (const a of appState.debitAccounts) {
+        const rate = Math.max(0, Number(a.annualYield) || 0);
+        const bal = runningByAccount[a.id] || 0;
+        if (rate > 0 && bal > 0) {
+          projectedInvested += bal;
+          projectedMonthlyYield += bal * (rate / 100 / 12);
+        }
+      }
+      // Invertido + sin rendimiento = proyección total. El rendimiento
+      // compuesto mostrado es el del mes SIGUIENTE: aún no está sumado.
+      const projectedNonYield = runningDebit - projectedInvested;
+      return { accumulatedDebit: runningDebit, monthIncome, monthExpense, monthNet,
+        projectedInvested, projectedNonYield, projectedMonthlyYield,
+        projectedYearlyYield: projectedMonthlyYield * 12, projectedByAccount: runningByAccount };
     }
 
     function renderBadgeVisual(item, sizeClass = 'w-9 h-9', iconSize = 'w-4 h-4') {
@@ -4177,14 +4217,11 @@
         ${finoraAccountMovementsHtml()}
 
         ${(() => {
-          const yStats = getPassiveYieldStats();
           const proj = calculateAccumulatedUntil(appState.selectedYear, appState.selectedMonth);
-          const totalDebitNow = appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
-          const ratioProj = totalDebitNow > 0 ? Math.max(0, proj.accumulatedDebit / totalDebitNow) : 1;
-          const projectedInvested = yStats.totalInvested * ratioProj;
-          const effectiveRate = yStats.totalInvested > 0 ? (yStats.yearlyNet / yStats.totalInvested) : 0;
-          const compYearly = projectedInvested * effectiveRate;
-          const compMonthly = compYearly / 12;
+          const projectedInvested = Math.max(0, proj.projectedInvested || 0);
+          const projectedNonYield = proj.projectedNonYield || 0;
+          const compMonthly = Math.max(0, proj.projectedMonthlyYield || 0);
+          const compYearly = compMonthly * 12;
           const compWeekly = compYearly / 52;
           const compDaily = compYearly / 365;
           return `
@@ -4198,6 +4235,7 @@
                   <div class="text-[11px] text-zinc-400">
                     Invertido: <span class="text-emeraldAccent font-bold">${formatCurrency(projectedInvested)}</span> • Compuesto: <span class="text-electricBlue font-bold">+${formatCurrency(compMonthly)}</span>
                   </div>
+                  <div class="text-[10px] text-zinc-500">Invertido + sin rendimiento (${formatCurrency(projectedNonYield)}) = proyección ${formatCurrency(proj.accumulatedDebit)}. El compuesto es el rendimiento del mes siguiente, aún no sumado.</div>
                 </div>
               </div>
 
@@ -10351,7 +10389,7 @@
         { tab: 'accounts', find: 'Tarjetas de Crédito', title: 'Tus tarjetas de crédito', text: 'Cada tarjeta muestra límite, corte, día de pago, disponible y usado. Abajo, «Próximo pago a meses» es la mensualidad que sigue (no el total usado) y «Pagos programados» suma las mensualidades futuras del Calendario. Si el corte es en 3 días o menos, verás una alerta. Toca una tarjeta para corregir sus datos.' },
         { tab: 'accounts', onclick: 'openCreditCardModal()', title: 'Nueva TDC', text: 'Con Nueva TDC agregas una tarjeta. Tenerla aquí te deja registrar compras a crédito, programar sus pagos en el Calendario y recibir avisos de corte y vencimiento en la campana.' },
         { tab: 'accounts', prep: 'creditNew', sel: '#cc-name', title: 'Datos de la tarjeta', text: 'Nombre, Límite crédito, Deuda actual, Día corte y Día límite pago. El corte es cuando cierra el estado de cuenta; el día límite es tu fecha máxima para pagar. También eliges su apariencia y guardas con Guardar Tarjeta.' },
-        { tab: 'accounts', find: 'Rendimientos Pasivos Netos', title: 'Rendimientos pasivos', text: 'Si tus cuentas o metas tienen rendimiento, aquí ves cuánto interés compuesto generan al día, semana, mes y año, y cuánto llevas invertido. Es una proyección según el porcentaje que configuraste.' },
+        { tab: 'accounts', find: 'Rendimientos Pasivos Netos', title: 'Rendimientos pasivos', text: 'Si tus cuentas tienen rendimiento, aquí ves cuánto interés compuesto generarían al día, semana, mes y año. Invertido es solo lo que quedaría en esas cuentas al mes que estás viendo; sumado con lo que queda en cuentas sin rendimiento da la proyección total. El compuesto es el rendimiento del mes siguiente, todavía no está sumado a la proyección.' },
         { tab: 'accounts', sel: '#bottom-nav [data-tab="accounts"]', title: 'Editar y eliminar', text: 'Para editar, toca la cuenta o tarjeta en su lista. Dentro del formulario, Eliminar la borra; en débito solo aparece si tienes más de una cuenta. Ojo: borrar una cuenta no borra tus movimientos, pero revisa antes de hacerlo.' }
       ]},
       { id: 'summary', icon: '📊', name: 'Resumen', desc: 'Periodos, comparativas, gráfica y categorías', steps: [
