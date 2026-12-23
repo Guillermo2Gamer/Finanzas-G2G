@@ -2948,7 +2948,7 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.1';
+    const FINORA_VERSION = '2.2';
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '') {
       const num = Number(value) || 0;
@@ -4551,6 +4551,19 @@
       renderMainView();
     }
 
+    // Secciones de Cuentas desplegables: débito comprimida por defecto
+    // (con muchas cuentas bajar era un fastidio) y TDC abierta.
+    let finoraDebitSectionExpanded = false;
+    let finoraCreditSectionExpanded = true;
+    function toggleFinoraDebitSection() {
+      finoraDebitSectionExpanded = !finoraDebitSectionExpanded;
+      renderMainView();
+    }
+    function toggleFinoraCreditSection() {
+      finoraCreditSectionExpanded = !finoraCreditSectionExpanded;
+      renderMainView();
+    }
+
     function renderAccountsView() {
       const donutAnimate = finoraDonutAnimate;
       finoraDonutAnimate = false;
@@ -4722,13 +4735,17 @@
         })()}
 
         <div class="finora-debit-section space-y-2.5">
-          <div class="flex items-center justify-between px-1">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Cuentas de Débito / Ahorro</span>
-            <button type="button" onclick="openDebitAccountModal()" class="neon-btn-blue px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 active:scale-95">
+          <div class="flex items-center justify-between gap-2 px-1">
+            <button type="button" onclick="toggleFinoraDebitSection()" aria-expanded="${finoraDebitSectionExpanded}" aria-label="${finoraDebitSectionExpanded ? 'Cerrar' : 'Desplegar'} Cuentas de Débito / Ahorro" class="flex items-center gap-2 min-w-0 py-1 text-left active:scale-[0.99] transition">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Cuentas de Débito / Ahorro</span>
+              <span class="text-[10px] font-bold text-zinc-400 bg-white/10 rounded-full px-2 py-0.5 shrink-0">${appState.debitAccounts.length}</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 shrink-0 transition-transform ${finoraDebitSectionExpanded ? 'rotate-180' : ''}"></i>
+            </button>
+            <button type="button" onclick="openDebitAccountModal()" class="neon-btn-blue px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 active:scale-95 shrink-0">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i> Agregar
             </button>
           </div>
-          ${appState.debitAccounts.map(acc => {
+          ${finoraDebitSectionExpanded ? appState.debitAccounts.map(acc => {
             const bal = Number(acc.balance) || 0;
             const rate = Number(acc.annualYield) || 0;
             const monthlyGen = Math.max(0, bal) * (Math.max(0, rate) / 100 / 12);
@@ -4755,17 +4772,21 @@
                 ` : ''}
               </div>
             `;
-          }).join('')}
+          }).join('') : ''}
         </div>
 
         <div class="finora-credit-section space-y-2.5">
-          <div class="flex items-center justify-between px-1">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Tarjetas de Crédito</span>
-            <button type="button" onclick="openCreditCardModal()" class="neon-btn-violet px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 active:scale-95">
+          <div class="flex items-center justify-between gap-2 px-1">
+            <button type="button" onclick="toggleFinoraCreditSection()" aria-expanded="${finoraCreditSectionExpanded}" aria-label="${finoraCreditSectionExpanded ? 'Cerrar' : 'Desplegar'} Tarjetas de Crédito" class="flex items-center gap-2 min-w-0 py-1 text-left active:scale-[0.99] transition">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Tarjetas de Crédito</span>
+              <span class="text-[10px] font-bold text-zinc-400 bg-white/10 rounded-full px-2 py-0.5 shrink-0">${appState.creditCards.length}</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 shrink-0 transition-transform ${finoraCreditSectionExpanded ? 'rotate-180' : ''}"></i>
+            </button>
+            <button type="button" onclick="openCreditCardModal()" class="neon-btn-violet px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 active:scale-95 shrink-0">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i> Nueva TDC
             </button>
           </div>
-          ${appState.creditCards.length === 0
+          ${!finoraCreditSectionExpanded ? '' : appState.creditCards.length === 0
             ? finoraEmptyStateHtml('Sin tarjetas de crédito', 'Si usas una, agrégala con su límite, día de corte y día de pago para recibir avisos a tiempo.', 'Agregar mi primera tarjeta', 'openCreditCardModal()')
             : appState.creditCards.map(card => {
                 const limit = Number(card.limit) || 0;
@@ -11370,10 +11391,10 @@
         { tab: 'accounts', prep: 'transfer', find: 'Cuenta Origen (Débito)', title: 'Origen y destino', text: 'Elige de dónde sale y a dónde va. Revisa el saldo de cada una.' },
         { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Monto y confirmación', text: 'Pon el monto y la Comisión (opcional) si te cobran. Revisa bien y confirma.' },
         { tab: 'accounts', sel: '#finora-account-movements > button', title: 'Movimientos de cuentas', text: 'Toca la flechita para ver tus transferencias y pagos. No cuentan como gasto ni ingreso.' },
-        { tab: 'accounts', sel: '.finora-debit-section > div:first-child', title: 'Débito, ahorro y efectivo', text: 'Cada fila es una cuenta con tu dinero. Tócala para cambiarla.' },
+        { tab: 'accounts', sel: '.finora-debit-section > div:first-child', title: 'Débito, ahorro y efectivo', text: 'Toca la flechita para desplegar tus cuentas. Cada fila se toca para cambiarla.' },
         { tab: 'accounts', onclick: 'openDebitAccountModal()', title: 'Agregar una cuenta', text: 'Toca Agregar para crear otra cuenta. Puede ser banco, efectivo o vales.' },
         { tab: 'accounts', prep: 'debitNew', sel: '#acc-name', title: 'Datos de la cuenta', text: 'Pon nombre y cuánto dinero hay hoy. Si gana interés, pon cuánto al año; si no, 0.' },
-        { tab: 'accounts', sel: '.finora-credit-section > div:first-child', title: 'Tus tarjetas de crédito', text: 'Cada tarjeta dice cuánto debes y cuánto te queda. Tócala para cambiar sus datos.' },
+        { tab: 'accounts', sel: '.finora-credit-section > div:first-child', title: 'Tus tarjetas de crédito', text: 'La flechita despliega o cierra tus tarjetas. Toca una para cambiar sus datos.' },
         { tab: 'accounts', onclick: 'openCreditCardModal()', title: 'Nueva TDC', text: 'Toca Nueva TDC para agregar una tarjeta. Así FINORA te avisa de sus pagos.' },
         { tab: 'accounts', prep: 'creditNew', sel: '#cc-name', title: 'Datos de la tarjeta', text: 'Pon límite, deuda, día de corte y día de pago. Corte es cuando cierra el mes de la tarjeta.' },
         { tab: 'accounts', sel: '.finora-yield-card', title: 'Rendimientos pasivos', text: 'Es el interés que tu dinero puede ganar. Toca la barrita Detalles para desplegarla solo si quieres verla.' },
@@ -11921,6 +11942,8 @@
       finoraUpdateTransferTotal,
       toggleFinoraAccountMovements,
       toggleFinoraMsiSection,
+      toggleFinoraDebitSection,
+      toggleFinoraCreditSection,
       toggleFinoraAccountMovementsSection,
       setPickerAppearanceMode,
       selectPickerIcon,

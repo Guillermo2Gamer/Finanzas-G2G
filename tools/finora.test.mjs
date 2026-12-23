@@ -2720,6 +2720,18 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.2';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
+});
+
+test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /let finoraDebitSectionExpanded = false;/);
+  assert.match(html, /let finoraCreditSectionExpanded = true;/);
+  assert.match(html, /onclick="toggleFinoraDebitSection\(\)" aria-expanded="\$\{finoraDebitSectionExpanded\}"/);
+  assert.match(html, /onclick="toggleFinoraCreditSection\(\)" aria-expanded="\$\{finoraCreditSectionExpanded\}"/);
+  assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
+  assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
+  assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
+  assert.match(html, /const FINORA_VERSION = '2\.2';/);
 });
