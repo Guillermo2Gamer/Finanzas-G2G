@@ -2145,7 +2145,7 @@ test('Rendimientos compacto: explicación tras barrita Detalles desplegable', ()
 
 test('Tarjetas transparentes y fondo vivo sin perder legibilidad', () => {
   assert.match(html, /\.glass-card \{\s*\n\s*background: rgba\(18, 20, 29, 0\.38\);\s*\n\s*backdrop-filter: blur\(10px\) saturate\(1\.25\)/);
-  assert.match(html, /\.glass-card \.glass-card \{ background: rgba\(18, 20, 29, 0\.26\); \}/);
+  assert.match(html, /\.glass-card \.glass-card \{ background: rgba\(18, 20, 29, 0\.26\); backdrop-filter: none;/);
   assert.match(html, /none: \{ filter: 'none', transform: 'scale\(1\)', opacity: '0\.60' \}/);
   assert.doesNotMatch(html, /background: rgba\(18, 20, 29, 0\.56\)/);
 });
@@ -2640,4 +2640,16 @@ test('Transiciones suaves: seleccionar no desaparece ni brinca el contenido', ()
   assert.match(html, /data-finora-preserve-scroll/);
   assert.match(html, /finora-summary-subselector/);
   assert.match(html, /finoraCountUpHtml\('summaryIncome'/);
+});
+
+test('Cristal inmediato: cambiar de pestaña no deja tarjetas transparentes', () => {
+  // Sin animación transform/opacity sobre la vista ni sus tarjetas:
+  // eso obligaba a recalcular backdrop-filter y el bloom tardaba segundos.
+  assert.match(html, /#main-content\.finora-view-in > \* \{ animation: none; \}/);
+  assert.doesNotMatch(html, /@keyframes finoraCardIn/);
+  assert.doesNotMatch(html, /finora-view-in > \*:nth-child/);
+  // Tarjetas anidadas sin segundo blur: el cristal lo da la tarjeta exterior.
+  assert.match(html, /\.glass-card \.glass-card \{[^}]*backdrop-filter: none/);
+  // El fondo de la tarjeta no transiciona: pinta completo en el primer frame.
+  assert.doesNotMatch(html, /\.glass-card, \.glass-pill, \.modal-sheet \{ transition: background-color/);
 });
