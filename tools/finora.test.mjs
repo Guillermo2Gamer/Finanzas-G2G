@@ -1154,6 +1154,16 @@ test('notificaciones: secciones desplegables y signo solo en próximos pagos', (
   assert.match(html, /const collapsibleList = isToday \? visible\.slice\(1\) : visible/);
   assert.match(html, /data-notif-collapsible class="hidden/);
   assert.match(html, /onclick="toggleNotificationSection\(this\)" aria-expanded="false"/);
+  // El script principal es type=module: el onclick inline solo funciona si
+  // el handler está exportado a window. Sin esto, «Ver más» no despliega.
+  const windowExports = html.match(/Object\.assign\(window, \{([\s\S]*?)\n {4}\}\);/)?.[1] || '';
+  assert.match(windowExports, /^\s*toggleNotificationSection,\s*$/m);
+  const inlineHandlers = [...html.matchAll(/on(?:click|change|input|submit)="([A-Za-z_$][\w$]*)\(/g)]
+    .map(match => match[1])
+    .filter(name => name !== 'if');
+  for (const handler of new Set(inlineHandlers)) {
+    assert.match(windowExports, new RegExp(`^\\s*${handler},?\\s*$`, 'm'), `handler inline sin exportar: ${handler}`);
+  }
   assert.match(html, /data-lucide="chevron-down" data-notif-chevron/);
   for (const key of ['overdue', 'today', 'tomorrow', 'upcoming']) {
     assert.match(html, new RegExp(`sectionHtml\\('${key}'`));
