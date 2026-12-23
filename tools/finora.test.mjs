@@ -2690,7 +2690,7 @@ test('Tutoriales: foco anclado, tarjeta sin tapar y sin saltos', () => {
 test('Bienvenida intro: splash logo animado y carrusel sin registro obligatorio', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="finora-splash"/);
-  assert.match(html, /finora-logo-mark/);
+  assert.match(html, /finora-logo-full finora-splash-logo/);
   assert.match(html, /finora-splash-hide/);
   assert.match(html, /FINORA_WELCOME_SLIDES/);
   assert.match(html, /finora-carousel-track/);
@@ -2699,4 +2699,27 @@ test('Bienvenida intro: splash logo animado y carrusel sin registro obligatorio'
   assert.match(html, /Entrar sin cuenta/);
   assert.match(html, /No necesitas registrarte/);
   assert.match(html, /finoraWelcomeSlideTo,/);
+});
+
+test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // Logo completo (símbolo + FINORA IA) transparente incrustado, sin F sola en splash/bienvenida.
+  assert.match(html, /\.finora-logo-full\{background-image:url\(data:image\/png;base64,/);
+  assert.match(html, /finora-logo-full finora-splash-logo/);
+  assert.match(html, /finora-logo-full finora-welcome-logo/);
+  assert.doesNotMatch(html, /finora-logo-mark">F</);
+  assert.doesNotMatch(html, /finora-welcome-logo">F</);
+  // Dona: segmentos SVG que se dibujan barriendo en su turno, solo al
+  // entrar a Cuentas o cambiar de modo; seleccionar no repite el barrido.
+  assert.match(html, /@keyframes finoraDonutSweep/);
+  assert.match(html, /finora-donut-seg/);
+  assert.match(html, /finoraDonutAnimate = true/);
+  assert.match(html, /const donutAnimate = finoraDonutAnimate;/);
+  assert.doesNotMatch(html, /conic-gradient\(\$\{stops/);
+  // Leyenda escalonada y barras de crédito creciendo.
+  assert.match(html, /@keyframes finoraLegendIn/);
+  assert.match(html, /@keyframes finoraBarGrow/);
+  // Versión hasta abajo en Configuración/Ajustes.
+  assert.match(html, /const FINORA_VERSION = '2\.1';/);
+  assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
