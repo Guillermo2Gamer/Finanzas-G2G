@@ -5867,8 +5867,10 @@
     }
 
     let finoraModalCloseTimer = null;
+    let finoraModalLocked = false;
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); }); // finoraEscapeModal
-    function openModal(html) {
+    function openModal(html, opts = {}) {
+      finoraModalLocked = Boolean(opts.locked);
       const backdrop = document.getElementById('modal-backdrop');
       const box = document.getElementById('modal-box');
       if (!backdrop || !box) return;
@@ -5881,7 +5883,9 @@
       window.lucide?.createIcons({ nodes: [box] });
     }
 
-    function closeModal() {
+    function closeModal(force = false) {
+      if (finoraModalLocked && !force) return;
+      finoraModalLocked = false;
       const backdrop = document.getElementById('modal-backdrop');
       if (!backdrop || backdrop.classList.contains('hidden')) return;
       backdrop.classList.add('finora-closing');
@@ -9785,10 +9789,101 @@
         </div>`;
     }
 
+
+    const FINORA_TERMS_VERSION = '2026-12-21';
+    let finoraTermsNext = 'welcome';
+    let finoraTermsScrolled = false;
+    function finoraTermsAccepted() {
+      const f = finoraOnboardingFlags();
+      return f.termsVersion === FINORA_TERMS_VERSION && Boolean(f.termsAcceptedAt);
+    }
+    function finoraTermsScrollCheck(el) {
+      if (!el) return;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
+        finoraTermsScrolled = true;
+        const box = document.getElementById('finora-terms-check');
+        const btn = document.getElementById('finora-terms-accept');
+        const hint = document.getElementById('finora-terms-hint');
+        if (box) box.disabled = false;
+        if (hint) hint.textContent = 'Ya llegaste al final. Marca la casilla para aceptar.';
+        if (btn && box && box.checked) btn.disabled = false;
+      }
+    }
+    function finoraTermsCheckChange(box) {
+      const btn = document.getElementById('finora-terms-accept');
+      if (btn) btn.disabled = !(finoraTermsScrolled && box.checked);
+    }
+    function finoraAcceptTerms() {
+      const box = document.getElementById('finora-terms-check');
+      if (!finoraTermsScrolled) return showToast('Desliza hasta el final para leer todo', 'info');
+      if (!box || !box.checked) return showToast('Marca la casilla para aceptar', 'info');
+      finoraSaveOnboardingFlags({ termsVersion: FINORA_TERMS_VERSION, termsAcceptedAt: Date.now() });
+      if (finoraTermsNext === 'app') {
+        closeModal(true);
+        maybeStartFinoraTour();
+      } else {
+        openFinoraWelcome(false);
+      }
+    }
+    function openFinoraTermsGate(next = 'welcome') {
+      finoraTermsNext = next;
+      finoraTermsScrolled = false;
+      const h = 'text-sm font-extrabold text-white mt-4 mb-1';
+      const t = 'text-xs text-zinc-300 leading-relaxed mb-2';
+      openModal(`
+        <div class="space-y-3">
+          <div class="text-center space-y-1 pt-1">
+            <div class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-emeraldAccent">Antes de entrar</div>
+            <h3 class="text-lg font-black text-white leading-tight">Términos y privacidad</h3>
+            <p class="text-xs text-zinc-400">Lee todo deslizando hasta el final. Sin aceptar no se puede entrar a FINORA.</p>
+          </div>
+          <div id="finora-terms-scroll" onscroll="finoraTermsScrollCheck(this)" tabindex="0" class="glass-pill rounded-2xl p-4 overflow-y-auto text-left" style="max-height:46vh">
+            <h4 class="${h}">Términos de uso de FINORA IA</h4>
+            <p class="${t}">Última actualización: 21 de diciembre de 2026. En corto: FINORA es una herramienta personal para registrar y entender tu dinero. Tú eres responsable de los datos que capturas y de tus decisiones financieras. FINORA no mueve tu dinero, no es un banco y no sustituye asesoría financiera profesional.</p>
+            <h4 class="${h}">El servicio</h4>
+            <p class="${t}">FINORA IA te permite registrar cuentas, tarjetas, ingresos, gastos, metas y recordatorios; ver calendarios, resúmenes y proyecciones; y recibir avisos de vencimiento. Puedes usarla en modo local en tu dispositivo o sincronizada con tu cuenta de Google.</p>
+            <h4 class="${h}">Tu cuenta</h4>
+            <p class="${t}">Si entras con Google, eres responsable de proteger esa cuenta. Los datos que registras deben ser tuyos o contar con autorización de su titular. Puedes cerrar sesión, exportar tus datos y eliminar tu cuenta y datos desde Ajustes → Seguridad y privacidad.</p>
+            <h4 class="${h}">Uso aceptable</h4>
+            <p class="${t}">No uses FINORA para actividades ilegales ni para registrar datos de otras personas sin su permiso. No intentes acceder a datos de otros usuarios, vulnerar la seguridad del servicio ni sobrecargarlo. No compartas tu clave de Gemini ni códigos de verificación dentro de conceptos o notas.</p>
+            <h4 class="${h}">Exactitud y decisiones</h4>
+            <p class="${t}">Las proyecciones, rendimientos y avisos dependen de los datos que capturas y pueden diferir de tus estados de cuenta reales. Verifica siempre montos, cortes y fechas límite con tu banco o tarjeta. FINORA no garantiza que un aviso llegue a tiempo ni se hace responsable de intereses, cargos o pagos vencidos.</p>
+            <h4 class="${h}">Disponibilidad</h4>
+            <p class="${t}">Trabajamos para que FINORA esté disponible y tus datos seguros, pero el servicio puede interrumpirse por mantenimiento o fallas de proveedores. Te recomendamos exportar un respaldo JSON de vez en cuando.</p>
+            <h4 class="${h}">Servicios de terceros</h4>
+            <p class="${t}">FINORA usa Google Firebase para cuentas y sincronización, GitHub Pages para alojar la página y, si tú lo activas, la API de Gemini con tu propia clave y enlaces externos como WhatsApp. Esos servicios tienen sus propios términos y políticas.</p>
+            <h4 class="${h}">Cambios y contacto</h4>
+            <p class="${t}">Podemos actualizar FINORA y estos términos. Los cambios importantes se reflejarán en la página de términos con su fecha y, cuando sea posible, se avisarán en la app. Seguir usando FINORA después de un cambio significa que lo aceptas. Para dudas o soporte: soporte.finora.ia@gmail.com.</p>
+            <h4 class="${h}">Política de privacidad de FINORA IA</h4>
+            <p class="${t}">Última actualización: 21 de diciembre de 2026. En corto: FINORA guarda los datos financieros que tú registras para mostrarte tu calendario, saldos, metas y avisos. No vendemos tus datos, no mostramos publicidad y no pedimos claves de tu banco. Puedes exportar tus datos y eliminar tu cuenta y tus datos desde la app cuando quieras.</p>
+            <h4 class="${h}">Qué datos tratamos</h4>
+            <p class="${t}">Datos que registras: cuentas, saldos, tarjetas (nombre, límite, deuda, corte y pago), movimientos, categorías, metas, recordatorios, nombre y foto de perfil e imagen de fondo si los subes. Cuenta de Google (opcional): Firebase Authentication nos da tu identificador, correo, nombre y foto para crear tu espacio privado y sincronizar tus dispositivos. Modo local: sin cuenta, tus datos se guardan solo en tu navegador o dispositivo. Avisos push (opcionales): guardamos la suscripción de ese dispositivo; el texto del aviso puede incluir conceptos y montos, visibles en tu pantalla de bloqueo según tu configuración. Clave de Gemini (opcional): se guarda solo en tu dispositivo, no se sincroniza ni va en el respaldo JSON; al usar el Asistente IA con esa clave, tu mensaje se envía a la API de Google Gemini. WhatsApp: el botón abre un servicio externo y lo que compartas ahí se rige por sus políticas.</p>
+            <h4 class="${h}">Dónde se guardan y para qué</h4>
+            <p class="${t}">Con cuenta, tus datos se guardan en Google Firebase (Authentication y Firestore) en un documento privado por usuario; solo tu cuenta puede leerlos y escribirlos. La página se aloja en GitHub Pages. Los respaldos automáticos se guardan solo en tu dispositivo. Se usan para mostrarte tu información, sincronizarla, calcular proyecciones, resúmenes, metas y avisos, y enviarte las notificaciones que activaste. No vendemos ni rentamos tus datos ni los usamos para publicidad.</p>
+            <h4 class="${h}">Tus derechos y controles</h4>
+            <p class="${t}">Exportar: Ajustes → Exportar JSON. Cerrar sesión: eliges conservar o borrar los datos de este dispositivo; tu nube no se borra. Eliminar cuenta y datos: Ajustes → Seguridad y privacidad; borra tu cuenta, tus datos en la nube, tus suscripciones push y los datos de ese dispositivo, de forma permanente. Modo local: puedes borrar tus datos locales desde Ajustes → Seguridad y privacidad.</p>
+            <h4 class="${h}">Conservación y seguridad</h4>
+            <p class="${t}">Conservamos tus datos mientras tu cuenta exista o estén en tu dispositivo. Al eliminar tu cuenta borramos tu documento y suscripciones push; pueden quedar copias técnicas temporales en proveedores según sus respaldos. Usamos reglas de acceso por usuario y autenticación de Google; ningún sistema es infalible: protege tu cuenta con contraseña fuerte y verificación en dos pasos, y no compartas claves ni códigos. FINORA nunca te pedirá la contraseña de tu banco.</p>
+            <h4 class="${h}">Menores, cambios y contacto</h4>
+            <p class="${t}">FINORA está pensada para personas adultas; si eres menor, úsala con autorización de tu madre, padre o tutor. Si cambia esta política, actualizaremos su página y fecha, y avisaremos en la app cuando sea posible. Contacto: soporte.finora.ia@gmail.com. FINORA IA no es un banco ni una institución financiera y no ofrece asesoría financiera profesional.</p>
+            <p class="${t}"><b class="text-white">Fin del documento.</b></p>
+          </div>
+          <p id="finora-terms-hint" class="text-[11px] text-center text-amber-300 font-bold">Desliza hasta el final para poder aceptar ↓</p>
+          <label class="flex items-start gap-2 text-xs font-bold text-white glass-pill rounded-2xl p-3">
+            <input id="finora-terms-check" type="checkbox" disabled onchange="finoraTermsCheckChange(this)" class="w-4 h-4 mt-0.5 shrink-0" />
+            <span>Leí y acepto los Términos de uso y la Política de privacidad de FINORA IA.</span>
+          </label>
+          <button id="finora-terms-accept" type="button" disabled onclick="finoraAcceptTerms()" class="w-full py-3 rounded-2xl bg-emeraldAccent text-zinc-900 text-sm font-extrabold disabled:opacity-40 active:scale-[0.99] transition">Acepto y entrar a FINORA</button>
+          <p class="text-[10px] text-center text-zinc-500">También puedes leerlos en <a href="terminos.html" target="_blank" rel="noopener" class="underline text-zinc-300">Términos</a> y <a href="privacidad.html" target="_blank" rel="noopener" class="underline text-zinc-300">Privacidad</a>.</p>
+        </div>`, { locked: true });
+      setTimeout(() => finoraTermsScrollCheck(document.getElementById('finora-terms-scroll')), 50);
+    }
+
     function openFinoraWelcome(preview = false) {
-      finoraOnboardingPreview = Boolean(preview);
+      finoraOnboardingPreview = false;
+      if (!finoraTermsAccepted()) return openFinoraTermsGate('welcome');
       const signedIn = Boolean(currentUser);
-      const canDemo = !preview && finoraIsEmptyState() && !finoraIsDemoActive();
+      const canDemo = finoraIsEmptyState() && !finoraIsDemoActive();
       openModal(`
         <div class="space-y-4">
           <div class="text-center space-y-2 pt-1">
@@ -9804,33 +9899,30 @@
                 <div class="text-[10px] text-zinc-400">${d}</div>
               </div>`).join('')}
           </div>
-          ${preview ? `<div class="text-[11px] text-center text-amber-300 font-bold">Vista previa: nada de lo que toques aquí se guarda.</div>` : ''}
           <div class="space-y-2">
             ${signedIn
               ? `<button type="button" onclick="finoraWelcomeSetup()" class="w-full py-3 rounded-2xl bg-emeraldAccent text-zinc-900 text-sm font-extrabold active:scale-[0.99] transition">Configurar mi FINORA en 1 minuto</button>
                  <div class="text-[11px] text-center text-zinc-400">Ya estás en la nube: tus datos se sincronizan entre dispositivos.</div>`
               : `<button type="button" onclick="finoraWelcomeGoogle()" class="w-full py-3 rounded-2xl bg-white text-zinc-900 text-sm font-extrabold active:scale-[0.99] transition">Entrar con Google y sincronizar</button>
                  <button type="button" onclick="finoraWelcomeSetup()" class="w-full py-3 rounded-2xl bg-emeraldAccent text-zinc-900 text-sm font-extrabold active:scale-[0.99] transition">Probar sin cuenta · Configurar en 1 minuto</button>`}
-            ${canDemo || preview ? `<button type="button" onclick="finoraWelcomeDemo()" class="w-full py-2.5 rounded-2xl bg-white/10 text-white text-xs font-bold active:scale-[0.99] transition">Ver datos de ejemplo</button>` : ''}
+            ${canDemo ? `<button type="button" onclick="finoraWelcomeDemo()" class="w-full py-2.5 rounded-2xl bg-white/10 text-white text-xs font-bold active:scale-[0.99] transition">Ver datos de ejemplo</button>` : ''}
             <button type="button" onclick="finoraWelcomeSkip()" class="w-full py-2 rounded-2xl text-zinc-400 text-xs font-bold active:scale-[0.99] transition">Saltar por ahora</button>
           </div>
           <p class="text-[10px] text-center text-zinc-500">Sin cuenta, tus datos viven solo en este dispositivo. Con Google, se guardan en tu nube privada.</p>
-          <p class="text-[10px] text-center text-zinc-500">Al continuar aceptas los <a href="terminos.html" target="_blank" rel="noopener" class="underline text-zinc-300">Términos</a> y la <a href="privacidad.html" target="_blank" rel="noopener" class="underline text-zinc-300">Política de privacidad</a> de FINORA.</p>
-        </div>`);
+          <p class="text-[10px] text-center text-zinc-500">Ya aceptaste los <a href="terminos.html" target="_blank" rel="noopener" class="underline text-zinc-300">Términos</a> y la <a href="privacidad.html" target="_blank" rel="noopener" class="underline text-zinc-300">Política de privacidad</a> de FINORA.</p>
+        </div>`, { locked: true });
     }
     function finoraWelcomeSkip() {
-      if (finoraOnboardingPreview) { finoraOnboardingPreview = false; closeModal(); return; }
       finoraSaveOnboardingFlags({ welcomeSeen: true, skippedAt: Date.now() });
-      closeModal();
-      if (!finoraTutorialProgress().centerSeen) setTimeout(openFinoraTutorialCenter, 300);
+      closeModal(true);
+      setTimeout(openFinoraTutorialCenter, 300);
     }
     async function finoraWelcomeGoogle() {
-      if (finoraOnboardingPreview) return showToast('Vista previa: no se inició sesión ni se guardó nada', 'info');
       finoraPendingSetupAfterAuth = true;
       await signInWithGoogle();
       if (currentUser) {
         finoraSaveOnboardingFlags({ welcomeSeen: true });
-        closeModal();
+        closeModal(true);
         // Si la cuenta ya trae datos, onAuthStateChanged los carga y no se configura nada.
         // Si viene vacía, finoraOnAuthState abre la configuración inicial.
       } else {
@@ -9838,10 +9930,9 @@
       }
     }
     function finoraWelcomeSetup() {
-      openFinoraSetup(finoraOnboardingPreview);
+      openFinoraSetup(false);
     }
     function finoraWelcomeDemo() {
-      if (finoraOnboardingPreview) return showToast('Vista previa: el ejemplo no se cargó ni se guardó nada', 'info');
       loadFinoraDemoData();
     }
     function finoraOnAuthState(user) {
@@ -9849,7 +9940,7 @@
       if (finoraHasRealData()) {
         finoraPendingSetupAfterAuth = false;
         finoraSaveOnboardingFlags({ welcomeSeen: true });
-        if (!finoraOnboardingPreview) closeModal();
+        closeModal(true);
         return;
       }
       if (finoraPendingSetupAfterAuth && finoraIsEmptyState()) {
@@ -9861,7 +9952,8 @@
     // ----- Configuración inicial guiada -----
     let finoraSetupDraft = null;
     function openFinoraSetup(preview = false) {
-      finoraOnboardingPreview = Boolean(preview);
+      finoraOnboardingPreview = false;
+      if (!finoraTermsAccepted()) return openFinoraTermsGate('welcome');
       finoraSetupDraft = {
         step: 1,
         accountName: 'Cuenta Principal', accountBalance: '', accountKind: 'debit',
@@ -9911,11 +10003,10 @@
       if (finoraSetupDraft.step > 1) { finoraSetupDraft.step -= 1; renderFinoraSetupStep(); }
     }
     function finoraSetupSkipAll() {
-      if (finoraOnboardingPreview) { finoraOnboardingPreview = false; closeModal(); return; }
       finoraSaveOnboardingFlags({ welcomeSeen: true, skippedAt: Date.now() });
-      closeModal();
+      closeModal(true);
       showToast('Sin problema: puedes configurarlo luego en Ajustes', 'info');
-      if (!finoraTutorialProgress().centerSeen) setTimeout(openFinoraTutorialCenter, 300);
+      setTimeout(openFinoraTutorialCenter, 300);
     }
     function renderFinoraSetupStep() {
       const d = finoraSetupDraft; if (!d) return;
@@ -9978,7 +10069,6 @@
             <button type="button" onclick="finoraSetupSkipAll()" class="text-xs font-bold text-zinc-400 px-2 py-1">Saltar</button>
           </div>
           <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-emeraldAccent rounded-full transition-all" style="width:${d.step * 25}%"></div></div>
-          ${finoraOnboardingPreview ? '<div class="text-[11px] text-center text-amber-300 font-bold">Vista previa: no se guardará nada.</div>' : ''}
           <div class="space-y-3">${body}</div>
           <div class="flex items-center gap-2 pt-1">
             ${d.step > 1 ? '<button type="button" onclick="finoraSetupBack()" class="px-4 py-2.5 rounded-xl bg-white/10 text-white text-xs font-bold">Atrás</button>' : ''}
@@ -9986,15 +10076,10 @@
               ? '<button type="button" onclick="finoraSetupNext()" class="flex-1 py-2.5 rounded-xl bg-emeraldAccent text-zinc-900 text-xs font-extrabold">Siguiente</button>'
               : '<button type="button" onclick="finoraSetupFinish()" class="flex-1 py-2.5 rounded-xl bg-emeraldAccent text-zinc-900 text-xs font-extrabold">Terminar y ver mi FINORA</button>'}
           </div>
-        </div>`);
+        </div>`, { locked: true });
     }
     function finoraSetupFinish() {
       const d = finoraSetupDraft; if (!d) return;
-      if (finoraOnboardingPreview) {
-        finoraOnboardingPreview = false;
-        closeModal();
-        return showToast('Vista previa terminada: no se guardó nada', 'info');
-      }
       if (finoraIsDemoActive()) return showToast('Primero quita los datos de ejemplo', 'error');
       const now = Date.now();
       const accountName = d.accountName.trim() || 'Cuenta Principal';
@@ -10031,10 +10116,10 @@
       finoraSaveOnboardingFlags({ welcomeSeen: true, setupDone: true, setupDoneAt: now });
       finoraSetupDraft = null;
       saveState();
-      closeModal();
+      closeModal(true);
       renderAll();
-      showToast('FINORA configurada. Bienvenido 🎉', 'success');
-      if (!finoraTutorialProgress().centerSeen) setTimeout(openFinoraTutorialCenter, 700);
+      showToast('FINORA configurada y guardada en este dispositivo. Bienvenido 🎉', 'success');
+      setTimeout(openFinoraTutorialCenter, 700);
     }
 
     // ----- Datos de ejemplo reversibles (solo local, nunca a la nube) -----
@@ -10081,9 +10166,10 @@
       appState = buildFinoraDemoState();
       finoraSaveOnboardingFlags({ welcomeSeen: true });
       saveState(true); // solo local: el ejemplo nunca sube a la nube
-      closeModal();
+      closeModal(true);
       renderAll();
       showToast('Datos de ejemplo cargados. Quítalos cuando quieras desde el aviso amarillo', 'success');
+      setTimeout(openFinoraTutorialCenter, 500);
     }
     function removeFinoraDemoData() {
       if (!finoraIsDemoActive()) return;
@@ -10107,9 +10193,9 @@
       return `
         <div class="glass-pill rounded-2xl p-3 space-y-2">
           <div class="text-xs font-bold text-white flex items-center gap-1.5"><i data-lucide="rocket" class="w-4 h-4 text-emeraldAccent"></i> Bienvenida y configuración inicial</div>
-          <div class="text-[10px] text-zinc-400">Repite la bienvenida en vista previa (sin guardar nada) o vuelve a correr la configuración guiada. Repetirla agrega una cuenta e ingreso nuevos, no borra los tuyos.</div>
+          <div class="text-[10px] text-zinc-400">Repite la bienvenida o vuelve a correr la configuración guiada. Lo que configures sí se guarda. Repetirla agrega una cuenta e ingreso nuevos, no borra los tuyos.</div>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="closeModal(); setTimeout(() => openFinoraWelcome(true), 300)" class="py-2 rounded-xl bg-white/10 text-white text-xs font-bold active:scale-[0.99] transition">Ver bienvenida</button>
+            <button type="button" onclick="closeModal(); setTimeout(() => openFinoraWelcome(false), 300)" class="py-2 rounded-xl bg-white/10 text-white text-xs font-bold active:scale-[0.99] transition">Ver bienvenida</button>
             <button type="button" onclick="closeModal(); setTimeout(() => openFinoraSetup(false), 300)" class="py-2 rounded-xl bg-emeraldAccent/20 text-emeraldAccent text-xs font-bold active:scale-[0.99] transition">Configuración inicial</button>
           </div>
           ${demo
@@ -10122,8 +10208,13 @@
 
     function maybeStartFinoraOnboarding(attempt = 0) {
       const params = new URLSearchParams(window.location.search);
+      if (!finoraTermsAccepted()) {
+        const next = (finoraHasRealData() || finoraIsDemoActive() || finoraOnboardingFlags().welcomeSeen) ? 'app' : 'welcome';
+        setTimeout(() => openFinoraTermsGate(next), 600);
+        return;
+      }
       if (params.get('onboarding') === 'preview') {
-        setTimeout(() => openFinoraWelcome(true), 600);
+        setTimeout(() => openFinoraWelcome(false), 600);
         return;
       }
       if (finoraHasRealData() || finoraIsDemoActive()) {
@@ -11125,6 +11216,10 @@
       toggleFinoraHelpSettings,
       toggleGeminiKeyVisibility,
       openFinoraWelcome,
+      openFinoraTermsGate,
+      finoraTermsScrollCheck,
+      finoraTermsCheckChange,
+      finoraAcceptTerms,
       finoraWelcomeGoogle,
       finoraWelcomeSetup,
       finoraWelcomeDemo,

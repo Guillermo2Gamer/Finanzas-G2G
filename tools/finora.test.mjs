@@ -2261,3 +2261,33 @@ test('Diseño PC automático: menú lateral y columnas sin cambiar Android', () 
   assert.match(pc.text, /menú a la izquierda y columnas\. En tu celular queda igual\./);
   assert.ok(steps.length >= 85 && steps.length <= 90, 'sin pasos de más');
 });
+
+test('Onboarding: términos con scroll obligatorio, ejemplo y sin cuenta guardan, tutorial al terminar/saltar', () => {
+  // Puerta de términos: texto completo, scroll hasta el final, casilla y aceptación guardada
+  assert.match(html, /function openFinoraTermsGate\(next = 'welcome'\)/);
+  assert.match(html, /id="finora-terms-scroll" onscroll="finoraTermsScrollCheck\(this\)"/);
+  assert.match(html, /Términos de uso de FINORA IA[\s\S]*Política de privacidad de FINORA IA[\s\S]*Fin del documento/);
+  assert.match(html, /id="finora-terms-check" type="checkbox" disabled/);
+  assert.match(html, /id="finora-terms-accept" type="button" disabled onclick="finoraAcceptTerms\(\)"/);
+  assert.match(html, /el\.scrollTop \+ el\.clientHeight >= el\.scrollHeight - 24/);
+  assert.match(html, /termsVersion: FINORA_TERMS_VERSION, termsAcceptedAt: Date\.now\(\)/);
+  assert.match(html, /if \(!finoraTermsAccepted\(\)\) \{[\s\S]*?openFinoraTermsGate\(next\)/);
+  assert.match(html, /if \(!finoraTermsAccepted\(\)\) return openFinoraTermsGate\('welcome'\);/);
+  // Modal bloqueado: ni fondo ni Escape lo cierran sin aceptar/elegir
+  assert.match(html, /let finoraModalLocked = false;/);
+  assert.match(html, /function closeModal\(force = false\) \{\s*if \(finoraModalLocked && !force\) return;/);
+  assert.ok((html.match(/\{ locked: true \}\)/g) || []).length >= 3, 'términos, bienvenida y configuración bloqueados');
+  // Sin trampa de vista previa: ejemplo carga y configuración sin cuenta guarda
+  assert.doesNotMatch(html, /Vista previa: nada de lo que toques aquí se guarda|el ejemplo no se cargó|openFinoraWelcome\(true\)/);
+  assert.match(html, /function finoraWelcomeDemo\(\) \{\s*loadFinoraDemoData\(\);\s*\}/);
+  assert.match(html, /function finoraWelcomeSetup\(\) \{\s*openFinoraSetup\(false\);\s*\}/);
+  assert.match(html, /appState = buildFinoraDemoState\(\);[\s\S]*?saveState\(true\);[\s\S]*?closeModal\(true\);/);
+  assert.match(html, /finoraSaveOnboardingFlags\(\{ welcomeSeen: true, setupDone: true[\s\S]*?saveState\(\);[\s\S]*?closeModal\(true\);/);
+  // Tutorial siempre al terminar, saltar bienvenida/configuración y cargar ejemplo
+  const tutorialOpens = html.match(/setTimeout\(openFinoraTutorialCenter, (300|500|700)\)/g) || [];
+  assert.ok(tutorialOpens.length >= 4, `tutorial tras onboarding (${tutorialOpens.length})`);
+  assert.doesNotMatch(html, /if \(!finoraTutorialProgress\(\)\.centerSeen\) setTimeout\(openFinoraTutorialCenter/);
+  // Handlers exportados a window
+  for (const fn of ['openFinoraTermsGate', 'finoraTermsScrollCheck', 'finoraTermsCheckChange', 'finoraAcceptTerms'])
+    assert.match(html, new RegExp(`\\n      ${fn},`), `handler ${fn} exportado`);
+});
