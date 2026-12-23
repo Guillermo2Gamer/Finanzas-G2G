@@ -1633,7 +1633,7 @@ test('MSI mensualidades visibles en Calendario y botón pagar mensualidad', asyn
   assert.equal(w.appState.debitAccounts[0].balance, 4900);
 });
 
-test('Cuentas: MSI y Movimientos son pestañas desplegables con viñeta y alerta', () => {
+test('Cuentas: MSI y Movimientos encabezado libre desplegable con viñeta y alerta', () => {
   const w = msiWorld();
   w.appState.debitAccounts[0].balance = 5000;
   const r = w.finoraCreateMsiPurchase({ title: 'Celular', total: 600, months: 6,
@@ -1647,16 +1647,22 @@ test('Cuentas: MSI y Movimientos son pestañas desplegables con viñeta y alerta
   assert.match(msiClosed, /1 compra/);
   assert.match(msiClosed, /chevron-down/);
   assert.doesNotMatch(msiClosed, /Pagar mensualidad/);
+  assert.doesNotMatch(msiClosed, /glass-card/);
   const mvClosed = w.finoraAccountMovementsHtml();
   assert.match(mvClosed, /toggleFinoraAccountMovementsSection\(\)/);
   assert.match(mvClosed, /aria-expanded="false"/);
   assert.match(mvClosed, /1 en total/);
   assert.doesNotMatch(mvClosed, /Transferencia: Mercado Pago/);
+  assert.doesNotMatch(mvClosed, /glass-card/);
   // Desplegadas: filas visibles y flecha girada
   w.toggleFinoraMsiSection(); w.toggleFinoraAccountMovementsSection();
   assert.match(w.finoraMsiPurchasesHtml(), /aria-expanded="true"[\s\S]*rotate-180/);
   assert.match(w.finoraMsiPurchasesHtml(), /Pagar mensualidad/);
+  assert.match(w.finoraMsiPurchasesHtml(), /glass-pill/);
+  assert.doesNotMatch(w.finoraMsiPurchasesHtml(), /glass-card/);
   assert.match(w.finoraAccountMovementsHtml(), /Transferencia: Mercado Pago/);
+  assert.match(w.finoraAccountMovementsHtml(), /glass-pill/);
+  assert.doesNotMatch(w.finoraAccountMovementsHtml(), /glass-card/);
   // Alerta ! : amarillo si vence en <=7 días, rojo si hoy/mañana/vencida
   const soon = [{ ...r.purchase }];
   w.appState.transactions = w.appState.transactions.map(t => t.msiPurchaseId ? { ...t, date: '2026-12-27' } : t);
@@ -1668,8 +1674,8 @@ test('Cuentas: MSI y Movimientos son pestañas desplegables con viñeta y alerta
   // Handlers exportados a window y tutorial actualizado
   assert.match(html, /toggleFinoraMsiSection,/);
   assert.match(html, /toggleFinoraAccountMovementsSection,/);
-  assert.match(html, /Compras a meses \(MSI\) es una pestaña desplegable/);
-  assert.match(html, /Movimientos de cuentas es una pestaña desplegable/);
+  assert.match(html, /Compras a meses \(MSI\) tiene un encabezado libre desplegable, sin tarjeta alrededor/);
+  assert.match(html, /Movimientos de cuentas tiene un encabezado libre desplegable en Cuentas, sin tarjeta alrededor/);
 });
 
 test('Proyección: tarjeta botón invisible abre selector propio mes/año', () => {
