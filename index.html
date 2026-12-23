@@ -2084,15 +2084,15 @@
           name: String(x.name ?? 'Sin nombre').slice(0, 80),
           color: finoraSafeColor(x.color), icon: finoraSafeIcon(x.icon),
           customImage: finoraSafeImage(x.customImage), ...extra(x) }));
-      data.debitAccounts = cleanNamed(data.debitAccounts, 'acc', x => ({ balance: num(x.balance), annualYield: Math.min(100, Math.max(0, num(x.annualYield))) }));
+      data.debitAccounts = cleanNamed(data.debitAccounts, 'acc', x => ({ balance: Math.round(num(x.balance) * 100) / 100, annualYield: Math.min(100, Math.max(0, num(x.annualYield))) }));
       const day31 = v => Math.min(31, Math.max(1, Math.round(num(v, 1)) || 1));
-      data.creditCards = cleanNamed(data.creditCards, 'card', x => ({ used: num(x.used), limit: Math.max(0, num(x.limit)),
+      data.creditCards = cleanNamed(data.creditCards, 'card', x => ({ used: Math.max(0, Math.round(num(x.used) * 100) / 100), limit: Math.max(0, Math.round(num(x.limit) * 100) / 100),
         cutDay: day31(x.cutDay ?? x.cutoffDay), payDay: day31(x.payDay ?? x.paymentDay),
         cutoffDay: day31(x.cutDay ?? x.cutoffDay), paymentDay: day31(x.payDay ?? x.paymentDay) }));
       data.categories = cleanNamed(data.categories, 'cat', x => ({ type: x.type === 'income' ? 'income' : 'expense' }));
       const freqs = ['once','weekly','biweekly','monthly','monthly_weekday'];
       data.transactions = (Array.isArray(data.transactions) ? data.transactions : [])
-        .filter(x => x && typeof x === 'object' && finoraSafeDate(x.date) && num(x.amount) > 0)
+        .filter(x => x && typeof x === 'object' && finoraSafeDate(x.date) && Math.round(num(x.amount) * 100) / 100 >= 0.01)
         .map((x, i) => ({ ...x, id: uniqId(x.id, 'tx', i),
           title: String(x.title ?? 'Movimiento').slice(0, 120),
           amount: Math.round(num(x.amount) * 100) / 100,
@@ -2114,7 +2114,7 @@
           msiIndex: (Number.isInteger(Number(x.msiIndex)) && Number(x.msiIndex) >= 1 && Number(x.msiIndex) <= 60) ? Number(x.msiIndex) : undefined,
           msiMonths: (Number.isInteger(Number(x.msiMonths)) && Number(x.msiMonths) >= 1 && Number(x.msiMonths) <= 60) ? Number(x.msiMonths) : undefined,
           confirmed: Boolean(x.confirmed) }));
-      data.goals = cleanNamed(data.goals, 'goal', x => ({ saved: num(x.saved), target: Math.max(0, num(x.target)),
+      data.goals = cleanNamed(data.goals, 'goal', x => ({ saved: Math.round(num(x.saved) * 100) / 100, earnedBase: Math.max(0, Math.round(num(x.earnedBase) * 100) / 100), target: Math.max(0, num(x.target)),
         annualYield: Math.min(100, Math.max(0, num(x.annualYield))),
         targetDate: finoraSafeDate(x.targetDate) || undefined,
         createdDate: finoraSafeDate(x.createdDate) || undefined }));
@@ -2916,7 +2916,7 @@
 
       let currentBalance = principal * Math.pow(1 + dailyRate, Math.min(elapsedDays, 36500));
       if (!Number.isFinite(currentBalance)) currentBalance = principal;
-      const earnedToDate = Math.max(0, currentBalance - principal);
+      const earnedToDate = Math.max(0, Number(goal.earnedBase) || 0) + Math.max(0, currentBalance - principal);
       const todayDailyInterest = currentBalance * dailyRate;
       const tomorrowProjectedBalance = currentBalance + todayDailyInterest;
       const tomorrowDailyInterest = tomorrowProjectedBalance * dailyRate;
@@ -2972,7 +2972,7 @@
       let monthNet = 0;
 
       let guard = 0;
-      while ((curY < targetYear || (curY === targetYear && curM <= targetMonth)) && guard < 400) {
+      while ((curY < targetYear || (curY === targetYear && curM <= targetMonth)) && guard < 1200) {
         guard++;
         const occs = getMonthOccurrences(curY, curM);
         let inc = 0;
@@ -2989,15 +2989,18 @@
           // Parte que mueve débito: crédito no resta débito (el pago de tarjeta
           // pendiente ya lo hará); split cuenta solo sus partes débito.
           const parts = finoraValidSplits(o);
-          const debitParts = parts
+          const debitParts = (parts
             ? parts.filter(pt => pt.accountType === 'debit')
-            : (((o.accountType || 'debit') === 'debit') ? [{ accountId: o.accountId, amount: amt }] : []);
+            : (((o.accountType || 'debit') === 'debit') ? [{ accountId: o.accountId, amount: amt }] : []))
+            // Huérfano (cuenta borrada): al confirmarlo no acredita a nadie,
+            // así que tampoco infla la proyección.
+            .filter(pt => appState.debitAccounts.some(a => a.id === pt.accountId));
           const debitAmt = debitParts.reduce((sum, pt) => sum + pt.amount, 0);
           if (o.type === 'income') {
             inc += amt;
             if (!o.isConfirmed) { pendingInc += debitAmt; debitParts.forEach(pt => addPending(pt.accountId, pt.amount)); }
           } else {
-            exp += amt;
+            exp += finoraExpenseForTotals(o);
             if (!o.isConfirmed) { pendingExp += debitAmt; debitParts.forEach(pt => addPending(pt.accountId, -pt.amount)); }
           }
         }
@@ -3033,12 +3036,14 @@
 
       let projectedInvested = 0;
       let projectedMonthlyYield = 0;
+      let projectedYearlyYield = 0;
       for (const a of appState.debitAccounts) {
         const rate = Math.max(0, Number(a.annualYield) || 0);
         const bal = runningByAccount[a.id] || 0;
         if (rate > 0 && bal > 0) {
           projectedInvested += bal;
           projectedMonthlyYield += bal * (rate / 100 / 12);
+          projectedYearlyYield += bal * (Math.pow(1 + rate / 100 / 12, 12) - 1);
         }
       }
       // Invertido + sin rendimiento = proyección total. El rendimiento
@@ -3046,7 +3051,7 @@
       const projectedNonYield = runningDebit - projectedInvested;
       return { accumulatedDebit: runningDebit, monthIncome, monthExpense, monthNet,
         projectedInvested, projectedNonYield, projectedMonthlyYield,
-        projectedYearlyYield: projectedMonthlyYield * 12, projectedByAccount: runningByAccount };
+        projectedYearlyYield, projectedByAccount: runningByAccount };
     }
 
     function renderBadgeVisual(item, sizeClass = 'w-9 h-9', iconSize = 'w-4 h-4') {
@@ -3095,6 +3100,14 @@
       const t=finoraNormText(o.title), c=finoraNormText(cat?.name);
       return Boolean(o.msiPurchaseId)||/pago.*tarjeta|pago.*tdc/.test(t)||/pago.*tarjeta/.test(c);
     }
+    // Gasto para totales (Resumen/Balance/presupuesto): la compra a crédito ya
+    // contó como gasto; pagar esa tarjeta es mover dinero, no gastar otra vez.
+    // Las mensualidades MSI sí cuentan: su total nunca entró como gasto.
+    function finoraExpenseForTotals(o){
+      if(!o||o.type!=='expense')return 0;
+      if(!o.msiPurchaseId&&finoraIsCardPaymentOcc(o))return 0;
+      return Number(o.amount)||0;
+    }
     function finoraMoneyBreakdown(){
       const b={debito:0,efectivo:0,valesDespensa:0,valesRestaurante:0,vales:0,paraTarjetas:0};
       appState.debitAccounts.forEach(a=>{const bal=Number(a.balance)||0;const k=finoraAccountKind(a);
@@ -3121,16 +3134,21 @@
       const nextIncome=finoraNextMainIncome(todayStr);
       const horizonDate=nextIncome?parseLocalDate(nextIncome.occurrenceDate):(()=>{const d=parseLocalDate(todayStr);d.setDate(d.getDate()+14);return d;})();
       const horizonStr=finoraDateStrOf(horizonDate);
-      const overdueStart=parseLocalDate(todayStr); overdueStart.setDate(overdueStart.getDate()-30);
-      const occs=finoraOccurrencesBetween(finoraDateStrOf(overdueStart),horizonStr).filter(o=>{
+      // Vencidos sin ventana: una deuda pendiente no deja de contar a los
+      // 31 días. Se busca desde el inicio de FINORA (tope sano de 10 años).
+      const overdueStart=parseLocalDate(todayStr); overdueStart.setFullYear(overdueStart.getFullYear()-10);
+      const startFloor=finoraSafeDate(appState.startDate);
+      const overdueStr=startFloor&&startFloor>finoraDateStrOf(overdueStart)?startFloor:finoraDateStrOf(overdueStart);
+      const occs=finoraOccurrencesBetween(overdueStr,horizonStr).filter(o=>{
         if(o.isConfirmed)return false;
         if(o.type==='expense')return finoraAffordExpenseAmount(o)>0;
         if((o.accountType||'debit')!=='debit')return false;
         const acc=appState.debitAccounts.find(a=>a.id===o.accountId);
         return acc&&!finoraIsValesAccount(acc);
       });
-      const entradas=occs.filter(o=>o.type==='income'&&!(nextIncome&&o.id===nextIncome.id&&o.occurrenceDate===nextIncome.occurrenceDate));
-      const salidas=occs.filter(o=>o.type==='expense'&&(!nextIncome||o.occurrenceDate<horizonStr||o.occurrenceDate<todayStr));
+      const entradas=occs.filter(o=>o.type==='income'&&!(nextIncome&&o.id===nextIncome.id&&o.occurrenceDate===nextIncome.occurrenceDate)
+        &&(!nextIncome||horizonStr===todayStr||o.occurrenceDate<horizonStr));
+      const salidas=occs.filter(o=>o.type==='expense'&&(!nextIncome||o.occurrenceDate<horizonStr||o.occurrenceDate<=todayStr));
       const totalEntradas=entradas.reduce((s,o)=>s+(Number(o.amount)||0),0);
       const totalSalidas=salidas.reduce((s,o)=>s+finoraAffordExpenseAmount(o),0);
       const pagosTarjeta=salidas.filter(finoraIsCardPaymentOcc).reduce((s,o)=>s+finoraAffordExpenseAmount(o),0);
@@ -3205,7 +3223,7 @@
           const diff=Math.round((Date.UTC(cut.getFullYear(),cut.getMonth(),cut.getDate())-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000);
           if(diff>=0&&diff<=3){cutAlert={date:finoraDateStrOf(cut),diff};break;}}
       }
-      return {next:payments[0]||null,count:payments.length,total:payments.reduce((s,o)=>s+(Number(o.amount)||0),0),cutAlert};
+      return {next:payments[0]||null,nextAmount:payments[0]?finoraAffordExpenseAmount(payments[0]):0,count:payments.length,total:Math.round(payments.reduce((s,o)=>s+finoraAffordExpenseAmount(o),0)*100)/100,cutAlert};
     }
     // Registro rápido por texto: nunca guarda sin vista previa confirmada.
     function finoraParseQuickRegister(text){
@@ -3306,7 +3324,7 @@
       const showProjectionCard = ['calendar', 'summary'].includes(appState.activeTab);
       const isCompact = appState.activeTab === 'summary';
       const proj = calculateAccumulatedUntil(appState.selectedYear, appState.selectedMonth);
-      const yieldStats = getPassiveYieldStats();
+      const yieldStats = { totalInvested: Math.max(0, proj.projectedInvested || 0), yearlyNet: Math.max(0, proj.projectedYearlyYield || 0) };
       const totalDebitNow = appState.debitAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0);
 
       let annualNet = 0;
@@ -3314,7 +3332,7 @@
         const occs = getMonthOccurrences(appState.selectedYear, m);
         for (const o of occs) {
           if (o.type === 'income') annualNet += Number(o.amount) || 0;
-          else annualNet -= Number(o.amount) || 0;
+          else annualNet -= finoraExpenseForTotals(o);
         }
       }
 
@@ -3636,15 +3654,18 @@
       return Number(appState.categoryBudgets?.[catId]) || 0;
     }
     function finoraCategorySpent(catId, year, month) {
-      return getMonthOccurrences(year, month)
-        .filter(o => o.type === 'expense' && o.categoryId === catId)
-        .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+      // Gastado = confirmado o ya vencido/hoy. Un pendiente futuro del mes
+      // todavía no se gastó y no debe disparar el aviso de presupuesto.
+      const todayStr = getTodayStr();
+      return Math.round(getMonthOccurrences(year, month)
+        .filter(o => o.type === 'expense' && o.categoryId === catId && (o.isConfirmed || o.occurrenceDate <= todayStr))
+        .reduce((sum, o) => sum + finoraExpenseForTotals(o), 0) * 100) / 100;
     }
     function finoraBudgetStatus(catId, year, month) {
       const limit = finoraCategoryBudget(catId);
       const spent = finoraCategorySpent(catId, year, month);
       const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
-      return { limit, spent, pct, level: limit <= 0 ? 'none' : spent > limit ? 'over' : spent >= limit * 0.8 ? 'warn' : 'ok' };
+      return { limit, spent, pct, remaining: Math.round((limit - spent) * 100) / 100, overBy: Math.max(0, Math.round((spent - limit) * 100) / 100), level: limit <= 0 ? 'none' : spent > limit ? 'over' : spent >= limit * 0.8 ? 'warn' : 'ok' };
     }
     function setCategoryBudget(catId, value) {
       if (!appState.categoryBudgets || typeof appState.categoryBudgets !== 'object') appState.categoryBudgets = {};
@@ -4124,6 +4145,7 @@
         items = appState.debitAccounts.map(a => ({
           label: a.name,
           value: Math.max(0, Number(a.balance) || 0),
+          rawValue: Number(a.balance) || 0,
           color: a.color || '#5B9BF3',
           customImage: a.customImage || '',
           customEmoji: a.customEmoji || ''
@@ -4169,7 +4191,9 @@
       const legendHtml = items.length === 0
         ? `<p class="text-xs text-zinc-400 text-center col-span-2">Sin cuentas registradas en esta categoría.</p>`
         : items.map(item => {
-            const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
+            const pct = mode === 'debit' && realTotal !== 0
+              ? Math.round(((item.rawValue ?? item.value) / realTotal) * 100)
+              : total > 0 ? Math.round((item.value / total) * 100) : 0;
             return `
               <div class="glass-pill rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
@@ -4221,7 +4245,7 @@
           const projectedInvested = Math.max(0, proj.projectedInvested || 0);
           const projectedNonYield = proj.projectedNonYield || 0;
           const compMonthly = Math.max(0, proj.projectedMonthlyYield || 0);
-          const compYearly = compMonthly * 12;
+          const compYearly = Math.max(0, proj.projectedYearlyYield || 0);
           const compWeekly = compYearly / 52;
           const compDaily = compYearly / 365;
           return `
@@ -4271,7 +4295,7 @@
           ${appState.debitAccounts.map(acc => {
             const bal = Number(acc.balance) || 0;
             const rate = Number(acc.annualYield) || 0;
-            const monthlyGen = bal * (rate / 100 / 12);
+            const monthlyGen = Math.max(0, bal) * (Math.max(0, rate) / 100 / 12);
             return `
               <div onclick="openDebitAccountModal('${acc.id}')" class="glass-card rounded-2xl p-3.5 space-y-2 cursor-pointer active:scale-[0.99] transition">
                 <div class="flex items-center justify-between gap-3">
@@ -4335,7 +4359,7 @@
                       <div class="grid grid-cols-2 gap-2 pt-1">
                         <div class="glass-pill rounded-xl px-2.5 py-2">
                           <div class="text-[9px] uppercase font-bold text-zinc-400">Próximo pago a meses</div>
-                          <div class="text-[11px] font-extrabold text-white">${info.next ? `${formatCurrency(info.next.amount)} • ${finoraShortDateEs(info.next.occurrenceDate)}` : 'Sin pago programado'}</div>
+                          <div class="text-[11px] font-extrabold text-white">${info.next ? `${formatCurrency(info.nextAmount)} • ${finoraShortDateEs(info.next.occurrenceDate)}` : 'Sin pago programado'}</div>
                           <div class="text-[9px] text-zinc-500">No es el total usado (${formatCurrency(used)})</div>
                         </div>
                         <div class="glass-pill rounded-xl px-2.5 py-2">
@@ -4530,6 +4554,7 @@
       const m = appState.selectedMonth;
       const daysInMonth = new Date(y, m + 1, 0).getDate();
       if (summarySelectedDay > daysInMonth) summarySelectedDay = daysInMonth;
+      if (summarySelectedWeek > Math.ceil(daysInMonth / 7)) summarySelectedWeek = Math.ceil(daysInMonth / 7);
 
       let curInc = 0, curExp = 0, prevInc = 0, prevExp = 0, compareLabel = '';
 
@@ -4537,13 +4562,13 @@
         const occs = getMonthOccurrences(y, m);
         occs.filter(o => o.day === summarySelectedDay).forEach(o => {
           if (o.type === 'income') curInc += Number(o.amount) || 0;
-          else curExp += Number(o.amount) || 0;
+          else curExp += finoraExpenseForTotals(o);
         });
         const prevD = new Date(y, m, summarySelectedDay - 1);
         const prevOccs = getMonthOccurrences(prevD.getFullYear(), prevD.getMonth());
         prevOccs.filter(o => o.day === prevD.getDate()).forEach(o => {
           if (o.type === 'income') prevInc += Number(o.amount) || 0;
-          else prevExp += Number(o.amount) || 0;
+          else prevExp += finoraExpenseForTotals(o);
         });
         compareLabel = `vs Día anterior (${prevD.getDate()} ${MONTH_NAMES_SHORT[prevD.getMonth()]})`;
       } else if (summaryPeriodMode === 'week') {
@@ -4552,48 +4577,50 @@
         const occs = getMonthOccurrences(y, m);
         occs.filter(o => o.day >= startDay && o.day <= endDay).forEach(o => {
           if (o.type === 'income') curInc += Number(o.amount) || 0;
-          else curExp += Number(o.amount) || 0;
+          else curExp += finoraExpenseForTotals(o);
         });
         if (summarySelectedWeek > 1) {
           const pStart = (summarySelectedWeek - 2) * 7 + 1;
           const pEnd = (summarySelectedWeek - 1) * 7;
           occs.filter(o => o.day >= pStart && o.day <= pEnd).forEach(o => {
             if (o.type === 'income') prevInc += Number(o.amount) || 0;
-            else prevExp += Number(o.amount) || 0;
+            else prevExp += finoraExpenseForTotals(o);
           });
           compareLabel = `vs Semana ${summarySelectedWeek - 1}`;
         } else {
           const prevMDate = new Date(y, m - 1, 1);
           const pDays = new Date(prevMDate.getFullYear(), prevMDate.getMonth() + 1, 0).getDate();
+          const pWeeks = Math.ceil(pDays / 7);
+          const pStart = (pWeeks - 1) * 7 + 1;
           const pOccs = getMonthOccurrences(prevMDate.getFullYear(), prevMDate.getMonth());
-          pOccs.filter(o => o.day >= 22 && o.day <= pDays).forEach(o => {
+          pOccs.filter(o => o.day >= pStart && o.day <= pDays).forEach(o => {
             if (o.type === 'income') prevInc += Number(o.amount) || 0;
-            else prevExp += Number(o.amount) || 0;
+            else prevExp += finoraExpenseForTotals(o);
           });
-          compareLabel = `vs Semana 4 (${MONTH_NAMES_SHORT[prevMDate.getMonth()]})`;
+          compareLabel = `vs Semana ${pWeeks} (${MONTH_NAMES_SHORT[prevMDate.getMonth()]})`;
         }
       } else if (summaryPeriodMode === 'month') {
         const occs = getMonthOccurrences(y, m);
         occs.forEach(o => {
           if (o.type === 'income') curInc += Number(o.amount) || 0;
-          else curExp += Number(o.amount) || 0;
+          else curExp += finoraExpenseForTotals(o);
         });
         const prevMDate = new Date(y, m - 1, 1);
         const pOccs = getMonthOccurrences(prevMDate.getFullYear(), prevMDate.getMonth());
         pOccs.forEach(o => {
           if (o.type === 'income') prevInc += Number(o.amount) || 0;
-          else prevExp += Number(o.amount) || 0;
+          else prevExp += finoraExpenseForTotals(o);
         });
         compareLabel = `vs ${MONTH_NAMES_FULL[prevMDate.getMonth()]} ${prevMDate.getFullYear()}`;
       } else {
         for (let mo = 0; mo < 12; mo++) {
           getMonthOccurrences(summarySelectedYear, mo).forEach(o => {
             if (o.type === 'income') curInc += Number(o.amount) || 0;
-            else curExp += Number(o.amount) || 0;
+            else curExp += finoraExpenseForTotals(o);
           });
           getMonthOccurrences(summarySelectedYear - 1, mo).forEach(o => {
             if (o.type === 'income') prevInc += Number(o.amount) || 0;
-            else prevExp += Number(o.amount) || 0;
+            else prevExp += finoraExpenseForTotals(o);
           });
         }
         compareLabel = `vs Año ${summarySelectedYear - 1}`;
@@ -4603,7 +4630,7 @@
       const prevBal = prevInc - prevExp;
       const diffBal = curBal - prevBal;
       const improved = diffBal >= 0;
-      const pctChange = Math.abs(prevBal) > 0 ? Math.round((diffBal / Math.abs(prevBal)) * 100) : (curBal > 0 ? 100 : 0);
+      const pctChange = Math.abs(prevBal) > 0 ? Math.round((diffBal / Math.abs(prevBal)) * 100) : (curBal > 0 ? 100 : curBal < 0 ? -100 : 0);
 
       let subSelectorHtml = '';
       if (summaryPeriodMode === 'day') {
@@ -4620,7 +4647,7 @@
       const monthlyBars = MONTH_NAMES_SHORT.map((mLabel, idx) => {
         const mOccs = getMonthOccurrences(chartYear, idx);
         let inc = 0, exp = 0;
-        mOccs.forEach(o => { if (o.type === 'income') inc += Number(o.amount) || 0; else exp += Number(o.amount) || 0; });
+        mOccs.forEach(o => { if (o.type === 'income') inc += Number(o.amount) || 0; else exp += finoraExpenseForTotals(o); });
         return { idx, label: mLabel, inc, exp };
       });
       const maxBarVal = Math.max(1, ...monthlyBars.map(b => Math.max(b.inc, b.exp)));
@@ -4638,7 +4665,7 @@
           let wInc = 0, wExp = 0;
           selMonthOccs.filter(o => o.day >= sDay && o.day <= eDay).forEach(o => {
             if (o.type === 'income') wInc += Number(o.amount) || 0;
-            else wExp += Number(o.amount) || 0;
+            else wExp += finoraExpenseForTotals(o);
           });
           return { wNum, sDay, eDay, wInc, wExp };
         }).filter(Boolean);
@@ -4653,7 +4680,7 @@
               let dInc = 0, dExp = 0;
               dOccs.forEach(o => {
                 if (o.type === 'income') dInc += Number(o.amount) || 0;
-                else dExp += Number(o.amount) || 0;
+                else dExp += finoraExpenseForTotals(o);
               });
               const dObj = new Date(chartYear, selMIdx, dNum);
               daysArr.push({ dNum, weekday: WEEKDAYS_SHORT[dObj.getDay()], dInc, dExp, dOccs });
@@ -4760,16 +4787,22 @@
       }
 
       const catTotals = {};
+      // Gastos por Categoría sigue el periodo elegido (Día/Semana/Mes/Año),
+      // igual que Ingresos/Gastos/Balance de arriba.
       const activeOccs = summaryPeriodMode === 'year'
         ? Array.from({ length: 12 }, (_, idx) => getMonthOccurrences(summarySelectedYear, idx)).flat()
-        : getMonthOccurrences(y, m);
+        : summaryPeriodMode === 'day'
+          ? getMonthOccurrences(y, m).filter(o => o.day === summarySelectedDay)
+          : summaryPeriodMode === 'week'
+            ? getMonthOccurrences(y, m).filter(o => o.day >= (summarySelectedWeek - 1) * 7 + 1 && o.day <= Math.min(daysInMonth, summarySelectedWeek * 7))
+            : getMonthOccurrences(y, m);
       activeOccs.filter(o => o.type === 'expense').forEach(o => {
-        catTotals[o.categoryId] = (catTotals[o.categoryId] || 0) + (Number(o.amount) || 0);
+        catTotals[o.categoryId] = (catTotals[o.categoryId] || 0) + finoraExpenseForTotals(o);
       });
       const totalExpCat = Object.values(catTotals).reduce((a, b) => a + b, 0);
       const catBreakdownHtml = Object.keys(catTotals).length === 0
         ? `<p class="text-xs text-zinc-400">No hay gastos registrados en este periodo.</p>`
-        : Object.entries(catTotals).sort((a, b) => b[1] - a[1]).map(([cId, val]) => {
+        : Object.entries(catTotals).filter(([,v])=>v>0).sort((a, b) => b[1] - a[1]).map(([cId, val]) => {
             const cat = appState.categories.find(c => c.id === cId) || { name: 'Otros', color: '#EF4444', icon: 'tag' };
             const pct = totalExpCat > 0 ? Math.round((val / totalExpCat) * 100) : 0;
             return `
@@ -4846,8 +4879,8 @@
           </div>
           <div class="grid grid-cols-12 gap-1 sm:gap-1.5 items-end h-36 pt-4">
             ${monthlyBars.map(b => {
-              const incH = Math.max(4, Math.round((b.inc / maxBarVal) * 100));
-              const expH = Math.max(4, Math.round((b.exp / maxBarVal) * 100));
+              const incH = b.inc > 0 ? Math.max(4, Math.round((b.inc / maxBarVal) * 100)) : 0;
+              const expH = b.exp > 0 ? Math.max(4, Math.round((b.exp / maxBarVal) * 100)) : 0;
               const isSelected = summaryChartSelectedMonth === b.idx;
               const isDimmed = hasChartMonthFilter && !isSelected;
               return `
@@ -6503,7 +6536,7 @@
           if (submitBtn) submitBtn.disabled = false;
           return showToast('Pago dividido: elige dos cuentas distintas', 'error');
         }
-        if (!(firstAmount > 0) || !(secondAmount > 0) || Math.abs(firstAmount + secondAmount - amount) > 0.01) {
+        if (!(firstAmount > 0) || !(secondAmount > 0) || Math.round((firstAmount + secondAmount) * 100) !== Math.round(amount * 100)) {
           if (submitBtn) submitBtn.disabled = false;
           return showToast('Pago dividido: las dos partes deben ser mayores a 0 y sumar el monto total', 'error');
         }
@@ -7086,18 +7119,19 @@
       const start = parseLocalDate(todayStr); start.setDate(start.getDate() - 370);
       const end = parseLocalDate(todayStr); end.setDate(end.getDate() + 370);
       const pending = finoraOccurrencesBetween(finoraDateStrOf(start), finoraDateStrOf(end))
-        .filter(o => !o.isConfirmed && finoraIsCardPaymentOcc(o) && (o.msiCardId === card.id || notifTitleMentionsCard(o.title, card.name)))
+        // Un pago dividido no se marca solo: su delta toca dos cuentas y
+        // marcarlo sin aplicarlo dejaría una parte sin descontar.
+        .filter(o => !o.isConfirmed && !finoraValidSplits(o) && finoraIsCardPaymentOcc(o) && (o.msiCardId === card.id || notifTitleMentionsCard(o.title, card.name)))
         .sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate));
       const marked = [];
       let remaining = Math.round(Number(amount) * 100) / 100;
       for (const occ of pending) {
         const occAmount = Math.round((Number(occ.amount) || 0) * 100) / 100;
-        if (occAmount > 0 && occAmount <= remaining + 0.001) {
-          marked.push(occ);
-          remaining = Math.round((remaining - occAmount) * 100) / 100;
-        } else if (marked.length) {
-          break;
-        }
+        // En orden de vencimiento y sin saltar: si el más viejo no cabe
+        // completo, no se marca uno posterior más chico.
+        if (!(occAmount > 0) || occAmount > remaining + 0.001) break;
+        marked.push(occ);
+        remaining = Math.round((remaining - occAmount) * 100) / 100;
       }
       return marked;
     }
@@ -7542,8 +7576,8 @@
     function saveDebitAccount(e, editId) {
       e.preventDefault();
       const name = document.getElementById('acc-name').value.trim();
-      const balance = parseFloat(document.getElementById('acc-balance').value) || 0;
-      const annualYield = parseFloat(document.getElementById('acc-yield').value) || 0;
+      const balance = Math.round((parseFloat(document.getElementById('acc-balance').value) || 0) * 100) / 100;
+      const annualYield = Math.min(100, Math.max(0, parseFloat(document.getElementById('acc-yield').value) || 0));
       if (!name) return;
 
       const payload = {
@@ -7570,8 +7604,9 @@
     }
 
     function deleteDebitAccount(id) {
-      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id
-        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length;
+      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id || t.msiCardId === id
+        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length
+        + (appState.msiPurchases || []).filter(x => x.cardId === id || x.payFromAccountId === id || x.categoryId === id).length;
       if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta cuenta. Edítalos o bórralos primero.', 'error');
       if (appState.debitAccounts.length <= 1) return showToast("Debe quedar al menos una cuenta de débito", "error");
       if (!window.confirm('¿Eliminar esta cuenta?')) return;
@@ -7629,10 +7664,10 @@
     function saveCreditCard(e, editId) {
       e.preventDefault();
       const name = document.getElementById('cc-name').value.trim();
-      const limit = parseFloat(document.getElementById('cc-limit').value) || 0;
-      const used = parseFloat(document.getElementById('cc-used').value) || 0;
-      const cutDay = parseInt(document.getElementById('cc-cut').value, 10) || 15;
-      const payDay = parseInt(document.getElementById('cc-pay').value, 10) || 20;
+      const limit = Math.max(0, Math.round((parseFloat(document.getElementById('cc-limit').value) || 0) * 100) / 100);
+      const used = Math.max(0, Math.round((parseFloat(document.getElementById('cc-used').value) || 0) * 100) / 100);
+      const cutDay = Math.min(31, Math.max(1, parseInt(document.getElementById('cc-cut').value, 10) || 15));
+      const payDay = Math.min(31, Math.max(1, parseInt(document.getElementById('cc-pay').value, 10) || 20));
       if (!name) return;
 
       const payload = {
@@ -7661,8 +7696,9 @@
     }
 
     function deleteCreditCard(id) {
-      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id
-        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length;
+      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id || t.msiCardId === id
+        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length
+        + (appState.msiPurchases || []).filter(x => x.cardId === id || x.payFromAccountId === id || x.categoryId === id).length;
       if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta tarjeta. Edítalos o bórralos primero.', 'error');
       
       if (!window.confirm('¿Eliminar esta tarjeta?')) return;
@@ -7731,8 +7767,9 @@
     }
 
     function deleteCategory(id) {
-      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id
-        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length;
+      const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id || t.msiCardId === id
+        || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length
+        + (appState.msiPurchases || []).filter(x => x.cardId === id || x.payFromAccountId === id || x.categoryId === id).length;
       if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta categoría. Edítalos o bórralos primero.', 'error');
       
       if (!window.confirm('¿Eliminar esta categoría?')) return;
@@ -7755,6 +7792,8 @@
           <button type="button" onclick="closeModal()" aria-label="Cerrar" class="p-2.5 rounded-xl bg-white/5 text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
         <form onsubmit="saveGoal(event, ${g ? `'${g.id}'` : 'null'})" class="space-y-3">
+          <input type="hidden" id="goal-created-date" value="${g?.createdDate || ''}" />
+          <input type="hidden" id="goal-earned-base" value="${g?.earnedBase || 0}" />
           <div>
             <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Nombre de la meta</label>
             <input type="text" id="goal-name" required value="${g ? escapeHTML(g.name) : ''}" placeholder="Ej. Fondo de Emergencia, Viaje..." class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs" />
@@ -7806,7 +7845,8 @@
         target,
         annualYield,
         targetDate,
-        createdDate: TODAY_STR
+        earnedBase: parseFloat(document.getElementById('goal-earned-base')?.value) || 0,
+        createdDate: document.getElementById('goal-created-date')?.value || TODAY_STR
       });
 
       if (annualYield <= 0) {
@@ -7830,9 +7870,9 @@
     function saveGoal(e, editId) {
       e.preventDefault();
       const name = document.getElementById('goal-name').value.trim();
-      const target = parseFloat(document.getElementById('goal-target').value) || 0;
-      const saved = parseFloat(document.getElementById('goal-saved').value) || 0;
-      const annualYield = parseFloat(document.getElementById('goal-yield')?.value) || 0;
+      const target = Math.round((parseFloat(document.getElementById('goal-target').value) || 0) * 100) / 100;
+      const saved = Math.max(0, Math.round((parseFloat(document.getElementById('goal-saved').value) || 0) * 100) / 100);
+      const annualYield = Math.min(100, Math.max(0, parseFloat(document.getElementById('goal-yield')?.value) || 0));
       const targetDate = document.getElementById('goal-target-date')?.value || '';
       if (!name || target <= 0) return;
 
@@ -7845,6 +7885,7 @@
         saved,
         annualYield,
         targetDate,
+        earnedBase: Math.max(0, Number(existing?.earnedBase) || 0),
         createdDate: existing?.createdDate || TODAY_STR,
         color: pickerState.color,
         icon: pickerState.icon,
@@ -7906,8 +7947,9 @@
       if (Number(acc.balance) < amount) return showToast('Saldo insuficiente en la cuenta seleccionada', 'error');
 
       const calc = calculateGoalDailyCompounding(g);
-      acc.balance = Number(acc.balance) - amount;
-      g.saved = calc.currentBalance + amount;
+      acc.balance = Math.round((Number(acc.balance) - amount) * 100) / 100;
+      g.earnedBase = Math.round(calc.earnedToDate * 100) / 100;
+      g.saved = Math.round((calc.currentBalance + amount) * 100) / 100;
       g.createdDate = TODAY_STR;
 
       saveState();
@@ -8364,11 +8406,12 @@
         .replace(/\bel\s+(?:dia\s+)?\d{1,2}\b/g, ' ')
         .replace(/\b20\d{2}\b/g, ' ');
       const amounts = [];
-      const re = /\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g;
+      const re = /\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g;
       let m;
       while ((m = re.exec(cleaned)) !== null) {
         let raw = m[1];
-        if (raw.includes(',') && /\.\d/.test(raw)) raw = raw.replace(/,/g, '');
+        if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(raw)) raw = raw.replace(/\./g, '').replace(',', '.');
+        else if (raw.includes(',') && /\.\d/.test(raw)) raw = raw.replace(/,/g, '');
         else if (/^\d{1,3}(,\d{3})+$/.test(raw)) raw = raw.replace(/,/g, '');
         else raw = raw.replace(',', '.');
         const value = parseFloat(raw);
@@ -10400,7 +10443,7 @@
         { tab: 'summary', find: 'Comparativa Mensual', title: 'Gráfica mensual', text: 'Cada mes tiene dos barras: verde de ingresos y roja de gastos. De un vistazo ves tus meses fuertes y tus meses de gasto alto dentro del año elegido.' },
         { tab: 'summary', onclick: 'selectSummaryChartMonth(', title: 'Toca un mes para bajar al detalle', text: 'Al tocar un mes de la gráfica se abre su desglose por semanas, con ingresos y gastos de cada semana. Es el camino rápido de «este mes gasté mucho» a «fue en esta semana».' },
         { tab: 'summary', prep: 'summaryDrill', find: 'Semanas de', title: 'Semanas y días', text: 'Toca una semana y luego un día para ver los movimientos exactos de ese día. Tocar un movimiento lo abre para editarlo, igual que en el Calendario. Con Cerrar desglose vuelves a la gráfica.' },
-        { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo: cada categoría con su monto y porcentaje del gasto total. El presupuesto de cada categoría se pone en la pestaña Categorías, con barra y aviso al 80% y al pasarte.' },
+        { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué se va tu dinero en el periodo elegido (Día, Semana, Mes Activo o Año): cada categoría con su monto y porcentaje del gasto total. Una compra a crédito cuenta como gasto una sola vez; pagar esa tarjeta después no se suma otra vez, porque es mover dinero. Las mensualidades MSI sí cuentan mes a mes. El presupuesto de cada categoría se pone en la pestaña Categorías, con barra y aviso al 80% y al pasarte, y solo suma lo ya pagado o vencido, no lo futuro.' },
         { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'En Resumen, arriba ves la proyección acumulada del mes activo y el balance del mes. Toca la tarjeta de Proyección para cambiar de mes y año sin ir al Calendario: Día, Semana y Mes Activo se actualizan a ese mes. Si la proyección baja mes con mes, es señal de ajustar gastos o pagos antes de que apriete.' },
         { tab: 'summary', find: '¿Me alcanza?', title: '¿Me alcanza?', text: 'Solo en Resumen, arriba, en una sola fila compacta (en Calendario no va, para no ocupar espacio): dinero libre hasta tu próxima nómina ya descontando salidas y pagos de tarjetas a meses. Verde es que sí te alcanza, amarillo que vas justo y rojo que no te alcanza. Toca la fila para ver el desglose entrada por entrada y salida por salida.' },
         { tab: 'summary', find: 'Dinero para tarjetas', title: 'Vales separados', text: 'Tu dinero para tarjetas es débito más efectivo. Los vales de despensa y restaurante van aparte porque no pagan tarjetas: así nunca cuentas dinero que no puedes usar para una mensualidad.' },

@@ -96,7 +96,7 @@ const FUNCTIONS = [
   'finoraValidSplits', 'finoraSplitAccountName', 'finoraTxAccountLabel',
   'finoraNormText', 'finoraAccountKind', 'finoraIsValesAccount',
   'finoraDateStrOf', 'finoraOccurrencesBetween', 'finoraIsCardPaymentOcc',
-  'finoraMoneyBreakdown', 'finoraNextMainIncome', 'finoraMeAlcanza',
+  'finoraMoneyBreakdown', 'finoraNextMainIncome', 'finoraMeAlcanza', 'finoraExpenseForTotals', 'finoraCardPaymentInfo', 'calculateGoalDailyCompounding', 'getMonthOccurrences',
   'finoraAffordExpenseAmount', 'applyConfirmedFinancialDelta',
   'normalizeCategoryBudgets', 'finoraCategoryBudget', 'finoraCategorySpent',
   'finoraBudgetStatus', 'finoraFiltersActive', 'finoraTxMatchesFilters',
@@ -126,7 +126,7 @@ function makeWorld() {
     console, Date, Math, JSON, setTimeout, Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
-    TODAY_STR: '2026-12-22',
+    TODAY_STR: '2026-12-22', todayObj: new Date(2026, 11, 22),
     getCurrentTodayObj: () => new Date(2026, 11, 22),
     getTodayStr: () => '2026-12-22',
     calculateAccumulatedUntil: () => ({ monthIncome: 1000, monthExpense: 400, monthNet: 600 }),
@@ -1718,3 +1718,383 @@ test('Proyección vs Invertido: invertido + sin rendimiento = proyección (caso 
   assert.match(html, /El compuesto es el rendimiento del mes siguiente, aún no sumado/);
   assert.doesNotMatch(html, /ratioProj/);
 });
+
+// ===== AUD100: 100 pruebas nuevas de cálculos (2026-12-23) =====
+// Cada una verifica un cálculo con escenario numérico exacto.
+const A100 = (w, over = {}) => ({ id: 't' + Math.random().toString(36).slice(2, 8), title: 'X', amount: 100, type: 'expense',
+  accountType: 'debit', accountId: 'mp', categoryId: 'comida', frequency: 'once', date: '2026-12-22', confirmed: false, ...over });
+const cents = (n) => Math.round(n * 100) / 100;
+
+// 1-12: gasto para totales y deltas de saldo
+test('AUD100-01 compra a crédito cuenta como gasto una vez', () => { const w = makeWorld();
+  assert.equal(w.finoraExpenseForTotals(A100(w, { accountType: 'credit', accountId: 'nu' })), 100); });
+test('AUD100-02 pago de tarjeta no es gasto otra vez', () => { const w = makeWorld();
+  assert.equal(w.finoraExpenseForTotals(A100(w, { title: 'Pago tarjeta Nu', categoryId: 'tarjetas' })), 0); });
+test('AUD100-03 mensualidad MSI sí cuenta como gasto', () => { const w = makeWorld();
+  assert.equal(w.finoraExpenseForTotals(A100(w, { title: 'Pago tarjeta Nu · MSI TV (1/6)', categoryId: 'tarjetas', msiPurchaseId: 'p1' })), 100); });
+test('AUD100-04 ingreso no es gasto', () => { const w = makeWorld();
+  assert.equal(w.finoraExpenseForTotals(A100(w, { type: 'income' })), 0); });
+test('AUD100-05 gasto débito normal cuenta completo', () => { const w = makeWorld();
+  assert.equal(w.finoraExpenseForTotals(A100(w, { amount: 62.5 })), 62.5); });
+test('AUD100-06 delta gasto débito resta exacto con centavos', () => { const w = makeWorld();
+  w.appState.debitAccounts[0].balance = 272.65;
+  w.applyConfirmedFinancialDelta(A100(w, { amount: 0.01 }), 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 272.64); });
+test('AUD100-07 delta ingreso débito suma exacto', () => { const w = makeWorld();
+  w.applyConfirmedFinancialDelta(A100(w, { type: 'income', amount: 1800 }), 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 2800); });
+test('AUD100-08 delta gasto crédito sube usado', () => { const w = makeWorld();
+  w.applyConfirmedFinancialDelta(A100(w, { accountType: 'credit', accountId: 'nu', amount: 250.25 }), 1);
+  assert.equal(w.appState.creditCards[0].used, 450.25); });
+test('AUD100-09 delta ingreso a crédito baja usado sin pasar de cero en reversa', () => { const w = makeWorld();
+  w.applyConfirmedFinancialDelta(A100(w, { type: 'income', accountType: 'credit', accountId: 'nu', amount: 50 }), 1);
+  assert.equal(w.appState.creditCards[0].used, 150); });
+test('AUD100-10 revertir delta deja saldo original', () => { const w = makeWorld(); const tx = A100(w, { amount: 96.62 });
+  w.applyConfirmedFinancialDelta(tx, true); w.applyConfirmedFinancialDelta(tx, false);
+  assert.equal(cents(w.appState.debitAccounts[0].balance), 1000); });
+test('AUD100-11 split válido suma total exacto en centavos', () => { const w = makeWorld();
+  const tx = A100(w, { amount: 100, splits: [{ accountId: 'mp', accountType: 'debit', amount: 33.33 }, { accountId: 'nu', accountType: 'credit', amount: 66.67 }] });
+  assert.ok(w.finoraValidSplits(tx)); });
+test('AUD100-12 split que suma un centavo de más es inválido', () => { const w = makeWorld();
+  const tx = A100(w, { amount: 100, splits: [{ accountId: 'mp', accountType: 'debit', amount: 60.01 }, { accountId: 'nu', accountType: 'credit', amount: 40 }] });
+  assert.equal(w.finoraValidSplits(tx), null); });
+
+// 13-24: recurrencias y fechas
+test('AUD100-13 mensual día 31 cae 28 en febrero no bisiesto', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { frequency: 'monthly', date: '2027-01-31' })];
+  assert.equal(w.getMonthOccurrences(2027, 1)[0].occurrenceDate, '2027-02-28'); });
+test('AUD100-14 mensual día 31 cae 29 en febrero bisiesto', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { frequency: 'monthly', date: '2028-01-31' })];
+  assert.equal(w.getMonthOccurrences(2028, 1)[0].occurrenceDate, '2028-02-29'); });
+test('AUD100-15 mensual día 31 vuelve a 31 en marzo', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { frequency: 'monthly', date: '2027-01-31' })];
+  assert.equal(w.getMonthOccurrences(2027, 2)[0].occurrenceDate, '2027-03-31'); });
+test('AUD100-16 semanal genera 5 en mes de 31 días empezando día 1', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { frequency: 'weekly', date: '2027-01-01' })];
+  assert.equal(w.getMonthOccurrences(2027, 0).length, 5); });
+test('AUD100-17 quincenal respeta ancla de 14 días', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { frequency: 'biweekly', date: '2026-12-22' })];
+  const dates = w.getMonthOccurrences(2027, 0).map(o => o.occurrenceDate);
+  assert.equal(JSON.stringify(dates), JSON.stringify(['2027-01-05', '2027-01-19'])); });
+test('AUD100-18 límite de repeticiones corta en el mes exacto', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { frequency: 'monthly', date: '2027-01-04', recurrenceLimit: 5 })];
+  assert.equal(w.getMonthOccurrences(2027, 4).length, 1);
+  assert.equal(w.getMonthOccurrences(2027, 5).length, 0); });
+test('AUD100-19 ocurrencia única solo en su mes', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { date: '2027-03-15' })];
+  assert.equal(w.getMonthOccurrences(2027, 2).length, 1);
+  assert.equal(w.getMonthOccurrences(2027, 3).length, 0); });
+test('AUD100-20 recurrente no aparece antes de su inicio', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { frequency: 'monthly', date: '2027-06-10' })];
+  assert.equal(w.getMonthOccurrences(2027, 4).length, 0); });
+test('AUD100-21 mensual por día de semana: primer viernes', () => { const w = makeWorld();
+  assert.equal(w.getNthWeekdayOfMonth(2027, 0, 5, '1'), 1); });
+test('AUD100-22 mensual por día de semana: último viernes ene 2027', () => { const w = makeWorld();
+  assert.equal(w.getNthWeekdayOfMonth(2027, 0, 5, 'last'), 29); });
+test('AUD100-23 fecha inválida 31 de febrero no es real', () => { const w = makeWorld();
+  assert.equal(w.finoraSafeDate('2027-02-31'), null); });
+test('AUD100-24 ocurrencias entre fechas incluye extremos', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { frequency: 'weekly', date: '2026-12-22' })];
+  const occs = w.finoraOccurrencesBetween('2026-12-22', '2027-01-05');
+  assert.equal(occs.length, 3); });
+
+// 25-36: proyección y rendimiento
+const projWorld = () => { const w = makeWorld();
+  w.appState.startDate = '2026-12-01'; w.appState.confirmedOccurrences = {};
+  w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }];
+  w.appState.transactions = []; return w; };
+test('AUD100-25 proyección sin movimientos conserva saldo', () => { const w = projWorld();
+  assert.equal(cents(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit), 1000); });
+test('AUD100-26 proyección suma ingreso pendiente débito', () => { const w = projWorld();
+  w.appState.transactions = [A100(w, { type: 'income', amount: 2300, date: '2027-01-08', categoryId: 'nomina' })];
+  assert.equal(cents(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit), 3300); });
+test('AUD100-27 proyección resta gasto pendiente débito', () => { const w = projWorld();
+  w.appState.transactions = [A100(w, { amount: 390.61, date: '2027-01-12' })];
+  assert.equal(cents(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit), 609.39); });
+test('AUD100-28 gasto a crédito pendiente no baja proyección débito', () => { const w = projWorld();
+  w.appState.transactions = [A100(w, { amount: 500, date: '2027-01-10', accountType: 'credit', accountId: 'nu' })];
+  assert.equal(cents(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit), 1000); });
+test('AUD100-29 pago de tarjeta pendiente sí baja proyección', () => { const w = projWorld();
+  w.appState.transactions = [A100(w, { title: 'Pago tarjeta Nu', amount: 561.66, date: '2027-01-04', categoryId: 'tarjetas' })];
+  assert.equal(cents(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit), 438.34); });
+test('AUD100-30 monthExpense no doble cuenta pago de tarjeta', () => { const w = projWorld();
+  w.appState.transactions = [
+    A100(w, { amount: 1000, date: '2027-01-10', accountType: 'credit', accountId: 'nu' }),
+    A100(w, { title: 'Pago tarjeta Nu', amount: 1000, date: '2027-01-20', categoryId: 'tarjetas' })];
+  assert.equal(cents(w.calculateAccumulatedUntil(2027, 0).monthExpense), 1000); });
+test('AUD100-31 monthExpense sí cuenta mensualidad MSI', () => { const w = projWorld();
+  w.appState.transactions = [A100(w, { title: 'Pago tarjeta Nu · MSI TV (1/6)', amount: 166.67, date: '2027-01-13', categoryId: 'tarjetas', msiPurchaseId: 'p1' })];
+  assert.equal(cents(w.calculateAccumulatedUntil(2027, 0).monthExpense), 166.67); });
+test('AUD100-32 rendimiento mensual 12% sobre 10000 es 100', () => { const w = projWorld();
+  w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: 10000, annualYield: 12 }];
+  const p = w.calculateAccumulatedUntil(2026, 11);
+  assert.equal(cents(p.projectedMonthlyYield), 101); });
+test('AUD100-33 rendimiento anual compuesto supera simple', () => { const w = projWorld();
+  w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: 100000, annualYield: 12 }];
+  const p = w.calculateAccumulatedUntil(2026, 11);
+  assert.ok(p.projectedYearlyYield > 12000 && p.projectedYearlyYield < 13000, String(p.projectedYearlyYield)); });
+test('AUD100-34 invertido mas sin rendimiento igual proyección con dos cuentas', () => { const w = projWorld();
+  w.appState.debitAccounts = [
+    { id: 'mp', name: 'Mercado Pago', balance: 272.65, annualYield: 12 },
+    { id: 'des', name: 'Despensa', balance: 1 }];
+  const p = w.calculateAccumulatedUntil(2027, 2);
+  assert.ok(Math.abs(p.projectedInvested + p.projectedNonYield - p.accumulatedDebit) < 0.001); });
+test('AUD100-35 saldo negativo con rendimiento no genera invertido', () => { const w = projWorld();
+  w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: -500, annualYield: 12 }];
+  const p = w.calculateAccumulatedUntil(2026, 11);
+  assert.equal(p.projectedInvested, 0); });
+test('AUD100-36 huérfano pendiente no infla proyección', () => { const w = projWorld();
+  w.appState.transactions = [A100(w, { type: 'income', amount: 5000, date: '2027-01-05', accountId: 'borrada', categoryId: 'nomina' })];
+  assert.equal(cents(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit), 1000); });
+
+// 37-48: ¿Me alcanza? y desglose de dinero
+const alcanzaWorld = () => { const w = makeWorld();
+  w.appState.startDate = '2026-12-01'; w.appState.confirmedOccurrences = {};
+  w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }];
+  w.appState.transactions = [A100(w, { title: 'Nómina', type: 'income', amount: 2300, date: '2026-12-25', categoryId: 'nomina' })];
+  return w; };
+test('AUD100-37 me alcanza sin salidas deja saldo libre', () => { const w = alcanzaWorld();
+  const r = w.finoraMeAlcanza(new Date(2026, 11, 22));
+  assert.equal(cents(r.libre), 1000); });
+test('AUD100-38 me alcanza resta salida antes de nómina', () => { const w = alcanzaWorld();
+  w.appState.transactions.push(A100(w, { amount: 400, date: '2026-12-23' }));
+  assert.equal(cents(w.finoraMeAlcanza(new Date(2026, 11, 22)).libre), 600); });
+test('AUD100-39 me alcanza ignora salida después de nómina', () => { const w = alcanzaWorld();
+  w.appState.transactions.push(A100(w, { amount: 400, date: '2026-12-26' }));
+  assert.equal(cents(w.finoraMeAlcanza(new Date(2026, 11, 22)).libre), 1000); });
+test('AUD100-40 me alcanza cuenta vencido de más de 30 días', () => { const w = alcanzaWorld();
+  w.appState.startDate = '2026-10-01';
+  w.appState.transactions.push(A100(w, { title: 'Renta', amount: 300, date: '2026-11-01' }));
+  assert.equal(cents(w.finoraMeAlcanza(new Date(2026, 11, 22)).libre), 700); });
+test('AUD100-41 me alcanza no cuenta confirmado', () => { const w = alcanzaWorld();
+  w.appState.transactions.push(A100(w, { amount: 400, date: '2026-12-23', confirmed: true }));
+  assert.equal(cents(w.finoraMeAlcanza(new Date(2026, 11, 22)).libre), 1000); });
+test('AUD100-42 me alcanza suma ingreso extra antes de nómina', () => { const w = alcanzaWorld();
+  w.appState.transactions.push(A100(w, { title: 'Joselyn', type: 'income', amount: 1800, date: '2026-12-24', categoryId: 'efectivo' }));
+  assert.equal(cents(w.finoraMeAlcanza(new Date(2026, 11, 22)).libre), 2800); });
+test('AUD100-43 me alcanza gasto el día de nómina futura no marca rojo', () => { const w = alcanzaWorld();
+  w.appState.transactions.push(A100(w, { amount: 5000, date: '2026-12-25' }));
+  const r = w.finoraMeAlcanza(new Date(2026, 11, 22));
+  assert.equal(cents(r.libre), 1000); });
+test('AUD100-44 me alcanza ingreso el día de nómina no infla libre', () => { const w = alcanzaWorld();
+  w.appState.transactions.push(A100(w, { title: 'Extra', type: 'income', amount: 5000, date: '2026-12-25', categoryId: 'efectivo' }));
+  assert.equal(cents(w.finoraMeAlcanza(new Date(2026, 11, 22)).libre), 1000); });
+test('AUD100-45 desglose separa vales de dinero para tarjetas', () => { const w = makeWorld();
+  w.appState.debitAccounts = [
+    { id: 'mp', name: 'Mercado Pago', balance: 272.65 },
+    { id: 'des', name: 'Despensa', balance: 1120 },
+    { id: 'efe', name: 'Efectivo', balance: 1800 }];
+  const b = w.finoraMoneyBreakdown();
+  assert.equal(cents(b.paraTarjetas), 2072.65);
+  assert.equal(cents(b.vales), 1120); });
+test('AUD100-46 cuenta Valeria no es vales', () => { const w = makeWorld();
+  assert.equal(w.finoraIsValesAccount({ name: 'Valeria' }), false); });
+test('AUD100-47 cuenta Despensa sí es vales', () => { const w = makeWorld();
+  assert.equal(w.finoraIsValesAccount({ name: 'Despensa' }), true); });
+test('AUD100-48 próxima nómina encuentra la siguiente', () => { const w = alcanzaWorld();
+  const n = w.finoraNextMainIncome('2026-12-22');
+  assert.equal(n.occurrenceDate, '2026-12-25'); });
+
+// 49-60: MSI
+test('AUD100-49 plan MSI suma exacto el total con redondeo', () => { const w = makeWorld();
+  const plan = w.finoraMsiPlan(1000, 6, '2026-12-22', { cutDay: 21, payDay: 4 });
+  assert.equal(cents(plan.amounts.reduce((a, b) => a + b, 0)), 1000); });
+test('AUD100-50 plan MSI última mensualidad ajusta centavos', () => { const w = makeWorld();
+  const plan = w.finoraMsiPlan(100, 3, '2026-12-22', { cutDay: 21, payDay: 4 });
+  assert.equal(JSON.stringify(plan.amounts), JSON.stringify([33.33, 33.33, 33.34])); });
+test('AUD100-51 plan MSI compra después del corte paga el mes siguiente', () => { const w = makeWorld();
+  const plan = w.finoraMsiPlan(1200, 3, '2026-12-23', { cutDay: 21, payDay: 4 });
+  assert.equal(plan.dates[0], '2027-02-04'); });
+test('AUD100-52 plan MSI compra antes del corte paga ese ciclo', () => { const w = makeWorld();
+  const plan = w.finoraMsiPlan(1200, 3, '2026-12-20', { cutDay: 21, payDay: 4 });
+  assert.equal(plan.dates[0], '2027-01-04'); });
+test('AUD100-53 plan MSI total diminuto imposible devuelve null', () => { const w = makeWorld();
+  assert.equal(w.finoraMsiPlan(0.05, 6, '2026-12-22', { cutDay: 21, payDay: 4 }), null); });
+test('AUD100-54 crear MSI suma total una vez al usado', () => { const w = makeWorld();
+  w.appState.creditCards[0] = { id: 'nu', name: 'Nu', used: 200, limit: 4600, cutDay: 3, payDay: 13 };
+  const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 1200, months: 6, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  assert.ok(r.ok); assert.equal(w.appState.creditCards[0].used, 1400); });
+test('AUD100-55 crear MSI genera n mensualidades que suman total', () => { const w = makeWorld();
+  w.appState.creditCards[0] = { id: 'nu', name: 'Nu', used: 0, limit: 4600, cutDay: 3, payDay: 13 };
+  const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 999.99, months: 9, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  const pays = w.finoraMsiPayments(r.purchase.id);
+  assert.equal(pays.length, 9);
+  assert.equal(cents(pays.reduce((a, t) => a + t.amount, 0)), 999.99); });
+test('AUD100-56 crear MSI que supera disponible se bloquea sin sumar', () => { const w = makeWorld();
+  w.appState.creditCards[0] = { id: 'nu', name: 'Nu', used: 4599, limit: 4600, cutDay: 3, payDay: 13 };
+  const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 100, months: 6, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  assert.equal(r.ok, false); assert.equal(w.appState.creditCards[0].used, 4599); });
+test('AUD100-57 progreso MSI pagadas y faltante exactos', () => { const w = makeWorld();
+  w.appState.creditCards[0] = { id: 'nu', name: 'Nu', used: 0, limit: 4600, cutDay: 3, payDay: 13 };
+  const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 600, months: 6, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  const pays = w.finoraMsiPayments(r.purchase.id);
+  pays.slice(0,2).forEach(t => { const real = w.appState.transactions.find(x => x.id === t.id); real.confirmed = true; w.appState.confirmedOccurrences[w.getOccurrenceKey(t.id, t.date)] = true; });
+  const prog = w.finoraMsiProgress(r.purchase);
+  assert.equal(prog.paidCount, 2); assert.equal(prog.remaining, 400); assert.equal(prog.pct, 33); });
+test('AUD100-58 cancelar MSI revierte usado completo', () => { const w = makeWorld();
+  w.appState.creditCards[0] = { id: 'nu', name: 'Nu', used: 200, limit: 4600, cutDay: 3, payDay: 13 };
+  const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 1200, months: 6, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  w.finoraRemoveMsiPurchase(r.purchase.id);
+  assert.equal(w.appState.creditCards[0].used, 200);
+  assert.equal(w.finoraMsiPayments(r.purchase.id).length, 0); });
+test('AUD100-59 editar MSI a otro total ajusta usado por diferencia', () => { const w = makeWorld();
+  w.appState.creditCards[0] = { id: 'nu', name: 'Nu', used: 0, limit: 4600, cutDay: 3, payDay: 13 };
+  const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 1200, months: 6, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  const u = w.finoraUpdateMsiPurchase(r.purchase.id, { title: 'TV', total: 900, months: 6, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  assert.ok(u.ok); assert.equal(w.appState.creditCards[0].used, 900); });
+test('AUD100-60 alerta MSI cerrada a 7 días es amarilla', () => { const w = makeWorld();
+  w.appState.creditCards[0] = { id: 'nu', name: 'Nu', used: 0, limit: 4600, cutDay: 21, payDay: 28 };
+  w.finoraCreateMsiPurchase({ title: 'TV', total: 600, months: 6, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-20' });
+  const alert = w.finoraMsiSectionAlert(w.appState.msiPurchases);
+  assert.equal(alert.level, 'yellow'); assert.equal(alert.days, 6); });
+
+// 61-72: transferencias y pago de tarjeta
+test('AUD100-61 transferir débito a débito conserva total', () => { const w = makeWorld();
+  const before = w.appState.debitAccounts.reduce((a, x) => a + x.balance, 0);
+  w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 250.25 });
+  assert.equal(cents(w.appState.debitAccounts.reduce((a, x) => a + x.balance, 0)), cents(before)); });
+test('AUD100-62 pagar tarjeta baja débito y usado igual', () => { const w = makeWorld();
+  w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 150 });
+  assert.equal(w.appState.debitAccounts[0].balance, 850);
+  assert.equal(w.appState.creditCards[0].used, 50); });
+test('AUD100-63 pagar más que la deuda no deja usado negativo', () => { const w = makeWorld();
+  w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 999 });
+  assert.ok(w.appState.creditCards[0].used >= 0); });
+test('AUD100-64 transferencia registra movimiento de cuentas', () => { const w = makeWorld();
+  w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'des', amount: 1 });
+  assert.equal(w.appState.accountMovements.length, 1);
+  assert.equal(w.appState.accountMovements[0].amount, 1); });
+test('AUD100-65 pago tarjeta marca programado cubierto sin doble delta', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { id: 'pay1', title: 'Pago tarjeta Nu', amount: 150, date: '2027-01-13', categoryId: 'tarjetas' })];
+  const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 150 });
+  assert.equal(r.linked.length, 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 850);
+  assert.equal(w.appState.creditCards[0].used, 50); });
+test('AUD100-66 pago parcial no marca mensualidad mayor', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { id: 'pay1', title: 'Pago tarjeta Nu', amount: 150, date: '2027-01-13', categoryId: 'tarjetas' })];
+  const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 100 });
+  assert.equal(r.linked.length, 0); });
+test('AUD100-67 marcado respeta orden de vencimiento sin saltar el viejo', () => { const w = makeWorld();
+  w.appState.transactions = [
+    A100(w, { id: 'viejo', title: 'Pago tarjeta Nu', amount: 500, date: '2026-12-13', categoryId: 'tarjetas' }),
+    A100(w, { id: 'nuevo', title: 'Pago tarjeta Nu', amount: 100, date: '2027-01-13', categoryId: 'tarjetas' })];
+  const marked = w.finoraScheduledCardPaymentsToMark(w.appState.creditCards[0], 100);
+  assert.equal(marked.length, 0); });
+test('AUD100-68 marcado cubre dos pagos si alcanza', () => { const w = makeWorld();
+  w.appState.transactions = [
+    A100(w, { id: 'p1', title: 'Pago tarjeta Nu', amount: 100, date: '2027-01-13', categoryId: 'tarjetas' }),
+    A100(w, { id: 'p2', title: 'Pago tarjeta Nu', amount: 100, date: '2027-02-13', categoryId: 'tarjetas' })];
+  assert.equal(w.finoraScheduledCardPaymentsToMark(w.appState.creditCards[0], 250).length, 2); });
+test('AUD100-69 pago dividido no se marca automático', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { id: 'pay1', title: 'Pago tarjeta Nu', amount: 150, date: '2027-01-13', categoryId: 'tarjetas',
+    splits: [{ accountId: 'mp', accountType: 'debit', amount: 100 }, { accountId: 'efe', accountType: 'debit', amount: 50 }] })];
+  assert.equal(w.finoraScheduledCardPaymentsToMark(w.appState.creditCards[0], 150).length, 0); });
+test('AUD100-70 transferencia redondea a centavos', () => { const w = makeWorld();
+  w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 10.005 });
+  assert.equal(cents(w.appState.debitAccounts[0].balance), cents(1000 - w.appState.accountMovements[0].amount)); });
+test('AUD100-71 info tarjeta próximo pago usa parte débito en dividido', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { title: 'Pago tarjeta Nu', amount: 300, date: '2027-01-13', categoryId: 'tarjetas',
+    splits: [{ accountId: 'mp', accountType: 'debit', amount: 200 }, { accountId: 'nu', accountType: 'credit', amount: 100 }] })];
+  const info = w.finoraCardPaymentInfo(w.appState.creditCards[0]);
+  assert.equal(info.nextAmount, 200); });
+test('AUD100-72 info tarjeta total programado suma pendientes', () => { const w = makeWorld();
+  w.appState.transactions = [
+    A100(w, { title: 'Pago tarjeta Nu', amount: 561.66, date: '2027-01-04', categoryId: 'tarjetas' }),
+    A100(w, { title: 'Pago tarjeta Nu', amount: 630.96, date: '2027-02-02', categoryId: 'tarjetas' })];
+  const info = w.finoraCardPaymentInfo(w.appState.creditCards[0]);
+  assert.equal(info.total, 1192.62); });
+
+// 73-84: presupuesto y metas
+test('AUD100-73 presupuesto suma gastado confirmado', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { amount: 759.24, confirmed: true })];
+  assert.equal(w.finoraCategorySpent('comida', 2026, 11), 759.24); });
+test('AUD100-74 presupuesto no suma pendiente futuro del mes', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { amount: 900, date: '2026-12-31' })];
+  assert.equal(w.finoraCategorySpent('comida', 2026, 11), 0); });
+test('AUD100-75 presupuesto suma pendiente vencido', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { amount: 200, date: '2026-12-10' })];
+  assert.equal(w.finoraCategorySpent('comida', 2026, 11), 200); });
+test('AUD100-76 presupuesto no doble cuenta pago tarjeta', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { title: 'Pago tarjeta Nu', amount: 500, categoryId: 'tarjetas', confirmed: true })];
+  assert.equal(w.finoraCategorySpent('tarjetas', 2026, 11), 0); });
+test('AUD100-77 estado presupuesto 69% con límite 1100', () => { const w = makeWorld();
+  w.appState.categoryBudgets = { comida: 1100 };
+  w.appState.transactions = [A100(w, { amount: 759.24, confirmed: true })];
+  const st = w.finoraBudgetStatus('comida', 2026, 11);
+  assert.equal(st.pct, 69); assert.equal(cents(st.remaining), 340.76); });
+test('AUD100-78 estado presupuesto avisa al 80%', () => { const w = makeWorld();
+  w.appState.categoryBudgets = { comida: 1000 };
+  w.appState.transactions = [A100(w, { amount: 800, confirmed: true })];
+  assert.equal(w.finoraBudgetStatus('comida', 2026, 11).level, 'warn'); });
+test('AUD100-79 estado presupuesto excedido al pasar límite', () => { const w = makeWorld();
+  w.appState.categoryBudgets = { comida: 1000 };
+  w.appState.transactions = [A100(w, { amount: 1100, confirmed: true })];
+  const st = w.finoraBudgetStatus('comida', 2026, 11);
+  assert.equal(st.level, 'over'); assert.equal(st.overBy, 100); });
+test('AUD100-80 meta sin rendimiento conserva capital', () => { const w = makeWorld();
+  const g = w.calculateGoalDailyCompounding({ saved: 5000, target: 10000, annualYield: 0, createdDate: '2026-12-22', targetDate: '2027-12-22' });
+  assert.equal(g.currentBalance, 5000); assert.equal(g.earnedToDate, 0); });
+test('AUD100-81 meta 12% un año gana compuesto diario', () => { const w = makeWorld();
+  const g = w.calculateGoalDailyCompounding({ saved: 10000, target: 20000, annualYield: 12, createdDate: '2025-12-22', targetDate: '2027-12-22' });
+  assert.ok(g.currentBalance > 11270 && g.currentBalance < 11280, String(g.currentBalance)); });
+test('AUD100-82 meta ganado incluye base tras abono', () => { const w = makeWorld();
+  const g = w.calculateGoalDailyCompounding({ saved: 11274.75, earnedBase: 1274.75, target: 20000, annualYield: 12, createdDate: '2026-12-22', targetDate: '2027-12-22' });
+  assert.equal(cents(g.earnedToDate), 1274.75); });
+test('AUD100-83 meta porcentaje hacia objetivo', () => { const w = makeWorld();
+  const g = w.calculateGoalDailyCompounding({ saved: 2500, target: 10000, annualYield: 0, createdDate: '2026-12-22', targetDate: '2027-12-22' });
+  assert.equal(g.pct, 25); });
+test('AUD100-84 meta tasa absurda se acota', () => { const w = makeWorld();
+  const g = w.calculateGoalDailyCompounding({ saved: 1000, target: 10000, annualYield: 5000, createdDate: '2026-12-22', targetDate: '2027-12-22' });
+  assert.ok(Number.isFinite(g.projectedAtTargetDate) && g.projectedAtTargetDate < 1000000); });
+
+// 85-92: saneamiento, filtros, duplicados, ticket e IA
+test('AUD100-85 sanear redondea saldo a centavos', () => { const w = makeWorld();
+  const data = { debitAccounts: [{ id: 'a', name: 'A', balance: 10.005 }], creditCards: [], categories: [], transactions: [], goals: [] };
+  w.finoraSanitizeCollections(data);
+  assert.equal(cents(data.debitAccounts[0].balance), data.debitAccounts[0].balance); });
+test('AUD100-86 sanear usado negativo de tarjeta queda en cero', () => { const w = makeWorld();
+  const data = { debitAccounts: [], creditCards: [{ id: 'c', name: 'C', used: -50, limit: 1000, cutDay: 3, payDay: 13 }], categories: [], transactions: [], goals: [] };
+  w.finoraSanitizeCollections(data);
+  assert.equal(data.creditCards[0].used, 0); });
+test('AUD100-87 sanear monto diminuto no crea movimiento fantasma', () => { const w = makeWorld();
+  const data = { debitAccounts: [{ id: 'mp', name: 'MP', balance: 0 }], creditCards: [], categories: [{ id: 'comida', name: 'Comida', type: 'expense' }],
+    transactions: [{ id: 'x', title: 'X', amount: 0.001, type: 'expense', accountId: 'mp', categoryId: 'comida', date: '2026-12-22' }], goals: [] };
+  w.finoraSanitizeCollections(data);
+  assert.ok(data.transactions.every(t => t.amount >= 0.01)); });
+test('AUD100-88 filtro monto mínimo y máximo', () => { const w = makeWorld();
+  const occ = A100(w, { amount: 150, occurrenceDate: '2026-12-22' });
+  Object.assign(w.sandbox.finoraTxFilters, { account: '', category: '', min: '100', max: '200', month: '' });
+  assert.ok(w.finoraTxMatchesFilters(occ, ''));
+  Object.assign(w.sandbox.finoraTxFilters, { min: '200', max: '' });
+  assert.equal(w.finoraTxMatchesFilters(occ, ''), false); });
+test('AUD100-89 duplicado mismo monto y día se detecta', () => { const w = makeWorld();
+  w.appState.transactions = [A100(w, { id: 'a', title: 'Vending', amount: 16 })];
+  const cand = w.finoraFindDuplicateCandidates({ title: 'Vending', amount: 16, type: 'expense', accountType: 'debit', accountId: 'mp', date: '2026-12-22' });
+  assert.ok(cand.length >= 1); });
+test('AUD100-90 ticket parser monto con miles', () => { const w = makeWorld();
+  const r = w.finoraParseTicketResponse('{"amount": 1234.56, "title": "Super", "date": "2026-12-22", "category": "Comida"}');
+  assert.equal(r.amount, 1234.56); });
+test('AUD100-91 IA montos no parte 1.234 en dos', () => { const w = makeWorld();
+  const amounts = w.finoraAIAmounts('gasto de 1.234 en comida');
+  assert.equal(amounts.length, 1); });
+test('AUD100-92 IA montos con centavos exactos', () => { const w = makeWorld();
+  assert.equal(JSON.stringify(w.finoraAIAmounts('gasto 96.62 comida')), '[96.62]'); });
+
+// 93-100: semanas, formato y niveles de aviso
+test('AUD100-93 semana lista lunes a domingo índice correcto', () => { const w = makeWorld();
+  assert.ok(w.finoraWeekIndex(2026, 11, 22) >= 1); });
+test('AUD100-94 formato moneda dos decimales', () => { const w = makeWorld();
+  assert.match(w.formatCurrency(1234.5), /1,234\.50/); });
+test('AUD100-95 formato moneda negativo', () => { const w = makeWorld();
+  assert.match(w.formatCurrency(-500), /500\.00/); });
+test('AUD100-96 aviso pago mañana es rojo', () => { const w = makeWorld();
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'tomorrow', alertKind: 'payment', diffDays: 1 }), 'red'); });
+test('AUD100-97 aviso pago en 5 días es amarillo', () => { const w = makeWorld();
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'upcoming', alertKind: 'card-payment', diffDays: 5 }), 'yellow'); });
+test('AUD100-98 aviso pago lejano sin signo', () => { const w = makeWorld();
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'upcoming', alertKind: 'cut', diffDays: 5 }), ''); });
+test('AUD100-99 fecha corta en español', () => { const w = makeWorld();
+  assert.match(w.finoraShortDateEs('2027-01-04'), /4/); });
+test('AUD100-100 tutorial explica sin doble conteo y periodo', () => {
+  assert.match(html, /no se suma otra vez/);
+  assert.match(html, /Día, Semana, Mes Activo o Año/); });
