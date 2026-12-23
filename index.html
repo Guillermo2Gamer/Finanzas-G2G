@@ -10480,9 +10480,8 @@
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-ticket', title: 'Foto del ticket', text: 'Toca Tomar foto o Elegir imagen. FINORA lee el ticket y tú revisas antes de guardar.' },
         { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'Posibles duplicados', text: 'Si un cobro se repite igual, FINORA te avisa. Tócalo para revisarlo.' },
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-split', title: 'Pago dividido', text: '¿Pagaste con 2 cuentas? Activa Pago dividido y di cuánto salió de cada una.' },
-        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'Compra a meses sin intereses (MSI)', text: 'Pon el total, tu tarjeta y los meses (3, 6, 9, 12, 18, 24 u otro). FINORA suma el total una sola vez al usado.' },
-        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'MSI: tus pagos', text: 'La fecha de compra es hoy y dice cuándo pagas primero. Tus pagos salen en el Calendario; márcalos con el círculo, sin contar doble.' },
-        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'MSI en Cuentas', text: 'Compras a meses (MSI) tiene un encabezado libre desplegable, sin tarjeta alrededor; toca la flechita para ver cuánto falta, pagar o cancelar. Si vence pronto, verás un signo amarillo o rojo.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'Compra a meses sin intereses (MSI)', text: 'Pon el total, tu tarjeta y los meses. FINORA crea tus pagos y suma el total una sola vez.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'MSI en Cuentas', text: 'En Cuentas toca Compras a meses para ver cuánto falta o pagar. Si vence pronto, verás un signo amarillo o rojo.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Elige si se repite: una vez, cada semana o cada mes. Puedes poner un límite de veces.' },
         { tab: 'calendar', sel: 'button[aria-label="Nuevo movimiento"]', title: 'El botón +', text: 'Toca + para agregar un gasto o ingreso. Está en todas las pantallas.' }
       ]},
@@ -10491,10 +10490,8 @@
         { tab: 'accounts', onclick: "setDonutMode('debit')", title: 'La dona de saldos', text: 'Toca Débito, Crédito libre o Crédito usado. La dona cambia y te dice cuánto hay.' },
         { tab: 'accounts', onclick: 'openTransferModal()', title: 'Transferir o Pagar Tarjeta', text: 'Aquí pasas dinero entre cuentas. También pagas tu tarjeta.' },
         { tab: 'accounts', prep: 'transfer', find: 'Cuenta Origen (Débito)', title: 'Origen y destino', text: 'Elige de dónde sale y a dónde va. Revisa el saldo de cada una.' },
-        { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Monto y confirmación', text: 'Pon el monto; si te cobran comisión, ponla en Comisión (opcional). Del origen sale monto más comisión y el destino recibe el monto completo.' },
-        { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Al confirmar', text: 'Verás Haciendo transferencia de una cuenta a otra, con flechas de transferencia animadas y una palomita. Revisa bien antes de confirmar.' },
-        { tab: 'accounts', find: 'Movimientos de cuentas', title: 'Movimientos de cuentas', text: 'Movimientos de cuentas tiene un encabezado libre desplegable en Cuentas, sin tarjeta alrededor. Toca la flechita para ver tus transferencias y pagos, con comisión si hubo.' },
-        { tab: 'accounts', find: 'Movimientos de cuentas', title: 'No se cuenta doble', text: 'No aparece en el Calendario y no cuenta como gasto ni ingreso. Al pagar tarjeta, lo marca pagado automáticamente, sin descontar doble; desde el Calendario, no se crea otro movimiento.' },
+        { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Monto y confirmación', text: 'Pon el monto y la Comisión (opcional) si te cobran. Revisa bien y confirma.' },
+        { tab: 'accounts', find: 'Movimientos de cuentas', title: 'Movimientos de cuentas', text: 'Toca la flechita para ver tus transferencias y pagos. No cuentan como gasto ni ingreso.' },
         { tab: 'accounts', find: 'Cuentas de Débito / Ahorro', title: 'Débito, ahorro y efectivo', text: 'Cada fila es una cuenta con tu dinero. Tócala para cambiarla.' },
         { tab: 'accounts', onclick: 'openDebitAccountModal()', title: 'Agregar una cuenta', text: 'Toca Agregar para crear otra cuenta. Puede ser banco, efectivo o vales.' },
         { tab: 'accounts', prep: 'debitNew', sel: '#acc-name', title: 'Datos de la cuenta', text: 'Pon nombre y cuánto dinero hay hoy. Si gana interés, pon cuánto al año; si no, 0.' },
@@ -10515,8 +10512,7 @@
         { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué gastas en el periodo que elegiste. Pagar tu tarjeta no se suma otra vez; MSI cuenta cada mes.' },
         { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'Toca la tarjeta de Proyección para cambiar de mes y año sin ir al Calendario. Es cuánto tendrías al fin de ese mes.' },
         { tab: 'summary', find: '¿Me alcanza?', title: '¿Me alcanza?', text: 'Solo en Resumen: verde te alcanza, amarillo justo y rojo no te alcanza. Tócalo para ver las cuentas.' },
-        { tab: 'summary', find: 'Dinero para tarjetas', title: 'Vales separados', text: 'Los vales van aparte. No sirven para pagar tarjetas.' },
-        { tab: 'summary', sel: '#bottom-nav [data-tab="summary"]', title: 'Cómo usarlo cada semana', text: 'Mira Semana seguido y Mes Activo para pagos grandes. Cambia una cosa a la vez.' }
+        { tab: 'summary', find: 'Dinero para tarjetas', title: 'Vales separados', text: 'Los vales van aparte. No sirven para pagar tarjetas.' }
       ]},
       { id: 'categories', icon: '🏷️', name: 'Categorías', desc: 'Ordena tus gastos', steps: [
         { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Tus Categorías', text: 'Aquí ordenas tu dinero por tipo. Así sabes en qué gastas.' },
@@ -10527,11 +10523,8 @@
         { tab: 'categories', prep: 'categoryNew', find: 'Guardar Categoría', title: 'Guardar', text: 'Toca Guardar Categoría. Ya la puedes usar al registrar.' },
         { tab: 'categories', onclick: "openCategoryModal('", title: 'Editar o eliminar', text: 'Toca una categoría para cambiarla o borrarla. Piensa antes de borrar una muy usada.' },
         { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Dónde se usan', text: 'Al registrar eliges categoría. En Resumen ves cuánto gastaste en cada una.' },
-        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Presupuesto por categoría: tu tope del mes', text: 'Es el tope que tú decides gastar al mes. Si dice Sin límite, no hay tope.' },
-        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Cómo poner tu límite', text: 'Toca Sin límite, escribe el monto y toca fuera. Para quitarlo, déjalo vacío.' },
-        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Cómo se calcula', text: 'FINORA suma todos los gastos de esa categoría en el mes que estás viendo. Te dice cuánto te quedan; si editas o borras un gasto, se calcula otra vez.' },
-        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Avisos: no te bloquea', text: 'Al 80% avisa amarillo y al 100% rojo, también en la campana. Nunca te bloquea: solo te avisa.' },
-        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Al cambiar de mes', text: 'Cada mes el contador vuelve a $0. Tu límite se queda puesto.' }
+        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Presupuesto por categoría', text: 'Pon tu tope del mes; vacío es Sin límite. FINORA suma lo pagado o vencido y te dice cuánto te queda.' },
+        { tab: 'categories', prep: 'categoriesExpense', find: 'Presupuesto', up: 2, place: 'bottom', title: 'Avisos de presupuesto', text: 'Al 80% avisa amarillo y al 100% rojo, sin bloquearte. Cada mes vuelve a $0 y tu límite se queda.' }
       ]},
       { id: 'goals', icon: '🎯', name: 'Metas', desc: 'Ahorra para lo que quieres', steps: [
         { tab: 'goals', sel: '#bottom-nav [data-tab="goals"]', title: 'Tus Metas de ahorro', text: 'Aquí guardas dinero para algo que quieres. Cada meta muestra cuánto llevas.' },
@@ -10550,7 +10543,7 @@
         { prep: 'settings', find: 'Tema Visual', title: 'Tema Visual', text: 'Elige Modo Oscuro o Modo Blanco. Se guarda solo.' },
         { prep: 'settings', find: 'Imagen de Fondo Personalizada', title: 'Fondo personalizado', text: 'Pon una foto de fondo si quieres. Ajusta el blur para leer bien.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'Instalar App (PWA)', text: 'Instala FINORA como app en tu celular. Sin tienda.' },
-        { prep: 'settings', onclick: 'promptInstallPWA()', title: 'FINORA sin internet', text: 'Tras abrirla con internet, queda en la caché del navegador de este celular o computadora. Sin internet puedes registrar; se sincronizan solos cuando vuelva la conexión.' },
+        { prep: 'settings', onclick: 'promptInstallPWA()', title: 'FINORA sin internet', text: 'Ábrela una vez con internet. Después funciona sin internet y se sincroniza al volver.' },
         { prep: 'settingsHelp', find: 'Tutoriales de FINORA', title: 'Ayuda: tutoriales y bienvenida', text: 'Toca Ayuda para ver los 7 tutoriales. Ahí también repites la bienvenida.' },
         { prep: 'settings', sel: '#cfg-gemini-key', title: 'API Key de Gemini (opcional)', text: 'Es opcional, para la IA con tu clave de Gemini. Nunca compartas tu clave.' },
         { prep: 'settings', onclick: 'exportDataJSON()', title: 'Exportar e Importar JSON', text: 'Exportar guarda una copia de tus datos. Importar la trae de vuelta y reemplaza lo actual.' },
@@ -10558,9 +10551,8 @@
         { sel: 'button[title="Recordatorios y Avisos"]', title: 'La campana de avisos', text: 'La campana te avisa pagos y vencidos. Toca la papelera solo para quitar el aviso.' },
         { prep: 'notifications', find: 'Notificaciones del Dispositivo', title: 'Notificaciones del dispositivo', text: 'Activa avisos en este celular y pruébalos. Elige avisar 1, 3 o 7 días antes.' },
         { prep: 'notifications', sel: '#push-closed-section', title: 'Avisos aunque esté cerrada', text: 'Actívalo para recibir avisos con FINORA cerrada. Hazlo en cada celular que uses.' },
-        { prep: 'notifications', find: 'Recordatorios y Avisos', title: 'Avisos por sección', text: 'Hoy muestra solo el primer aviso; toca la flechita para ver más, con amarillo si vencen después y rojo si el pago vence mañana. Los cortes y presupuestos no llevan ese signo.' },
-        { prep: 'notifications', find: 'Nuevo Recordatorio', title: 'Recordatorios propios', text: 'Crea tus propios recordatorios con fecha y hora. Márcalos Completar cuando termines.' },
-        { sel: 'button[title="Configuración"]', title: 'Ajustes en resumen', text: 'Engrane es Ajustes; campana es avisos. Guarda una copia JSON de vez en cuando.' }
+        { prep: 'notifications', find: 'Recordatorios y Avisos', title: 'Avisos por sección', text: 'Hoy muestra solo el primer aviso; toca la flechita para ver más. Amarillo es pronto y rojo es mañana.' },
+        { prep: 'notifications', find: 'Nuevo Recordatorio', title: 'Recordatorios propios', text: 'Crea tus propios recordatorios con fecha y hora. Márcalos Completar cuando termines.' }
       ]},
       { id: 'profile', icon: '👤', name: 'Tu icono y perfil', desc: 'Tu foto, nube e IA', steps: [
         { sel: 'button[onclick="openProfileModal()"]', title: 'Tu icono, arriba a la izquierda', text: 'Toca tu foto para abrir tu perfil. Es tu nombre en FINORA.' },
@@ -10569,15 +10561,8 @@
         { prep: 'profile', find: 'Cambiar foto de perfil', title: 'Foto de perfil', text: 'Toca para poner tu foto. Sin foto, salen tus iniciales.' },
         { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Toca Guardar Perfil para guardar tu nombre. La foto se pone al subirla.' },
         { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Con Google guardas tus datos en la nube. Así los ves en otro celular.' },
-        { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'El botón verde abre WhatsApp con Muse. La estrella abre la IA de FINORA.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre la IA; tu diagnóstico siempre es del mes actual. Escríbele qué quieres registrar o crear.' },
-        { sel: 'button[title="Asistente IA"]', title: 'La IA te pregunta', text: 'Si no dices fecha, usa hoy. Nunca asume que ya lo recibiste o pagaste: te pregunta ¿Ya lo recibiste o aún no?' },
-        { sel: 'button[title="Asistente IA"]', title: 'Antes de guardar', text: 'Siempre te muestra vista previa antes de guardar, con botones Recibido/Pagado, Pendiente y Cancelar. Nada se guarda sin tu sí.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Crear con la IA', text: 'Puedes crear por chat una tarjeta de crédito, una cuenta, una categoría o una meta, y si ya existe una con ese nombre no la duplica.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Corregir a la IA', text: 'Si algo no te gusta, corrígela por el mismo chat sin guardar todavía; también puedes corregirlo entre comillas. El resumen del diagnóstico es compacto para dejar espacio al chat.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Hablar con la IA', text: 'Saludos y seguimientos como preguntar si eso es todo te los responde en local sin Gemini. También entiende interrupciones sin perderla y tu vista previa pendiente no se pierde.' },
-        { sel: 'button[title="Asistente IA"]', title: 'Si falta un dato', text: 'Y si le falta un dato al crear algo se lo respondes en el siguiente mensaje. Si pides dos cosas, van ambas acciones en una sola vista previa.' },
-        { sel: 'button[onclick="openProfileModal()"]', title: 'Lo importante de tu icono', text: 'Nube Activa guarda en tu cuenta; Modo Local solo aquí. En otro celular, entra con Google y todo vuelve.' }
+        { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'El botón verde abre WhatsApp con Muse.' },
+        { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre la IA. Pregúntale, corrígela y pídele movimientos, transferencias o lo que necesites dentro de FINORA.' }
       ]}
     ];
     let finoraTourState = null;

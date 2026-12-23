@@ -380,9 +380,9 @@ test('tutoriales: 7 recorridos, funciones actuales, sin registro rápido', () =>
   assert.match(summary.steps.map(s => s.text).join(' '), /solo.*Resumen|únicamente.*Resumen/i);
   const categories = tuts.find(t => t.id === 'categories');
   const categoriesText = categories.steps.map(s => `${s.title} ${s.text}`).join(' ');
-  for (const topic of ['tope que tú decides', 'Sin límite', 'suma todos los gastos', 'mes que estás viendo', 'te quedan', '80%', '100%', 'campana', 'nunca te bloquea', 'contador vuelve a $0', 'límite se queda', 'déjalo vacío', 'edita', 'borras un gasto'])
+  for (const topic of ['tope del mes', 'Sin límite', 'lo pagado o vencido', 'cuánto te queda', '80%', '100%', 'sin bloquearte', 'vuelve a $0', 'límite se queda'])
     assert.ok(categoriesText.toLowerCase().includes(topic.toLowerCase()), `tutorial Categorías sin «${topic}»`);
-  assert.ok(categories.steps.filter(s => /Presupuesto|Cómo poner tu límite|Cómo se calcula|Avisos|Al cambiar de mes/.test(s.title)).length >= 5, 'presupuesto explicado en pasos claros');
+  assert.equal(categories.steps.filter(s => /presupuesto/i.test(s.title)).length, 2, 'presupuesto en 2 pasos simples');
   for (const t of tuts) assert.ok(t.steps.length >= 5, `${t.id} muy corto`);
 });
 
@@ -577,7 +577,7 @@ test('IA: diagnóstico y prompt usan el mes actual, no el seleccionado', () => {
   assert.match(html, /Nunca inventes cuentas ni categorías/);
   assert.match(html, /NO digas que lo guardaste/);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['Asistente IA de FINORA', 'diagnóstico siempre es del mes actual', 'Si no dices fecha, usa hoy', 'Nunca asume que ya lo recibiste o pagaste', '¿Ya lo recibiste o aún no?', 'botones Recibido/Pagado, Pendiente y Cancelar', 'vista previa antes de guardar']) {
+  for (const topic of ['La estrella abre la IA', 'Pregúntale, corrígela', 'movimientos, transferencias', 'dentro de FINORA']) {
     assert.ok(allText.includes(topic), `tutorial IA sin «${topic}»`);
   }
 });
@@ -644,7 +644,7 @@ test('IA: crear sin límite o sin nombre da error claro, no genérico', () => {
   assert.match(withDays.text, /corte día 3 · pago día 13/);
   assert.doesNotMatch(withDays.text, /no dijiste/);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['crear por chat una tarjeta de crédito', 'Siempre te muestra vista previa antes de guardar', 'si ya existe una con ese nombre no la duplica']) {
+  for (const topic of ['La estrella abre la IA', 'Pregúntale, corrígela', 'movimientos, transferencias', 'dentro de FINORA']) {
     assert.ok(allText.includes(topic), `tutorial IA crear sin «${topic}»`);
   }
 });
@@ -707,7 +707,7 @@ test('IA: Gemini 404 en un modelo prueba el siguiente; diagnóstico compacto', a
   assert.match(html, /max-h-\[46vh\]/);
   assert.doesNotMatch(html, /Liquidez actual en débito:/);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['corrígela por el mismo chat sin guardar todavía', 'resumen del diagnóstico es compacto']) {
+  for (const topic of ['La estrella abre la IA', 'Pregúntale, corrígela', 'movimientos, transferencias', 'dentro de FINORA']) {
     assert.ok(allText.includes(topic), `tutorial IA corrección sin «${topic}»`);
   }
 });
@@ -739,7 +739,7 @@ test('IA: saludos y «¿qué haces?» en local, vista previa pendiente se conser
   assert.equal(bbva.cutDay, 10);
   assert.equal(bbva.payDay, 20);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  for (const topic of ['seguimientos como preguntar si eso es todo te los responde en local sin Gemini', 'vista previa pendiente no se pierde']) {
+  for (const topic of ['La estrella abre la IA', 'Pregúntale, corrígela', 'movimientos, transferencias', 'dentro de FINORA']) {
     assert.ok(allText.includes(topic), `tutorial IA casual sin «${topic}»`);
   }
 });
@@ -1003,8 +1003,7 @@ test('IA30-30 estados «aún no lo recibí»/«no lo he recibido», monto $0 y G
   assert.equal(gem.ok, true);
   assert.equal(calls.length, 2);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(s => `${s.title} ${s.text}`)).join(' ');
-  assert.ok(allText.includes('También entiende interrupciones sin perderla'), 'tutorial IA interrupciones');
-  assert.ok(allText.includes('si le falta un dato al crear algo se lo respondes en el siguiente mensaje'), 'tutorial IA dato faltante');
+  assert.ok(allText.includes('La estrella abre la IA'), 'tutorial IA en un paso');
 });
 
 test('IA: presentación corta y respuestas casuales sin ejemplos personales', () => {
@@ -1059,7 +1058,7 @@ test('IA: «¿solo eso?» y seguimientos casuales en local, sin repetir frase', 
   const r3 = w3.parseAndCreateLocalAITransaction('hola, gasto de 200 en comida con Mercado Pago');
   assert.ok(r3 && /vista previa|¿Ya lo pagaste/.test(r3.text), 'comando real no se traga como casual');
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
-  assert.ok(allText.includes('seguimientos como preguntar si eso es todo'), 'tutorial IA seguimiento');
+  assert.ok(allText.includes('La estrella abre la IA'), 'tutorial IA en un paso');
   assert.doesNotMatch(allText, /BBVA|suegra|ponle el día 15/i, 'tutorial IA sin ejemplos personales');
 });
 
@@ -1123,8 +1122,7 @@ test('IA: meta «llamada viaje Vallarta» nombre limpio y corrección entre comi
   assert.match(w2.parseAndCreateLocalAITransaction('"Viaje Vallarta"').text, /Meta «Viaje Vallarta»/);
   assert.equal(w2.sandbox.__fetched, undefined);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
-  assert.ok(allText.includes('ambas acciones en una sola vista previa'), 'tutorial acciones combinadas');
-  assert.ok(allText.includes('corregirlo entre comillas'), 'tutorial nombre entre comillas');
+  assert.ok(allText.includes('Pregúntale, corrígela'), 'tutorial IA simple');
   assert.doesNotMatch(allText, /Vallarta|BBVA|suegra|ponle el día 15/i, 'tutorial sin ejemplos personales');
 });
 
@@ -1201,8 +1199,7 @@ test('notificaciones: secciones desplegables y signo solo en próximos pagos', (
   assert.match(html, /bg-amber-400\/20 text-amber-400/);
   const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
   assert.ok(allText.includes('Hoy muestra solo el primer aviso'));
-  assert.ok(allText.includes('amarillo si vencen después y rojo si el pago vence mañana'));
-  assert.ok(allText.includes('Los cortes y presupuestos no llevan ese signo'));
+  assert.ok(allText.includes('Amarillo es pronto y rojo es mañana'));
 });
 
 // ===== Auditoría 60: pruebas nuevas distintas (AUD60-01..60) =====
@@ -1282,8 +1279,7 @@ test('offline: SW precachea CDN de arranque y nunca datos de APIs', () => {
   const w = makeWorld();
   const t = w.FINORA_TUTORIALS.flatMap(x => x.steps.map(s2 => `${s2.title} ${s2.text}`)).join(' ');
   assert.match(t, /FINORA sin internet/);
-  assert.match(t, /caché del navegador de este celular o computadora/);
-  assert.match(t, /se sincronizan solos cuando vuelva la conexión/);
+  assert.match(t, /funciona sin internet y se sincroniza al volver/);
 });
 
 
@@ -1417,16 +1413,13 @@ test('accountMovements saneados al importar/sincronizar (sin XSS ni montos invá
   assert.equal(data.accountMovements[0].linkedOccurrences.length, 1);
 });
 
-test('tutorial Cuentas explica movimientos de cuentas y pago sin doble', () => {
+test('tutorial Cuentas simple: movimientos en un paso', () => {
   const w = makeWorld();
   const accounts = w.FINORA_TUTORIALS.find(t => t.id === 'accounts');
   const text = accounts.steps.map(s2 => `${s2.title} ${s2.text}`).join(' ');
-  assert.match(text, /Haciendo transferencia de una cuenta a otra/);
-  assert.match(text, /flechas de transferencia animadas y una palomita/);
   assert.match(text, /Movimientos de cuentas/);
-  assert.match(text, /No aparece en el Calendario y no cuenta como gasto ni ingreso/);
-  assert.match(text, /lo marca pagado automáticamente, sin descontar doble/);
-  assert.match(text, /desde el Calendario, no se crea otro movimiento/);
+  assert.match(text, /No cuentan como gasto ni ingreso/);
+  assert.equal(accounts.steps.filter(s2 => s2.title === 'Movimientos de cuentas').length, 1);
 });
 
 // --- Compras MSI automáticas dentro de Gasto ---
@@ -1566,9 +1559,8 @@ test('MSI saneado al importar/sincronizar y tutorial MSI', () => {
   const cal = w.FINORA_TUTORIALS.find(t => t.id === 'calendar');
   const text = cal.steps.map(s2 => `${s2.title} ${s2.text}`).join(' ');
   assert.match(text, /Compra a meses sin intereses \(MSI\)/);
-  assert.match(text, /3, 6, 9, 12, 18, 24 u otro/);
-  assert.match(text, /suma el total una sola vez al usado/);
-  assert.match(text, /sin contar doble/);
+  assert.match(text, /Pon el total, tu tarjeta y los meses/);
+  assert.match(text, /suma el total una sola vez/);
   assert.match(html, /toggleModalTxMsi,/);
   assert.match(html, /openMsiPurchaseModal,/);
 });
@@ -1674,8 +1666,8 @@ test('Cuentas: MSI y Movimientos encabezado libre desplegable con viñeta y aler
   // Handlers exportados a window y tutorial actualizado
   assert.match(html, /toggleFinoraMsiSection,/);
   assert.match(html, /toggleFinoraAccountMovementsSection,/);
-  assert.match(html, /Compras a meses \(MSI\) tiene un encabezado libre desplegable, sin tarjeta alrededor/);
-  assert.match(html, /Movimientos de cuentas tiene un encabezado libre desplegable en Cuentas, sin tarjeta alrededor/);
+  assert.match(html, /En Cuentas toca Compras a meses para ver cuánto falta o pagar/);
+  assert.match(html, /Toca la flechita para ver tus transferencias y pagos/);
 });
 
 test('Proyección: tarjeta botón invisible abre selector propio mes/año', () => {
@@ -2176,14 +2168,17 @@ test('Comisión opcional, flechas transferencia y tutorial', () => {
   assert.match(html, /fee: Math\.max\(0, Math\.round\(num\(x\.fee\)/);
   const ex = html.match(/Object\.assign\(window, \{([\s\S]*?)\n {4}\}\);/)?.[1] || '';
   assert.match(ex, /finoraUpdateTransferTotal/);
-  assert.match(html, /si te cobran comisión, ponla en Comisión \(opcional\)/);
+  assert.match(html, /la Comisión \(opcional\) si te cobran/);
 });
 
 test('Tutoriales cortos y simples: 1-2 frases por paso, sin perder funciones', () => {
   const w = makeWorld();
   assert.equal(w.FINORA_TUTORIALS.length, 7);
   const steps = w.FINORA_TUTORIALS.flatMap(t => t.steps);
-  assert.ok(steps.length >= 93, 'no se quitaron pasos');
+  assert.ok(steps.length >= 85 && steps.length <= 90, 'sin pasos de más');
+  const profile = w.FINORA_TUTORIALS.find(t => t.id === 'profile');
+  assert.equal(profile.steps.filter(s2 => s2.title === 'Asistente IA de FINORA').length, 1, 'IA en 1 solo paso');
+  assert.match(profile.steps.find(s2 => s2.title === 'Asistente IA de FINORA').text, /La estrella abre la IA\. Pregúntale, corrígela y pídele movimientos, transferencias/);
   for (const step of steps) {
     const frases = (step.text.match(/[.!?]+(?=\s|$)/g) || []).length;
     assert.ok(frases >= 1 && frases <= 2, `«${step.title}» tiene ${frases} frases: ${step.text}`);
