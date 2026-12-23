@@ -238,6 +238,15 @@
     [data-finora-progress] { transition: width 480ms var(--finora-ease); }
     .finora-chevron { transition: transform var(--finora-med) var(--finora-ease); }
     .finora-expand-in { animation: finoraViewIn var(--finora-med) var(--finora-ease) both; }
+    /* Transferencia / pago de tarjeta: overlay que oscurece todo */
+    @keyframes finoraTransferArrow { 0% { transform: translateX(-7px); opacity: .35; } 55% { opacity: 1; } 100% { transform: translateX(7px); opacity: .35; } }
+    @keyframes finoraTransferDot { 0% { transform: translateX(0) scale(.7); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateX(46px) scale(1); opacity: 0; } }
+    @keyframes finoraTransferCheck { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    #finora-transfer-overlay { animation: finoraBackdropIn var(--finora-fast) ease-out both; }
+    #finora-transfer-overlay .finora-transfer-card { animation: finoraSheetIn var(--finora-med) var(--finora-ease) both; }
+    .finora-transfer-arrow { animation: finoraTransferArrow .72s ease-in-out infinite alternate; }
+    .finora-transfer-dot { animation: finoraTransferDot .9s ease-in-out infinite; }
+    .finora-transfer-check { animation: finoraTransferCheck 260ms var(--finora-ease) both; }
     #toast-container > div { will-change: transform, opacity; }
     html.light-theme { color-scheme: light; }
     #bottom-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
@@ -1980,6 +1989,7 @@
           { id: 'cat-tarjetas', name: 'Pago de Tarjetas', type: 'expense', color: '#EC4899', icon: 'credit-card', customEmoji: '', customImage: '' }
         ],
         transactions: [],
+        accountMovements: [],
         confirmedOccurrences: {},
         goals: [],
         reminders: [],
@@ -2105,6 +2115,32 @@
       if (data.avatarImage) data.avatarImage = finoraSafeImage(data.avatarImage);
       if (data.bgImage) data.bgImage = finoraSafeImage(data.bgImage);
       if (data.themeBgImage) data.themeBgImage = finoraSafeImage(data.themeBgImage);
+      // Movimientos de cuentas (transferencias/pagos de tarjeta): historial tipo
+      // banco, separado de transactions para no inflar Calendario ni Resumen.
+      data.accountMovements = (Array.isArray(data.accountMovements) ? data.accountMovements : [])
+        .filter(x => x && typeof x === 'object' && finoraSafeDate(x.date) && num(x.amount) > 0)
+        .slice(-2000)
+        .map((x, i) => ({
+          id: uniqId(x.id, 'accmov', i),
+          kind: x.kind === 'card_payment' ? 'card_payment' : 'transfer',
+          amount: Math.round(num(x.amount) * 100) / 100,
+          date: x.date,
+          createdAt: Number.isFinite(Number(x.createdAt)) ? Number(x.createdAt) : 0,
+          sourceType: 'debit',
+          sourceId: finoraSafeId(x.sourceId, ''),
+          sourceName: String(x.sourceName ?? 'Cuenta').slice(0, 80),
+          sourceColor: finoraSafeColor(x.sourceColor),
+          sourceIcon: finoraSafeIcon(x.sourceIcon),
+          destType: x.destType === 'credit' ? 'credit' : 'debit',
+          destId: finoraSafeId(x.destId, ''),
+          destName: String(x.destName ?? 'Cuenta').slice(0, 80),
+          destColor: finoraSafeColor(x.destColor),
+          destIcon: finoraSafeIcon(x.destIcon, 'credit-card'),
+          linkedOccurrences: (Array.isArray(x.linkedOccurrences) ? x.linkedOccurrences : [])
+            .filter(l => l && finoraSafeDate(l.date))
+            .slice(0, 24)
+            .map(l => ({ txId: finoraSafeId(l.txId, ''), date: l.date, amount: Math.round(num(l.amount) * 100) / 100 }))
+        }));
       // Recordatorios: id seguro (sin XSS en onclick), textos y fecha validados.
       data.reminders = (Array.isArray(data.reminders) ? data.reminders : [])
         .filter(x => x && typeof x === 'object' && finoraSafeDate(x.date))
@@ -2140,6 +2176,7 @@
         creditCards: Array.isArray(data.creditCards) ? data.creditCards : [],
         categories: Array.isArray(data.categories) && data.categories.length ? data.categories : base.categories,
         transactions: Array.isArray(data.transactions) ? data.transactions : [],
+        accountMovements: Array.isArray(data.accountMovements) ? data.accountMovements : [],
         confirmedOccurrences: (data.confirmedOccurrences && typeof data.confirmedOccurrences === 'object') ? data.confirmedOccurrences : {},
         goals: Array.isArray(data.goals) ? data.goals : [],
         reminders: Array.isArray(data.reminders) ? data.reminders : [],
@@ -4062,6 +4099,8 @@
             <span>Transferir o Pagar Tarjeta</span>
           </button>
         </div>
+
+        ${finoraAccountMovementsHtml()}
 
         ${(() => {
           const yStats = getPassiveYieldStats();
@@ -6310,6 +6349,168 @@
       `);
     }
 
+
+    // ===== Movimientos de cuentas: transferencias y pagos de tarjeta =====
+    // Historial tipo banco en Cuentas. NO son transactions: no aparecen en
+    // Calendario y no inflan ingresos/gastos del Resumen.
+    let finoraAccountMovementsExpanded = false;
+    function toggleFinoraAccountMovements() {
+      finoraAccountMovementsExpanded = !finoraAccountMovementsExpanded;
+      renderMainView();
+    }
+    function finoraAccountMovementBadge(type, id, name, color, icon) {
+      const item = type === 'credit'
+        ? appState.creditCards.find(c => c.id === id)
+        : appState.debitAccounts.find(a => a.id === id);
+      return renderBadgeVisual(item || { name, color: color || '#5B9BF3', icon: icon || 'wallet' }, 'w-8 h-8', 'w-3.5 h-3.5');
+    }
+    function finoraAccountMovementsHtml() {
+      const all = (Array.isArray(appState.accountMovements) ? appState.accountMovements : [])
+        .slice()
+        .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0) || String(b.date).localeCompare(String(a.date)));
+      const shown = finoraAccountMovementsExpanded ? all : all.slice(0, 8);
+      const rows = shown.length ? shown.map(mv => {
+        const linked = Array.isArray(mv.linkedOccurrences) ? mv.linkedOccurrences : [];
+        const linkedText = linked.length
+          ? `<div class="text-[10px] font-bold text-emeraldAccent">Pago programado marcado pagado: ${linked.map(l => `${formatCurrency(l.amount)} · ${finoraShortDateEs(l.date)}`).join(' + ')}</div>`
+          : '';
+        return `
+          <div class="glass-pill rounded-2xl px-3 py-2.5 flex items-center gap-2.5">
+            ${finoraAccountMovementBadge(mv.sourceType, mv.sourceId, mv.sourceName, mv.sourceColor, mv.sourceIcon)}
+            <i data-lucide="arrow-right" class="w-4 h-4 text-electricBlue shrink-0"></i>
+            ${finoraAccountMovementBadge(mv.destType, mv.destId, mv.destName, mv.destColor, mv.destIcon)}
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-bold text-white truncate">${mv.kind === 'card_payment' ? 'Pago de tarjeta' : 'Transferencia'}: ${escapeHTML(mv.sourceName)} → ${escapeHTML(mv.destName)}</div>
+              <div class="text-[10px] text-zinc-400">${formatHumanDate(mv.date)} · No cuenta como gasto ni ingreso</div>
+              ${linkedText}
+            </div>
+            <span class="text-xs font-extrabold text-zinc-200 shrink-0">${formatCurrency(mv.amount)}</span>
+          </div>`;
+      }).join('')
+        : '<p class="text-[11px] text-zinc-400">Aún no hay transferencias ni pagos de tarjeta desde aquí. Cuando hagas uno, quedará registrado en esta sección, como en tu banco, sin aparecer en el Calendario.</p>';
+      const moreBtn = all.length > 8
+        ? `<button type="button" onclick="toggleFinoraAccountMovements()" class="w-full py-2 rounded-xl glass-pill text-[11px] font-bold text-electricBlue">${finoraAccountMovementsExpanded ? 'Ver menos' : `Ver los ${all.length} movimientos`}</button>`
+        : '';
+      return `
+        <div class="glass-card rounded-3xl p-4 space-y-2.5" id="finora-account-movements">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Movimientos de cuentas</span>
+            <span class="text-[10px] text-zinc-500">${all.length} en total</span>
+          </div>
+          ${rows}
+          ${moreBtn}
+        </div>`;
+    }
+    // Pagos programados pendientes de una tarjeta que este pago cubre, en
+    // orden de vencimiento (vencidos primero). Solo se marcan los que el
+    // monto cubre completos; un pago parcial no marca ninguno.
+    function finoraScheduledCardPaymentsToMark(card, amount, todayStr = getTodayStr()) {
+      if (!card || !(Number(amount) > 0)) return [];
+      const start = parseLocalDate(todayStr); start.setDate(start.getDate() - 370);
+      const end = parseLocalDate(todayStr); end.setDate(end.getDate() + 370);
+      const pending = finoraOccurrencesBetween(finoraDateStrOf(start), finoraDateStrOf(end))
+        .filter(o => !o.isConfirmed && finoraIsCardPaymentOcc(o) && notifTitleMentionsCard(o.title, card.name))
+        .sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate));
+      const marked = [];
+      let remaining = Math.round(Number(amount) * 100) / 100;
+      for (const occ of pending) {
+        const occAmount = Math.round((Number(occ.amount) || 0) * 100) / 100;
+        if (occAmount > 0 && occAmount <= remaining + 0.001) {
+          marked.push(occ);
+          remaining = Math.round((remaining - occAmount) * 100) / 100;
+        } else if (marked.length) {
+          break;
+        }
+      }
+      return marked;
+    }
+    // Aplica una transferencia/pago una sola vez: saldos + historial de
+    // cuentas + (si es tarjeta) pago programado marcado pagado SIN aplicar
+    // su delta otra vez, para no descontar doble.
+    function finoraApplyTransfer(opts) {
+      const { sourceId, destType, destId, amount } = opts || {};
+      const amt = Math.round((Number(amount) || 0) * 100) / 100;
+      const srcAcc = appState.debitAccounts.find(a => a.id === sourceId);
+      if (!srcAcc || !(amt > 0)) return { ok: false, error: 'Selecciona cuentas distintas y un monto válido' };
+      if ((Number(srcAcc.balance) || 0) < amt) return { ok: false, error: 'Saldo insuficiente en la cuenta origen' };
+      const isCard = destType === 'credit';
+      const dstAcc = isCard ? null : appState.debitAccounts.find(a => a.id === destId);
+      const dstCard = isCard ? appState.creditCards.find(c => c.id === destId) : null;
+      const dst = dstCard || dstAcc;
+      if (!dst || (!isCard && dstAcc.id === srcAcc.id)) return { ok: false, error: 'Selecciona cuentas distintas y un monto válido' };
+      if (isCard && amt > (Number(dstCard.used) || 0)) {
+        return { ok: false, error: `El pago no puede superar la deuda (${formatCurrency(Number(dstCard.used) || 0)})` };
+      }
+      const linked = isCard ? finoraScheduledCardPaymentsToMark(dstCard, amt) : [];
+      srcAcc.balance = Math.round(((Number(srcAcc.balance) || 0) - amt) * 100) / 100;
+      if (isCard) dstCard.used = Math.max(0, Math.round(((Number(dstCard.used) || 0) - amt) * 100) / 100);
+      else dstAcc.balance = Math.round(((Number(dstAcc.balance) || 0) + amt) * 100) / 100;
+      if (!appState.confirmedOccurrences) appState.confirmedOccurrences = {};
+      linked.forEach(occ => {
+        appState.confirmedOccurrences[getOccurrenceKey(occ.id, occ.occurrenceDate)] = true;
+        const tx = appState.transactions.find(t => t.id === occ.id);
+        if (tx && (tx.frequency || 'once') === 'once') tx.confirmed = true;
+      });
+      if (!Array.isArray(appState.accountMovements)) appState.accountMovements = [];
+      const movement = {
+        id: `accmov-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        kind: isCard ? 'card_payment' : 'transfer',
+        amount: amt,
+        date: getTodayStr(),
+        createdAt: Date.now(),
+        sourceType: 'debit', sourceId: srcAcc.id, sourceName: srcAcc.name,
+        sourceColor: srcAcc.color || '#5B9BF3', sourceIcon: srcAcc.icon || 'wallet',
+        destType: isCard ? 'credit' : 'debit', destId: dst.id, destName: dst.name,
+        destColor: dst.color || '#5B9BF3', destIcon: dst.icon || (isCard ? 'credit-card' : 'wallet'),
+        linkedOccurrences: linked.map(occ => ({ txId: occ.id, date: occ.occurrenceDate, amount: Math.round((Number(occ.amount) || 0) * 100) / 100 }))
+      };
+      appState.accountMovements.push(movement);
+      if (appState.accountMovements.length > 2000) appState.accountMovements = appState.accountMovements.slice(-2000);
+      return { ok: true, movement, linked, source: srcAcc, dest: dst, isCard };
+    }
+    function finoraTransferOverlayHtml(source, dest, amount, isCard, done = false) {
+      const title = done ? '¡Listo!' : (isCard ? 'Pagando tu tarjeta' : 'Haciendo transferencia');
+      const center = done
+        ? `<div class="finora-transfer-check" style="width:56px;height:56px;border-radius:9999px;background:rgba(34,197,94,.18);border:1px solid rgba(34,197,94,.5);display:flex;align-items:center;justify-content:center;color:#34d399"><i data-lucide="check" class="w-7 h-7"></i></div>`
+        : `<div style="position:relative;width:64px;display:flex;align-items:center;justify-content:center;color:#5B9BF3">
+             <span class="finora-transfer-dot" style="position:absolute;left:4px;width:8px;height:8px;border-radius:9999px;background:#5B9BF3"></span>
+             <span class="finora-transfer-arrow" style="display:flex"><i data-lucide="arrow-right" class="w-7 h-7"></i></span>
+           </div>`;
+      return `
+        <div class="finora-transfer-card glass-card" role="status" aria-live="polite" style="width:min(92vw,380px);border-radius:28px;padding:22px 18px;text-align:center">
+          <div class="text-base font-extrabold text-white">${title}</div>
+          <div class="text-xs text-zinc-400" style="margin-top:4px">De <b class="text-zinc-200">${escapeHTML(source.name)}</b> a <b class="text-zinc-200">${escapeHTML(dest.name)}</b></div>
+          <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin:18px 0 6px">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0">
+              ${renderBadgeVisual(source, 'w-12 h-12', 'w-5 h-5')}
+              <span class="text-[11px] font-bold text-zinc-300" style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(source.name)}</span>
+            </div>
+            ${center}
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0">
+              ${renderBadgeVisual(dest, 'w-12 h-12', 'w-5 h-5')}
+              <span class="text-[11px] font-bold text-zinc-300" style="max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(dest.name)}</span>
+            </div>
+          </div>
+          <div class="text-lg font-black text-white">${formatCurrency(amount)}</div>
+          <div class="text-[11px] text-zinc-500">${done ? 'Quedó registrado en Movimientos de cuentas' : 'Un momento…'}</div>
+        </div>`;
+    }
+    function finoraShowTransferOverlay(source, dest, amount, isCard, onDone) {
+      document.getElementById('finora-transfer-overlay')?.remove();
+      const overlay = document.createElement('div');
+      overlay.id = 'finora-transfer-overlay';
+      overlay.setAttribute('style', 'position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px');
+      overlay.innerHTML = finoraTransferOverlayHtml(source, dest, amount, isCard, false);
+      document.body.appendChild(overlay);
+      window.lucide?.createIcons({ nodes: [overlay] });
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      setTimeout(() => {
+        overlay.innerHTML = finoraTransferOverlayHtml(source, dest, amount, isCard, true);
+        window.lucide?.createIcons({ nodes: [overlay] });
+        setTimeout(() => { overlay.remove(); if (onDone) onDone(); }, reduced ? 250 : 750);
+      }, reduced ? 250 : 1150);
+    }
+
     function openTransferModal() {
       const debitOpts = appState.debitAccounts.map(a => ({ value: `debit:${a.id}`, label: `Débito • ${a.name} (${formatCurrency(a.balance)})` }));
       const destOpts = [
@@ -6354,49 +6555,42 @@
       const srcRaw = document.getElementById('tr-source').value;
       const dstRaw = document.getElementById('tr-dest').value;
       const amount = parseFloat(document.getElementById('tr-amount').value);
+      const [, srcId] = String(srcRaw || '').split(':');
+      const [dstType, dstId] = String(dstRaw || '').split(':');
 
-      if (!Number.isFinite(amount) || amount <= 0 || srcRaw === dstRaw) {
+      // Validar antes de respaldar/aplicar: finoraApplyTransfer no toca nada si falla.
+      const srcAcc = appState.debitAccounts.find(a => a.id === srcId);
+      const dst = dstType === 'credit'
+        ? appState.creditCards.find(c => c.id === dstId)
+        : appState.debitAccounts.find(a => a.id === dstId);
+      if (!srcAcc || !dst || !Number.isFinite(amount) || amount <= 0 || srcRaw === dstRaw) {
         if (btn) btn.disabled = false;
         return showToast('Selecciona cuentas distintas y un monto válido', 'error');
       }
-
-      const [, srcId] = srcRaw.split(':');
-      const [dstType, dstId] = dstRaw.split(':');
-      const srcAcc = appState.debitAccounts.find(a => a.id === srcId);
-
-      if (!srcAcc || Number(srcAcc.balance) < amount) {
+      if ((Number(srcAcc.balance) || 0) < amount) {
         if (btn) btn.disabled = false;
         return showToast('Saldo insuficiente en la cuenta origen', 'error');
       }
-
-      finoraCreateSnapshot('Antes de una transferencia o pago de tarjeta');
-      if (dstType === 'debit') {
-        const dstAcc = appState.debitAccounts.find(a => a.id === dstId);
-        if (!dstAcc) {
-          if (btn) btn.disabled = false;
-          return;
-        }
-        srcAcc.balance = Number(srcAcc.balance) - amount;
-        dstAcc.balance = (Number(dstAcc.balance) || 0) + amount;
-      } else {
-        const dstCard = appState.creditCards.find(c => c.id === dstId);
-        if (!dstCard) {
-          if (btn) btn.disabled = false;
-          return;
-        }
-        const currentDebt = Number(dstCard.used) || 0;
-        if (amount > currentDebt) {
-          if (btn) btn.disabled = false;
-          return showToast(`El pago no puede superar la deuda (${formatCurrency(currentDebt)})`, 'error');
-        }
-        srcAcc.balance = Number(srcAcc.balance) - amount;
-        dstCard.used = Math.max(0, currentDebt - amount);
+      if (dstType === 'credit' && amount > (Number(dst.used) || 0)) {
+        if (btn) btn.disabled = false;
+        return showToast(`El pago no puede superar la deuda (${formatCurrency(Number(dst.used) || 0)})`, 'error');
       }
 
+      finoraCreateSnapshot('Antes de una transferencia o pago de tarjeta');
+      const result = finoraApplyTransfer({ sourceId: srcId, destType: dstType, destId, amount });
+      if (!result.ok) {
+        if (btn) btn.disabled = false;
+        return showToast(result.error, 'error');
+      }
       saveState();
       closeModal();
       renderAll();
-      showToast('Operación completada con éxito', 'success');
+      finoraShowTransferOverlay(result.source, result.dest, result.movement.amount, result.isCard, () => {
+        const linkedNote = result.linked.length
+          ? ` Pago programado de ${result.dest.name} marcado pagado, sin descontar doble.`
+          : '';
+        showToast(`${result.isCard ? 'Pago de tarjeta' : 'Transferencia'} registrado en Movimientos de cuentas.${linkedNote}`, 'success');
+      });
     }
 
     let pickerState = { mode: 'icon', color: '#2B7FFF', icon: 'wallet', emoji: '💳', image: '', brightness: 100, baseHex: '#2B7FFF' };
@@ -9502,7 +9696,8 @@
         { tab: 'accounts', onclick: "setDonutMode('debit')", title: 'La dona de saldos', text: 'La gráfica circular cambia con estos tres botones: Débito suma tu dinero disponible, Créd. Disp. suma lo que aún puedes usar de tus tarjetas y Créd. Usado suma tu deuda. La leyenda dice qué porcentaje es cada cuenta.' },
         { tab: 'accounts', onclick: 'openTransferModal()', title: 'Transferir o Pagar Tarjeta', text: 'Este botón mueve dinero entre tus cuentas de débito o paga una tarjeta de crédito desde una cuenta de débito. Es la forma correcta de registrar un pago de tarjeta para que bajen deuda y saldo a la vez.' },
         { tab: 'accounts', prep: 'transfer', find: 'Cuenta Origen (Débito)', title: 'Origen y destino', text: 'Elige la Cuenta Origen, de donde sale el dinero, y la Cuenta Destino o la TDC a pagar. Cada opción muestra su saldo o su deuda para que no te equivoques de cuenta.' },
-        { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Monto y confirmación', text: 'Escribe el monto y toca Confirmar Operación. FINORA descuenta del origen y suma al destino, o baja la deuda de la tarjeta. Revisa bien antes de confirmar: es un movimiento real de saldos.' },
+        { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Monto y confirmación', text: 'Escribe el monto y toca Confirmar Operación. Verás un recuadro oscureciendo la pantalla que dice Haciendo transferencia de una cuenta a otra, con el logo de cada cuenta, una flecha animada y una palomita al terminar. FINORA descuenta del origen y suma al destino, o baja la deuda de la tarjeta. Revisa bien antes de confirmar: es un movimiento real de saldos.' },
+        { tab: 'accounts', find: 'Movimientos de cuentas', title: 'Movimientos de cuentas', text: 'Aquí, en Cuentas, queda el historial tipo banco de tus transferencias y pagos de tarjeta: de qué cuenta salió, a cuál entró, monto y fecha. No aparece en el Calendario y no cuenta como gasto ni ingreso en el Resumen, porque solo moviste tu dinero. Si pagas una tarjeta desde Transferir, FINORA busca su pago programado en el Calendario y lo marca pagado automáticamente, sin descontar doble. Y si marcas pagado ese pago desde el Calendario, no se crea otro movimiento: es el mismo pago.' },
         { tab: 'accounts', find: 'Cuentas de Débito / Ahorro', title: 'Débito, ahorro y efectivo', text: 'Cada tarjeta de esta lista es una cuenta: banco, vales, efectivo o ahorro. Muestra su saldo actual y, si tiene rendimiento, cuánto genera al mes y al año. Toca una cuenta para editarla.' },
         { tab: 'accounts', onclick: 'openDebitAccountModal()', title: 'Agregar una cuenta', text: 'Con Agregar creas una cuenta nueva: otro banco, efectivo, vales de despensa o un apartado de ahorro. Después podrás elegirla al registrar movimientos.' },
         { tab: 'accounts', prep: 'debitNew', sel: '#acc-name', title: 'Datos de la cuenta', text: 'Pon Nombre, Saldo actual real de hoy y Rendimiento anual si la cuenta genera intereses (0 si no). Abajo eliges Apariencia y Color: ícono, emoji o imagen, para reconocerla de un vistazo. Guardar Cuenta la crea.' },
@@ -9978,6 +10173,7 @@
       openDayDetailModal,
       openTransferModal,
       executeTransfer,
+      toggleFinoraAccountMovements,
       setPickerAppearanceMode,
       selectPickerIcon,
       selectPickerEmoji,

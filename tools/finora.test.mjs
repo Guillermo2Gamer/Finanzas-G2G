@@ -104,6 +104,9 @@ const FUNCTIONS = [
   'renderCustomDropdown', 'finoraPreserveLocalUi', 'finoraCloudStatePayload',
   'finoraSafeDate','finoraIsRealOccurrence','finoraFirstOccurrenceOnOrAfter','saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse', 'finoraConfirmedDates',
   'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
+  'normalizeNotifText', 'notifTitleMentionsCard', 'finoraShortDateEs', 'finoraScheduledCardPaymentsToMark', 'finoraApplyTransfer',
+  'finoraAccountMovementBadge', 'finoraAccountMovementsHtml', 'finoraTransferOverlayHtml', 'toggleOccurrenceConfirmation',
+  'finoraSafeId', 'finoraSafeColor', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
@@ -130,6 +133,8 @@ function makeWorld() {
     modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false,
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
     finoraFiltersOpen: false, finoraOpenWeeks: null, finoraOpenWeeksTouched: new Set(),
+    finoraAccountMovementsExpanded: false,
+    openDayDetailModal: () => {},
     WEEKDAYS_FULL: ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],
     ORDINAL_LABELS: { '1': '1er' },
     renderBadgeVisual: () => '<span></span>',
@@ -166,7 +171,7 @@ function makeWorld() {
         { id: 'tarjetas', name: 'Pago de Tarjetas', type: 'expense' },
         { id: 'efectivo', name: 'Efectivo', type: 'income' },
       ],
-      transactions: [], confirmedOccurrences: {}, categoryBudgets: {},
+      transactions: [], accountMovements: [], confirmedOccurrences: {}, categoryBudgets: {},
     },
     __fields: fields, __toasts: toasts,
   };
@@ -1270,4 +1275,126 @@ test('offline: SW precachea CDN de arranque y nunca datos de APIs', () => {
   assert.match(t, /FINORA sin internet/);
   assert.match(t, /caché del navegador de este celular o computadora/);
   assert.match(t, /se sincronizan solos cuando vuelva la conexión/);
+});
+
+
+// --- Transferencias / pago de tarjeta: historial de cuentas tipo banco ---
+function scheduledCardPayment(w, overrides = {}) {
+  const tx = { id: 'pay-nu-ene', title: 'Pago tarjeta Nu', amount: 150, type: 'expense',
+    accountType: 'debit', accountId: 'mp', categoryId: 'tarjetas',
+    frequency: 'once', date: '2027-01-13', confirmed: false, ...overrides };
+  w.appState.transactions.push(tx);
+  return tx;
+}
+
+test('transferencia débito→débito: saldos, historial y NO infla Calendario/gasto', () => {
+  const w = makeWorld();
+  const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 250 });
+  assert.equal(r.ok, true);
+  assert.equal(w.appState.debitAccounts[0].balance, 750);
+  assert.equal(w.appState.debitAccounts[1].balance, 2050);
+  assert.equal(w.appState.accountMovements.length, 1);
+  assert.equal(w.appState.accountMovements[0].kind, 'transfer');
+  assert.equal(w.appState.accountMovements[0].sourceName, 'Mercado Pago');
+  assert.equal(w.appState.accountMovements[0].destName, 'Efectivo');
+  // No es transaction: no aparece en Calendario ni suma gasto/ingreso
+  assert.equal(w.appState.transactions.length, 0);
+  assert.equal(w.getMonthOccurrences(2026, 11).length, 0);
+  const html2 = w.finoraAccountMovementsHtml();
+  assert.match(html2, /Movimientos de cuentas/);
+  assert.match(html2, /Transferencia: Mercado Pago → Efectivo/);
+  assert.match(html2, /No cuenta como gasto ni ingreso/);
+});
+
+test('pago tarjeta desde Transferir marca programado pagado sin descontar doble', () => {
+  const w = makeWorld();
+  const tx = scheduledCardPayment(w);
+  const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 150 });
+  assert.equal(r.ok, true);
+  assert.equal(r.linked.length, 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 850); // 1000-150 una sola vez
+  assert.equal(w.appState.creditCards[0].used, 50);       // 200-150
+  assert.equal(w.isOccurrenceConfirmed(tx, '2027-01-13'), true);
+  assert.equal(w.appState.accountMovements.length, 1);
+  assert.equal(w.appState.accountMovements[0].kind, 'card_payment');
+  assert.equal(JSON.stringify(w.appState.accountMovements[0].linkedOccurrences),
+    JSON.stringify([{ txId: 'pay-nu-ene', date: '2027-01-13', amount: 150 }]));
+  assert.match(w.finoraAccountMovementsHtml(), /Pago programado marcado pagado/);
+});
+
+test('pago que cubre 2 mensualidades marca las 2; parcial no marca ninguna', () => {
+  const w = makeWorld();
+  w.appState.creditCards[0].used = 1000;
+  const a = scheduledCardPayment(w, { id: 'p1', amount: 150, date: '2027-01-13' });
+  const b = scheduledCardPayment(w, { id: 'p2', amount: 150, date: '2027-02-15' });
+  const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 300 });
+  assert.equal(r.linked.length, 2);
+  assert.equal(w.isOccurrenceConfirmed(a, '2027-01-13'), true);
+  assert.equal(w.isOccurrenceConfirmed(b, '2027-02-15'), true);
+  assert.equal(w.appState.debitAccounts[0].balance, 700);
+
+  const w2 = makeWorld();
+  const c = scheduledCardPayment(w2);
+  const r2 = w2.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 100 });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.linked.length, 0);
+  assert.equal(w2.isOccurrenceConfirmed(c, '2027-01-13'), false);
+  assert.equal(w2.appState.debitAccounts[0].balance, 900);
+  assert.equal(w2.appState.creditCards[0].used, 100);
+});
+
+test('marcar pagado desde Calendario no crea otro movimiento de cuentas', () => {
+  const w = makeWorld();
+  const tx = scheduledCardPayment(w);
+  w.toggleOccurrenceConfirmation(tx.id, '2027-01-13');
+  assert.equal(w.isOccurrenceConfirmed(tx, '2027-01-13'), true);
+  assert.equal(w.appState.debitAccounts[0].balance, 850);
+  assert.equal(w.appState.accountMovements.length, 0);
+});
+
+test('overlay transferencia: oscurece, De X a Y, flecha animada y palomita', () => {
+  const w = makeWorld();
+  const src = w.appState.debitAccounts[0], dst = w.appState.debitAccounts[1];
+  const doing = w.finoraTransferOverlayHtml(src, dst, 250, false, false);
+  assert.match(doing, /Haciendo transferencia/);
+  assert.match(doing, /De <b[^>]*>Mercado Pago<\/b> a <b[^>]*>Efectivo<\/b>/);
+  assert.match(doing, /finora-transfer-arrow/);
+  assert.match(doing, /arrow-right/);
+  const done = w.finoraTransferOverlayHtml(src, dst, 250, false, true);
+  assert.match(done, /¡Listo!/);
+  assert.match(done, /finora-transfer-check/);
+  assert.match(done, /data-lucide="check"/);
+  assert.match(done, /Movimientos de cuentas/);
+  // Overlay a pantalla completa oscureciendo lo demás + handler exportado
+  assert.match(html, /position:fixed;inset:0;z-index:120;background:rgba\(0,0,0,\.82\)/);
+  assert.match(html, /@keyframes finoraTransferArrow/);
+  assert.match(html, /toggleFinoraAccountMovements,/);
+});
+
+test('accountMovements saneados al importar/sincronizar (sin XSS ni montos inválidos)', () => {
+  const w = makeWorld();
+  const data = w.finoraSanitizeCollections({
+    debitAccounts: [], creditCards: [], categories: [], transactions: [], goals: [], reminders: [],
+    accountMovements: [
+      { id: '"><script>', kind: 'card_payment', amount: 150, date: '2026-12-22', sourceId: 'mp', sourceName: 'MP', destType: 'credit', destId: 'nu', destName: 'Nu',
+        linkedOccurrences: [{ txId: 'pay1', date: '2027-01-13', amount: 150 }, { txId: 'x', date: 'nope', amount: 1 }] },
+      { id: 'bad', amount: -5, date: '2026-12-22' },
+      { id: 'bad2', amount: 10, date: '2026-02-31' },
+    ],
+  });
+  assert.equal(data.accountMovements.length, 1);
+  assert.doesNotMatch(data.accountMovements[0].id, /[<">]/);
+  assert.equal(data.accountMovements[0].linkedOccurrences.length, 1);
+});
+
+test('tutorial Cuentas explica movimientos de cuentas y pago sin doble', () => {
+  const w = makeWorld();
+  const accounts = w.FINORA_TUTORIALS.find(t => t.id === 'accounts');
+  const text = accounts.steps.map(s2 => `${s2.title} ${s2.text}`).join(' ');
+  assert.match(text, /Haciendo transferencia de una cuenta a otra/);
+  assert.match(text, /flecha animada y una palomita/);
+  assert.match(text, /Movimientos de cuentas/);
+  assert.match(text, /No aparece en el Calendario y no cuenta como gasto ni ingreso/);
+  assert.match(text, /lo marca pagado automáticamente, sin descontar doble/);
+  assert.match(text, /desde el Calendario, no se crea otro movimiento/);
 });
