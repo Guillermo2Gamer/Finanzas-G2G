@@ -365,7 +365,6 @@
       #main-content[data-active-tab="accounts"] .finora-accounts-overview { grid-column: span 7; padding: 22px; }
       #main-content[data-active-tab="accounts"] .finora-msi-section,
       #main-content[data-active-tab="accounts"] .finora-account-movements-section { grid-column: span 5; }
-      #main-content[data-active-tab="accounts"] .finora-yield-card { grid-column: span 7; }
       #main-content[data-active-tab="accounts"] .finora-debit-section,
       #main-content[data-active-tab="accounts"] .finora-credit-section { grid-column: span 6; }
       #main-content .finora-accounts-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -2030,15 +2029,18 @@
             </button>
           </div>
 
-          <div class="glass-pill rounded-2xl p-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <div class="text-xs font-bold text-white">Moneda</div>
-                <div class="text-[10px] text-zinc-400">Símbolo que usa FINORA en tus montos</div>
-              </div>
-              <span class="px-2.5 py-1 rounded-full bg-electricBlue/20 text-electricBlue text-[11px] font-black">${finoraCurrency().symbol} ${finoraCurrency().code}</span>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
+          <div data-finora-currency-box class="glass-pill rounded-2xl p-3 space-y-2">
+            <button type="button" onclick="toggleFinoraCurrencySettings(this)" aria-expanded="false" aria-label="Desplegar monedas" class="w-full flex items-center justify-between gap-2 text-left active:scale-[0.99] transition">
+              <span class="min-w-0">
+                <span class="block text-xs font-bold text-white">Moneda</span>
+                <span class="block text-[10px] text-zinc-400">Símbolo que usa FINORA en tus montos · Toca para desplegar</span>
+              </span>
+              <span class="flex items-center gap-1.5 shrink-0">
+                <span class="px-2.5 py-1 rounded-full bg-electricBlue/20 text-electricBlue text-[11px] font-black">${finoraCurrency().symbol} ${finoraCurrency().code}</span>
+                <i data-lucide="chevron-down" data-currency-chevron class="w-4 h-4 text-zinc-400 transition-transform"></i>
+              </span>
+            </button>
+            <div data-currency-options class="hidden flex flex-wrap gap-1.5 pt-1">
               ${FINORA_CURRENCIES.map(c => `
                 <button type="button" onclick="setFinoraCurrency('${c.code}')" title="${c.name}" aria-label="Moneda ${c.name} ${c.code}" aria-pressed="${finoraCurrency().code === c.code}"
                   class="finora-currency-chip px-2.5 py-1.5 rounded-xl text-[11px] font-black ${finoraCurrency().code === c.code ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/30' : 'bg-white/5 text-zinc-300 border border-white/10'}">
@@ -2948,7 +2950,7 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.3';
+    const FINORA_VERSION = '2.3.1';
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '') {
       const num = Number(value) || 0;
@@ -2979,6 +2981,16 @@
         };
         requestAnimationFrame(tick);
       });
+    }
+    function toggleFinoraCurrencySettings(button) {
+      const box = button && button.closest ? button.closest('[data-finora-currency-box]') : null;
+      const body = box ? box.querySelector('[data-currency-options]') : null;
+      if (!body || !button) return;
+      const expanded = body.classList.toggle('hidden') === false;
+      button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      button.setAttribute('aria-label', expanded ? 'Cerrar monedas' : 'Desplegar monedas');
+      const chevron = button.querySelector('[data-currency-chevron]');
+      if (chevron) chevron.classList.toggle('rotate-180', expanded);
     }
     function setFinoraCurrency(code) {
       appState.currency = finoraCurrency(code).code;
@@ -4678,13 +4690,8 @@
             <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
             <span>Transferir o Pagar Tarjeta</span>
           </button>
-        </div>
 
-        ${finoraMsiPurchasesHtml()}
-
-        ${finoraAccountMovementsHtml()}
-
-        ${(() => {
+          ${(() => {
           const proj = calculateAccumulatedUntil(appState.selectedYear, appState.selectedMonth);
           const projectedInvested = Math.max(0, proj.projectedInvested || 0);
           const projectedNonYield = proj.projectedNonYield || 0;
@@ -4693,7 +4700,7 @@
           const compWeekly = compYearly / 52;
           const compDaily = compYearly / 365;
           return `
-            <div class="finora-yield-card glass-card rounded-3xl p-3 space-y-2">
+            <div class="finora-yield-card pt-3 border-t border-white/10 space-y-2">
               <div class="flex items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-emeraldAccent/15 border border-emeraldAccent/30 text-emeraldAccent flex items-center justify-center shrink-0">
                   <i data-lucide="sprout" class="w-4 h-4"></i>
@@ -4733,6 +4740,12 @@
             </div>
           `;
         })()}
+        </div>
+
+        ${finoraMsiPurchasesHtml()}
+
+        ${finoraAccountMovementsHtml()}
+
 
         <div class="finora-debit-section space-y-2.5">
           <div class="flex items-center justify-between gap-2 px-1">
@@ -8861,15 +8874,18 @@
             </button>
           </div>
 
-          <div id="finora-settings-currency" class="glass-pill rounded-2xl p-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <div class="text-xs font-bold text-white">Moneda</div>
-                <div class="text-[10px] text-zinc-400">Símbolo que usa FINORA en tus montos</div>
-              </div>
-              <span class="px-2.5 py-1 rounded-full bg-electricBlue/20 text-electricBlue text-[11px] font-black">${finoraCurrency().symbol} ${finoraCurrency().code}</span>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
+          <div id="finora-settings-currency" data-finora-currency-box class="glass-pill rounded-2xl p-3 space-y-2">
+            <button type="button" onclick="toggleFinoraCurrencySettings(this)" aria-expanded="false" aria-label="Desplegar monedas" class="w-full flex items-center justify-between gap-2 text-left active:scale-[0.99] transition">
+              <span class="min-w-0">
+                <span class="block text-xs font-bold text-white">Moneda</span>
+                <span class="block text-[10px] text-zinc-400">Símbolo que usa FINORA en tus montos · Toca para desplegar</span>
+              </span>
+              <span class="flex items-center gap-1.5 shrink-0">
+                <span class="px-2.5 py-1 rounded-full bg-electricBlue/20 text-electricBlue text-[11px] font-black">${finoraCurrency().symbol} ${finoraCurrency().code}</span>
+                <i data-lucide="chevron-down" data-currency-chevron class="w-4 h-4 text-zinc-400 transition-transform"></i>
+              </span>
+            </button>
+            <div data-currency-options class="hidden flex flex-wrap gap-1.5 pt-1">
               ${FINORA_CURRENCIES.map(c => `
                 <button type="button" onclick="setFinoraCurrency('${c.code}')" title="${c.name}" aria-label="Moneda ${c.name} ${c.code}" aria-pressed="${finoraCurrency().code === c.code}"
                   class="finora-currency-chip px-2.5 py-1.5 rounded-xl text-[11px] font-black ${finoraCurrency().code === c.code ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/30' : 'bg-white/5 text-zinc-300 border border-white/10'}">
@@ -11414,7 +11430,7 @@
         { tab: 'accounts', sel: '.finora-credit-section > div:first-child', title: 'Tus tarjetas de crédito', text: 'La flechita despliega o cierra tus tarjetas. Toca una para cambiar sus datos.' },
         { tab: 'accounts', onclick: 'openCreditCardModal()', title: 'Nueva TDC', text: 'Toca Nueva TDC para agregar una tarjeta. Así FINORA te avisa de sus pagos.' },
         { tab: 'accounts', prep: 'creditNew', sel: '#cc-name', title: 'Datos de la tarjeta', text: 'Pon límite, deuda, día de corte y día de pago. Corte es cuando cierra el mes de la tarjeta.' },
-        { tab: 'accounts', sel: '.finora-yield-card', title: 'Rendimientos pasivos', text: 'Es el interés que tu dinero puede ganar. Toca la barrita Detalles para desplegarla solo si quieres verla.' },
+        { tab: 'accounts', sel: '.finora-yield-card', title: 'Rendimientos pasivos', text: 'Está dentro de la tarjeta de tus cuentas: es el interés que tu dinero puede ganar. Toca Detalles solo si quieres ver la explicación.' },
         { tab: 'accounts', sel: '#bottom-nav [data-tab="accounts"]', title: 'Editar y eliminar', text: 'Toca una cuenta o tarjeta para cambiarla. Ahí también puedes borrarla.' }
       ]},
       { id: 'summary', icon: '📊', name: 'Resumen', desc: 'Si vas bien o mal', steps: [
@@ -11457,7 +11473,7 @@
       { id: 'settings', icon: '⚙️', name: 'Ajustes', desc: 'Tema, avisos y copias', steps: [
         { sel: 'button[title="Configuración"]', title: 'El engrane de Ajustes', text: 'El engrane abre Ajustes. Ahí cambias tema, fondo y respaldos.' },
         { prep: 'settings', find: 'Tema Visual', title: 'Tema Visual', text: 'Elige Modo Oscuro o Modo Blanco. Se guarda solo.' },
-        { prep: 'settings', find: 'Moneda', title: 'Tu moneda', text: 'Elige tu moneda: $, €, ¥, ¢, £ y más. FINORA cambia el símbolo en todos tus montos.' },
+        { prep: 'settings', find: 'Moneda', title: 'Tu moneda', text: 'Toca Moneda para desplegarla y elige: $, €, ¥, ¢, £ y más. FINORA cambia el símbolo en todos tus montos.' },
         { tab: 'calendar', sel: '#bottom-nav', title: 'FINORA en PC', text: 'En PC se acomoda sola: menú a la izquierda y columnas. En tu celular queda igual.' },
         { prep: 'settings', find: 'Imagen de Fondo Personalizada', title: 'Fondo personalizado', text: 'Pon una foto de fondo si quieres. Ajusta el blur para leer bien.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'Instalar App (PWA)', text: 'Instala FINORA como app en tu celular. Sin tienda.' },
@@ -11995,6 +12011,7 @@
       saveGeminiKeyFromSettings,
       toggleThemeMode,
       setFinoraCurrency,
+      toggleFinoraCurrencySettings,
       handleThemeBgImageFile,
       clearThemeBgImage,
       exportDataJSON,

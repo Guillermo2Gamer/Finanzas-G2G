@@ -128,7 +128,7 @@ function makeWorld() {
     console, Date, Math, JSON, setTimeout, Uint8Array, TextEncoder, atob, URL, URLSearchParams, crypto: globalThis.crypto,
     todayObj: new Date(2026, 11, 22), navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux', maxTouchPoints: 5 },
     FINORA_ONBOARDING_KEY: 'finora_onboarding_v1', FINORA_TUTORIALS_KEY: 'finora_tutorials_v2', FINORA_DEVICE_KEY: 'finora_device_id_v1',
-    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.3', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
+    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.3.1', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
     FINORA_DEFAULT_CATEGORY_IDS: ['cat-nomina','cat-super','cat-comida','cat-hogar','cat-transporte','cat-tarjetas'], Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
@@ -2132,7 +2132,7 @@ test('AUD100b-06 sanear ids iguales en colecciones distintas no renombra', () =>
   assert.equal(data.categories[0].id, 'x1'); });
 
 test('Rendimientos compacto: explicación tras barrita Detalles desplegable', () => {
-  assert.match(html, /glass-card rounded-3xl p-3 space-y-2/);
+  assert.match(html, /finora-yield-card pt-3 border-t border-white\/10 space-y-2/);
   assert.match(html, /grid grid-cols-4 gap-1\.5/);
   assert.match(html, /onclick="toggleFinoraYieldDetails\(this\)" aria-expanded="false" aria-controls="finora-yield-details"/);
   assert.match(html, /<span>Detalles<\/span>/);
@@ -2140,7 +2140,7 @@ test('Rendimientos compacto: explicación tras barrita Detalles desplegable', ()
   assert.match(html, /Invertido \+ sin rendimiento/);
   const ex = html.match(/Object\.assign\(window, \{([\s\S]*?)\n {4}\}\);/)?.[1] || '';
   assert.match(ex, /^\s*toggleFinoraYieldDetails,?\s*$/m);
-  assert.match(html, /barrita Detalles para desplegarla solo si quieres verla/);
+  assert.match(html, /Toca Detalles solo si quieres ver la explicación/);
 });
 
 test('Tarjetas transparentes y fondo vivo sin perder legibilidad', () => {
@@ -2720,7 +2720,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.3';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.1';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2733,7 +2733,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.3';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.1';/);
 });
 
 
@@ -2748,4 +2748,21 @@ test('FINORA 2.3: selector de moneda visible en Configuración real', () => {
   assert.match(w.sandbox.__modalHtml, /¢ CENT/);
   assert.match(w.sandbox.__modalHtml, /£ GBP/);
   assert.match(w.sandbox.__modalHtml, /onclick="setFinoraCurrency\('EUR'\)"/);
+});
+
+test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', () => {
+  const w = makeWorld();
+  w.openSettingsModal();
+  assert.match(w.sandbox.__modalHtml, /onclick="toggleFinoraCurrencySettings\(this\)" aria-expanded="false"/);
+  assert.match(w.sandbox.__modalHtml, /data-currency-options class="hidden flex flex-wrap/);
+  assert.match(w.sandbox.__modalHtml, /Toca para desplegar/);
+  assert.match(html, /function toggleFinoraCurrencySettings\(button\)/);
+  assert.match(html, /toggleFinoraCurrencySettings,/);
+  // Rendimientos dentro de la tarjeta de la dona, no tarjeta suelta en medio
+  const overview = html.indexOf('finora-accounts-overview');
+  const yieldAt = html.indexOf('finora-yield-card pt-3 border-t');
+  const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
+  assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
+  assert.doesNotMatch(html, /finora-yield-card glass-card/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.1';/);
 });
