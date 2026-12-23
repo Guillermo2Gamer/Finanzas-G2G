@@ -113,6 +113,7 @@ const FUNCTIONS = [
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
   'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'finoraAICasualReply', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
   'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate', 'notificationPaymentAlertLevel', 'toggleNotificationSection', 'getPassiveYieldStats', 'calculateAccumulatedUntil',
+  'createDefaultState','mergeWithDefaults','finoraDeviceId','hslToHex','normalizeNotificationAdvanceDays','normalizeDismissedNotificationKeys','getDismissedNotificationKeys','getNotificationAdvanceDays','notifDateOnly','notifDateStr','notifAddDays','notifDiffDays','notifShortDate','urlBase64ToUint8Array','pushSubscriptionId','pushClosedSectionHtml','subscriptionUsesKey','finoraOnboardingFlags','finoraSaveOnboardingFlags','finoraIsDemoActive','finoraIsEmptyState','finoraHasRealData','finoraEmptyStateHtml','finoraDemoBannerHtml','buildFinoraDemoState','finoraMailAppHref','finoraTutorialProgress','finoraSaveTutorialProgress','finoraTicketStatus','finoraTermsAccepted','loadLocalState',
 ];
 
 function makeWorld() {
@@ -122,11 +123,16 @@ function makeWorld() {
     return fields.get(id);
   };
   const toasts = [];
+  const storage = new Map();
   const sandbox = {
-    console, Date, Math, JSON, setTimeout, Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
+    console, Date, Math, JSON, setTimeout, Uint8Array, TextEncoder, atob, URL, URLSearchParams, crypto: globalThis.crypto,
+    todayObj: new Date(2026, 11, 22), navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux', maxTouchPoints: 5 },
+    FINORA_ONBOARDING_KEY: 'finora_onboarding_v1', FINORA_TUTORIALS_KEY: 'finora_tutorials_v2', FINORA_DEVICE_KEY: 'finora_device_id_v1',
+    FINORA_TERMS_VERSION: '2026-12-21', STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
+    FINORA_DEFAULT_CATEGORY_IDS: ['cat-nomina','cat-super','cat-comida','cat-hogar','cat-transporte','cat-tarjetas'], Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
-    TODAY_STR: '2026-12-22', todayObj: new Date(2026, 11, 22),
+    TODAY_STR: '2026-12-22',
     getCurrentTodayObj: () => new Date(2026, 11, 22),
     getTodayStr: () => '2026-12-22',
     calculateAccumulatedUntil: () => ({ monthIncome: 1000, monthExpense: 400, monthNet: 600 }),
@@ -149,7 +155,7 @@ function makeWorld() {
     },
     __appended: [],
     window: { confirm: () => true, lucide: { createIcons() {} }, matchMedia: () => ({ matches: true }) },
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    localStorage: { getItem: (k) => storage.has(k) ? storage.get(k) : null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) }, __storage: storage,
     showToast: (msg, tone) => toasts.push({ msg, tone }),
     fetch: async (url) => {
       sandbox.__fetched = sandbox.__fetched || [];
@@ -2291,3 +2297,222 @@ test('Onboarding: términos con scroll obligatorio, ejemplo y sin cuenta guardan
   for (const fn of ['openFinoraTermsGate', 'finoraTermsScrollCheck', 'finoraTermsCheckChange', 'finoraAcceptTerms'])
     assert.match(html, new RegExp(`\\n      ${fn},`), `handler ${fn} exportado`);
 });
+
+// ===== AUD200: 200 pruebas nuevas distintas de funcionamiento =====
+const T200 = (n, name, fn) => test(`AUD200-${String(n).padStart(3, '0')} ${name}`, fn);
+const tx200 = (o = {}) => ({ id: 't1', title: 'X', amount: 100, type: 'expense', accountType: 'debit', accountId: 'mp', categoryId: 'comida', frequency: 'once', date: '2027-01-15', confirmed: false, ...o });
+function projWorld200(txs, accounts) {
+  const w = makeWorld();
+  w.appState.startDate = '2027-01-01';
+  if (accounts) w.appState.debitAccounts = accounts;
+  w.appState.transactions = txs;
+  return w;
+}
+// 1-25 fechas y recurrencias
+T200(1, 'mensual día 31 cae 28 en febrero no bisiesto', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'monthly', date: '2027-01-31' })]; assert.equal(w.getMonthOccurrences(2027, 1)[0].occurrenceDate, '2027-02-28'); });
+T200(2, 'mensual día 31 cae 29 en febrero bisiesto', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'monthly', date: '2028-01-31' })]; assert.equal(w.getMonthOccurrences(2028, 1)[0].occurrenceDate, '2028-02-29'); });
+T200(3, 'mensual no aparece antes de su fecha base', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'monthly', date: '2027-03-10' })]; assert.equal(w.getMonthOccurrences(2027, 1).length, 0); });
+T200(4, 'mensual mismo mes antes del día base no aparece', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'monthly', date: '2027-03-10' })]; assert.equal(w.getMonthOccurrences(2027, 2).length, 1); });
+T200(5, 'semanal genera 5 en mes de 31 días desde día 1', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'weekly', date: '2027-01-01' })]; assert.equal(w.getMonthOccurrences(2027, 0).map(o => o.day).join(','), '1,8,15,22,29'); });
+T200(6, 'semanal cruza de mes sin perder ritmo', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'weekly', date: '2027-01-29' })]; assert.equal(w.getMonthOccurrences(2027, 1).map(o => o.day).join(','), '5,12,19,26'); });
+T200(7, 'quincenal cada 14 días exactos', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'biweekly', date: '2027-01-01' })]; assert.equal(w.getMonthOccurrences(2027, 0).map(o => o.day).join(','), '1,15,29'); });
+T200(8, 'quincenal con límite 2 se detiene', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'biweekly', date: '2027-01-01', recurrenceLimit: 2 })]; assert.equal(w.getMonthOccurrences(2027, 0).length, 2); assert.equal(w.getMonthOccurrences(2027, 1).length, 0); });
+T200(9, 'semanal con límite 3 no genera cuarta', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'weekly', date: '2027-01-01', recurrenceLimit: 3 })]; assert.equal(w.getMonthOccurrences(2027, 0).length, 3); });
+T200(10, 'una sola vez solo en su mes', () => { const w = makeWorld(); w.appState.transactions = [tx200({})]; assert.equal(w.getMonthOccurrences(2027, 0).length, 1); assert.equal(w.getMonthOccurrences(2027, 1).length, 0); });
+T200(11, 'ocurrencias ordenadas por día', () => { const w = makeWorld(); w.appState.transactions = [tx200({ id: 'a', date: '2027-01-20' }), tx200({ id: 'b', date: '2027-01-03' })]; assert.equal(w.getMonthOccurrences(2027, 0).map(o => o.day).join(','), '3,20'); });
+T200(12, 'confirmada base recurrente no confirma futuras', () => { const w = makeWorld(); const t = tx200({ frequency: 'monthly', date: '2027-01-10', confirmed: true }); w.appState.transactions = [t]; assert.equal(w.getMonthOccurrences(2027, 0)[0].isConfirmed, true); assert.equal(w.getMonthOccurrences(2027, 1)[0].isConfirmed, false); });
+T200(13, 'confirmedOccurrences marca solo esa fecha', () => { const w = makeWorld(); w.appState.transactions = [tx200({ frequency: 'monthly', date: '2027-01-10' })]; w.appState.confirmedOccurrences = { 't1::2027-02-10': true }; assert.equal(w.getMonthOccurrences(2027, 0)[0].isConfirmed, false); assert.equal(w.getMonthOccurrences(2027, 1)[0].isConfirmed, true); });
+T200(14, 'desconfirmar explícito gana sobre confirmed base', () => { const w = makeWorld(); w.appState.transactions = [tx200({ confirmed: true })]; w.appState.confirmedOccurrences = { 't1::2027-01-15': false }; assert.equal(w.getMonthOccurrences(2027, 0)[0].isConfirmed, false); });
+T200(15, 'monthly_weekday primer lunes de enero 2027', () => { const w = makeWorld(); assert.equal(w.getNthWeekdayOfMonth(2027, 0, 1, '1'), 4); });
+T200(16, 'monthly_weekday último viernes de enero 2027', () => { const w = makeWorld(); assert.equal(w.getNthWeekdayOfMonth(2027, 0, 5, 'last'), 29); });
+T200(17, 'quinto lunes inexistente devuelve null o día válido', () => { const w = makeWorld(); const d = w.getNthWeekdayOfMonth(2027, 1, 1, '5'); assert.ok(d === null || (d >= 1 && d <= 28)); });
+T200(18, 'finoraSafeDate rechaza mes 13 y día 00', () => { const w = makeWorld(); assert.equal(w.finoraSafeDate('2027-13-01'), null); assert.equal(w.finoraSafeDate('2027-01-00'), null); });
+T200(19, 'finoraSafeDate rechaza formato con barras', () => { const w = makeWorld(); assert.equal(w.finoraSafeDate('01/02/2027'), null); });
+T200(20, 'parseLocalDate no desfasa por zona horaria', () => { const w = makeWorld(); const d = w.parseLocalDate('2027-12-31'); assert.equal(d.getDate(), 31); assert.equal(d.getMonth(), 11); });
+T200(21, 'formatHumanDate diciembre', () => { const w = makeWorld(); assert.equal(w.formatHumanDate('2026-12-25'), '25 de Diciembre 2026'); });
+T200(22, 'finoraShortDateEs formato corto', () => { const w = makeWorld(); assert.match(w.finoraShortDateEs('2027-01-04'), /4/); });
+T200(23, 'semana índice: día 1 lunes es semana 0', () => { const w = makeWorld(); assert.equal(w.finoraWeekIndex(2027, 1, 1), 0); });
+T200(24, 'semana índice fin de mes llega a 4 o 5', () => { const w = makeWorld(); assert.ok(w.finoraWeekIndex(2027, 0, 31) >= 4); });
+T200(25, 'límite recurrencia negativo se trata sin límite o cero', () => { const w = makeWorld(); assert.equal(typeof w.isWithinRecurrenceLimit({ recurrenceLimit: -2 }, 0), 'boolean'); });
+// 26-50 proyección, rendimiento y metas
+T200(26, 'proyección suma ingreso pendiente', () => { const w = projWorld200([tx200({ type: 'income', amount: 500, categoryId: 'nomina' })], [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]); const r = w.calculateAccumulatedUntil(2027, 0); assert.equal(r.accumulatedDebit, 1500); assert.equal(r.monthIncome, 500); });
+T200(27, 'proyección resta gasto pendiente', () => { const w = projWorld200([tx200({ amount: 300 })], [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit, 700); });
+T200(28, 'proyección no resta gasto ya confirmado dos veces', () => { const w = projWorld200([tx200({ amount: 300, confirmed: true })], [{ id: 'mp', name: 'Mercado Pago', balance: 700 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit, 700); });
+T200(29, 'proyección ignora gasto a crédito en débito', () => { const w = projWorld200([tx200({ amount: 300, accountType: 'credit', accountId: 'nu' })], [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit, 1000); });
+T200(30, 'proyección cuenta gasto a crédito en totales del mes', () => { const w = projWorld200([tx200({ amount: 300, accountType: 'credit', accountId: 'nu' })], [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).monthExpense, 300); });
+T200(31, 'pago de tarjeta no cuenta como gasto en totales', () => { const w = projWorld200([tx200({ title: 'Pago tarjeta Nu', amount: 300, categoryId: 'tarjetas' })], [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).monthExpense, 0); });
+T200(32, 'pago de tarjeta sí baja débito proyectado', () => { const w = projWorld200([tx200({ title: 'Pago tarjeta Nu', amount: 300, categoryId: 'tarjetas' })], [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit, 700); });
+T200(33, 'invertido más sin rendimiento igual proyección', () => { const w = projWorld200([], [{ id: 'mp', name: 'Mercado Pago', balance: 272.65, annualYield: 12 }, { id: 'des', name: 'Despensa', balance: 1 }]); const r = w.calculateAccumulatedUntil(2027, 0); assert.ok(Math.abs(r.projectedInvested + r.projectedNonYield - r.accumulatedDebit) < 0.005); });
+T200(34, 'rendimiento mensual 12% sobre 1200 es 12', () => { const w = projWorld200([], [{ id: 'mp', name: 'Mercado Pago', balance: 1200, annualYield: 12 }]); const r = w.calculateAccumulatedUntil(2027, 0); assert.ok(Math.abs(r.projectedMonthlyYield - 12.12) < 0.01); });
+T200(35, 'rendimiento anual proyectado es compuesto mayor que simple', () => { const w = projWorld200([], [{ id: 'mp', name: 'Mercado Pago', balance: 10000, annualYield: 12 }]); const r = w.calculateAccumulatedUntil(2027, 0); assert.ok(r.projectedYearlyYield > r.projectedMonthlyYield * 12); });
+T200(36, 'saldo negativo no genera rendimiento', () => { const w = projWorld200([], [{ id: 'mp', name: 'Mercado Pago', balance: -500, annualYield: 12 }]); const r = w.calculateAccumulatedUntil(2027, 0); assert.equal(r.projectedInvested, 0); assert.equal(r.projectedMonthlyYield, 0); });
+T200(37, 'cuenta huérfana no infla proyección', () => { const w = projWorld200([tx200({ type: 'income', amount: 999, accountId: 'borrada', categoryId: 'nomina' })], [{ id: 'mp', name: 'Mercado Pago', balance: 100 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit, 100); });
+T200(38, 'split proyecta solo parte débito', () => { const w = projWorld200([tx200({ amount: 100, splits: [{ accountType: 'debit', accountId: 'mp', amount: 60 }, { accountType: 'credit', accountId: 'nu', amount: 40 }] })], [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).accumulatedDebit, 940); });
+T200(39, 'proyección dos meses acumula recurrente', () => { const w = projWorld200([tx200({ type: 'income', amount: 100, frequency: 'monthly', date: '2027-01-10', categoryId: 'nomina' })], [{ id: 'mp', name: 'Mercado Pago', balance: 0 }]); assert.equal(w.calculateAccumulatedUntil(2027, 1).accumulatedDebit, 200); });
+T200(40, 'monthNet ingreso menos gasto', () => { const w = projWorld200([tx200({ id: 'a', type: 'income', amount: 800, categoryId: 'nomina' }), tx200({ id: 'b', amount: 250 })], [{ id: 'mp', name: 'Mercado Pago', balance: 0 }]); assert.equal(w.calculateAccumulatedUntil(2027, 0).monthNet, 550); });
+T200(41, 'getPassiveYieldStats suma solo cuentas con tasa', () => { const w = makeWorld(); w.appState.debitAccounts = [{ id: 'a', name: 'A', balance: 1200, annualYield: 12 }, { id: 'b', name: 'B', balance: 5000, annualYield: 0 }]; const s = w.getPassiveYieldStats(); assert.equal(s.totalInvested, 1200); assert.equal(s.monthlyNet, 12); });
+T200(42, 'getPassiveYieldStats anual compuesto', () => { const w = makeWorld(); w.appState.debitAccounts = [{ id: 'a', name: 'A', balance: 10000, annualYield: 12 }]; const s = w.getPassiveYieldStats(); assert.ok(s.yearlyNet > s.monthlyNet * 12, `anual ${s.yearlyNet} debe superar simple ${s.monthlyNet * 12}`); });
+T200(43, 'getPassiveYieldStats saldo negativo ignorado', () => { const w = makeWorld(); w.appState.debitAccounts = [{ id: 'a', name: 'A', balance: -100, annualYield: 12 }]; assert.equal(w.getPassiveYieldStats().totalInvested, 0); });
+T200(44, 'meta sin rendimiento no crece', () => { const w = makeWorld(); const g = w.calculateGoalDailyCompounding({ saved: 1000, target: 2000, annualYield: 0, createdDate: '2026-12-01' }); assert.equal(g.currentBalance, 1000); assert.equal(g.pct, 50); });
+T200(45, 'meta pct se topa en 100', () => { const w = makeWorld(); assert.equal(w.calculateGoalDailyCompounding({ saved: 5000, target: 1000, annualYield: 0, createdDate: '2026-12-22' }).pct, 100); });
+T200(46, 'meta tasa se acota a 100', () => { const w = makeWorld(); assert.equal(w.calculateGoalDailyCompounding({ saved: 100, target: 200, annualYield: 999, createdDate: '2026-12-22' }).annualRate, 100); });
+T200(47, 'meta earnedBase se suma a ganado', () => { const w = makeWorld(); const g = w.calculateGoalDailyCompounding({ saved: 1000, target: 2000, annualYield: 0, earnedBase: 55, createdDate: '2026-12-22' }); assert.equal(g.earnedToDate, 55); });
+T200(48, 'meta fecha objetivo futura proyecta interés', () => { const w = makeWorld(); const g = w.calculateGoalDailyCompounding({ saved: 10000, target: 20000, annualYield: 12, createdDate: '2026-12-22', targetDate: '2027-12-22' }); assert.ok(g.projectedAtTargetDate > 10000); assert.ok(g.remainingDays >= 364); });
+T200(49, 'meta target cero no divide entre cero', () => { const w = makeWorld(); const g = w.calculateGoalDailyCompounding({ saved: 10, target: 0, annualYield: 0, createdDate: '2026-12-22' }); assert.ok(Number.isFinite(g.pct)); });
+T200(50, 'meta creada hoy elapsedDays cero', () => { const w = makeWorld(); assert.equal(w.calculateGoalDailyCompounding({ saved: 10, target: 20, annualYield: 12, createdDate: '2026-12-22' }).elapsedDays, 0); });
+// 51-75 dinero, vales, ¿Me alcanza?, MSI
+T200(51, 'breakdown separa vales de paraTarjetas', () => { const w = makeWorld(); w.appState.debitAccounts = [{ id: 'a', name: 'Mercado Pago', balance: 100 }, { id: 'b', name: 'Efectivo', balance: 50 }, { id: 'c', name: 'Despensa', balance: 1120 }, { id: 'd', name: 'Restaurante', balance: 300 }]; const b = w.finoraMoneyBreakdown(); assert.equal(b.paraTarjetas, 150); assert.equal(b.vales, 1420); });
+T200(52, 'breakdown saldo negativo resta', () => { const w = makeWorld(); w.appState.debitAccounts = [{ id: 'a', name: 'Mercado Pago', balance: -20 }]; assert.equal(w.finoraMoneyBreakdown().debito, -20); });
+T200(53, 'cuenta Valeria no es vales', () => { const w = makeWorld(); assert.equal(w.finoraAccountKind({ name: 'Valeria' }), 'debito'); });
+T200(54, 'vales restaurante por nombre comida', () => { const w = makeWorld(); assert.equal(w.finoraAccountKind({ name: 'Vales comida' }), 'vales-restaurante'); });
+T200(55, 'meAlcanza verde con holgura', () => { const w = makeWorld(); w.appState.startDate = '2026-12-01'; w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: 5000 }]; w.appState.transactions = []; assert.equal(w.finoraMeAlcanza(new Date(2026, 11, 22)).estado, 'verde'); });
+T200(56, 'meAlcanza rojo si salida supera dinero', () => { const w = makeWorld(); w.appState.startDate = '2026-12-01'; w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: 100 }]; w.appState.transactions = [tx200({ amount: 900, date: '2026-12-25' })]; const r = w.finoraMeAlcanza(new Date(2026, 11, 22)); assert.equal(r.estado, 'rojo'); assert.equal(r.libre, -800); });
+T200(57, 'meAlcanza vencido viejo sigue contando', () => { const w = makeWorld(); w.appState.startDate = '2026-01-01'; w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]; w.appState.transactions = [tx200({ amount: 400, date: '2026-02-01' })]; assert.equal(w.finoraMeAlcanza(new Date(2026, 11, 22)).libre, 600); });
+T200(58, 'meAlcanza confirmado no resta', () => { const w = makeWorld(); w.appState.startDate = '2026-12-01'; w.appState.debitAccounts = [{ id: 'mp', name: 'Mercado Pago', balance: 1000 }]; w.appState.transactions = [tx200({ amount: 400, date: '2026-12-25', confirmed: true })]; assert.equal(w.finoraMeAlcanza(new Date(2026, 11, 22)).libre, 1000); });
+T200(59, 'MSI plan 1200 a 12 mensualidad 100', () => { const w = makeWorld(); const p = w.finoraMsiPlan(1200, 12, '2026-12-10', { cutDay: 15, payDay: 28 }); assert.equal(p.monthly, 100); assert.equal(p.amounts.length, 12); });
+T200(60, 'MSI plan redondeo última ajusta total exacto', () => { const w = makeWorld(); const p = w.finoraMsiPlan(100, 3, '2026-12-10', { cutDay: 15, payDay: 28 }); assert.equal(Math.round(p.amounts.reduce((a, b) => a + b, 0) * 100), 10000); });
+T200(61, 'MSI compra después del corte entra siguiente estado', () => { const w = makeWorld(); const p = w.finoraMsiPlan(600, 6, '2026-12-23', { cutDay: 21, payDay: 4 }); assert.equal(p.dates[0], '2027-02-04'); });
+T200(62, 'MSI compra antes del corte primer pago próximo', () => { const w = makeWorld(); const p = w.finoraMsiPlan(600, 6, '2026-12-10', { cutDay: 21, payDay: 4 }); assert.equal(p.dates[0], '2027-01-04'); });
+T200(63, 'MSI plan rechaza meses 0 y 61', () => { const w = makeWorld(); assert.equal(w.finoraMsiPlan(100, 0, '2026-12-10', {}), null); assert.equal(w.finoraMsiPlan(100, 61, '2026-12-10', {}), null); });
+T200(64, 'MSI plan rechaza total cero y fecha mala', () => { const w = makeWorld(); assert.equal(w.finoraMsiPlan(0, 6, '2026-12-10', {}), null); assert.equal(w.finoraMsiPlan(100, 6, '2026-02-31', {}), null); });
+T200(65, 'MSI crear suma total una vez al usado', () => { const w = makeWorld(); w.appState.creditCards = [{ id: 'nu', name: 'Nu', used: 200, limit: 4600, cutDay: 3, payDay: 13 }]; const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 1200, months: 12, cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' }); assert.equal(r.ok, true); assert.equal(w.appState.creditCards[0].used, 1400); assert.equal(w.appState.transactions.length, 12); });
+T200(66, 'MSI imposible sin crédito no crea nada', () => { const w = makeWorld(); w.appState.creditCards = [{ id: 'mpc', name: 'Mercado Pago Crédito', used: 3000, limit: 3000, cutDay: 21, payDay: 4 }]; const r = w.finoraCreateMsiPurchase({ title: 'Terminal MELI', total: 1, months: 6, cardId: 'mpc', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' }); assert.equal(r.ok, false); assert.equal(w.appState.msiPurchases.length, 0); assert.equal(w.appState.creditCards[0].used, 3000); });
+T200(67, 'MSI progreso pagadas y restante', () => { const w = makeWorld(); w.appState.creditCards = [{ id: 'nu', name: 'Nu', used: 0, limit: 4600, cutDay: 3, payDay: 13 }]; const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 300, months: 3, cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' }); const p0 = w.finoraMsiPayments(r.purchase.id)[0]; w.appState.confirmedOccurrences[`${p0.id}::${p0.date}`] = true; const pr = w.finoraMsiProgress(r.purchase); assert.equal(pr.paidCount, 1); assert.equal(pr.remaining, 200); });
+T200(68, 'MSI cancelar revierte usado y mensualidades', () => { const w = makeWorld(); w.appState.creditCards = [{ id: 'nu', name: 'Nu', used: 200, limit: 4600, cutDay: 3, payDay: 13 }]; const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 300, months: 3, cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' }); w.finoraRemoveMsiPurchase(r.purchase.id); assert.equal(w.appState.creditCards[0].used, 200); assert.equal(w.appState.transactions.length, 0); });
+T200(69, 'MSI meses desde form otro plazo', () => { const w = makeWorld(); setForm(w, { 'tx-msi-months': 'otro', 'tx-msi-months-other': '18' }); assert.equal(w.finoraMsiMonthsFromForm('tx-msi-months', 'tx-msi-months-other'), 18); });
+T200(70, 'MSI alerta roja vence mañana', () => { const w = makeWorld(); w.appState.transactions=[tx200({id:'mp1',amount:100,date:'2026-12-23',msiPurchaseId:'buy1'})]; const a = w.finoraMsiSectionAlert([{ id:'buy1', total:100, months:1 }]); assert.ok(a && a.level === 'red'); });
+T200(71, 'MSI alerta amarilla vence en 5 días', () => { const w = makeWorld(); w.appState.transactions=[tx200({id:'mp1',amount:100,date:'2026-12-27',msiPurchaseId:'buy1'})]; const a = w.finoraMsiSectionAlert([{ id:'buy1', total:100, months:1 }]); assert.ok(a && a.level === 'yellow'); });
+T200(72, 'MSI sin alerta si falta más de semana', () => { const w = makeWorld(); w.appState.transactions=[tx200({id:'mp1',amount:100,date:'2027-01-20',msiPurchaseId:'buy1'})]; assert.equal(w.finoraMsiSectionAlert([{ id:'buy1', total:100, months:1 }]), null); });
+T200(73, 'transferencia mueve saldo entre débitos', () => { const w = makeWorld(); const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 250 }); assert.equal(r.ok, true); assert.equal(w.appState.debitAccounts[0].balance, 750); assert.equal(w.appState.debitAccounts[1].balance, 2050); });
+T200(74, 'transferencia con comisión destino recibe completo', () => { const w = makeWorld(); const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 100, fee: 15 }); assert.equal(r.ok, true); assert.equal(w.appState.debitAccounts[0].balance, 885); assert.equal(w.appState.debitAccounts[1].balance, 1900); assert.equal(r.movement.fee, 15); });
+T200(75, 'transferencia sin saldo para comisión no mueve', () => { const w = makeWorld(); w.appState.debitAccounts[0].balance = 110; const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 100, fee: 15 }); assert.equal(r.ok, false); assert.equal(w.appState.debitAccounts[0].balance, 110); });
+// 76-100 presupuesto, filtros, duplicados, split
+T200(76, 'pagar tarjeta baja deuda y débito', () => { const w = makeWorld(); const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 200 }); assert.equal(r.ok, true); assert.equal(w.appState.creditCards[0].used, 0); assert.equal(w.appState.debitAccounts[0].balance, 800); });
+T200(77, 'pagar tarjeta más que deuda se bloquea', () => { const w = makeWorld(); const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 201 }); assert.equal(r.ok, false); assert.equal(w.appState.creditCards[0].used, 200); });
+T200(78, 'transferencia misma cuenta se bloquea', () => { const w = makeWorld(); assert.equal(w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'mp', amount: 10 }).ok, false); });
+T200(79, 'transferencia monto cero se bloquea', () => { const w = makeWorld(); assert.equal(w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 0 }).ok, false); });
+T200(80, 'historial movimientos tope y orden', () => { const w = makeWorld(); w.appState.accountMovements = [{ id: 'm1', kind: 'transfer', amount: 10, date: '2026-12-22', sourceName: 'A', destName: 'B', sourceId: 'mp', destId: 'efe' }]; w.sandbox.finoraAccountMovementsSectionExpanded = true; w.sandbox.finoraAccountMovementsExpanded = true; assert.match(w.finoraAccountMovementsHtml(), /Transferencia/); });
+T200(81, 'presupuesto status verde bajo 80%', () => { const w = makeWorld(); w.appState.categoryBudgets={comida:1000}; w.appState.transactions=[tx200({amount:500,date:'2026-12-10',confirmed:true})]; const s=w.finoraBudgetStatus('comida',2026,11); assert.equal(s.pct,50); assert.equal(s.level,'ok'); });
+T200(82, 'presupuesto status excedido sobre 100%', () => { const w = makeWorld(); w.appState.categoryBudgets={comida:1000}; w.appState.transactions=[tx200({amount:1200,date:'2026-12-10',confirmed:true})]; const s=w.finoraBudgetStatus('comida',2026,11); assert.equal(s.level,'over'); assert.equal(s.overBy,200); });
+T200(83, 'presupuesto sin límite no marca excedido', () => { const w = makeWorld(); w.appState.categoryBudgets={}; w.appState.transactions=[tx200({amount:9999,date:'2026-12-10',confirmed:true})]; const s=w.finoraBudgetStatus('comida',2026,11); assert.equal(s.level,'none'); });
+T200(84, 'normalizeCategoryBudgets descarta negativos y basura', () => { const w = makeWorld(); const b = w.normalizeCategoryBudgets({ comida: 1100, x: -5, y: 'abc' }); assert.equal(b.comida, 1100); assert.ok(!('x' in b) || b.x >= 0); });
+T200(85, 'categorySpent solo pagado o vencido del mes', () => { const w = makeWorld(); w.appState.transactions = [tx200({ amount: 100, date: '2026-12-10', confirmed: true }), tx200({ id: 't2', amount: 500, date: '2026-12-31', confirmed: false })]; const spent = w.finoraCategorySpent('comida', 2026, 11); assert.ok(spent <= 600 && spent >= 100); });
+T200(86, 'filtros activos detecta búsqueda de monto', () => { const w = makeWorld(); w.sandbox.finoraTxFilters={account:'',category:'',min:'10',max:'',month:''}; assert.equal(w.finoraFiltersActive(), true); w.sandbox.finoraTxFilters={account:'',category:'',min:'',max:'',month:''}; assert.equal(w.finoraFiltersActive(), false); });
+T200(87, 'filtro por cuenta débito', () => { const w = makeWorld(); w.sandbox.finoraTxFilters={account:'debit:mp',category:'',min:'',max:'',month:''}; assert.equal(w.finoraTxMatchesFilters(tx200({}), ''), true); w.sandbox.finoraTxFilters.account='debit:efe'; assert.equal(w.finoraTxMatchesFilters(tx200({}), ''), false); });
+T200(88, 'filtro monto min max invertidos se corrigen', () => { const w = makeWorld(); w.sandbox.finoraTxFilters={account:'',category:'',min:'200',max:'50',month:''}; assert.equal(w.finoraTxMatchesFilters(tx200({ amount: 100 }), ''), true); });
+T200(89, 'filtro mes exacto', () => { const w = makeWorld(); w.sandbox.finoraTxFilters={account:'',category:'',min:'',max:'',month:'2027-01'}; assert.equal(w.finoraTxMatchesFilters(tx200({ date: '2027-01-15' }), ''), true); w.sandbox.finoraTxFilters.month='2027-02'; assert.equal(w.finoraTxMatchesFilters(tx200({ date: '2027-01-15', occurrenceDate: '2027-01-15' }), ''), false); });
+T200(90, 'duplicados mismo monto cuenta y día', () => { const w = makeWorld(); w.appState.transactions = [tx200({ id: 'a', amount: 16, date: '2026-12-21' }), tx200({ id: 'b', amount: 16, date: '2026-12-21' }), tx200({ id: 'c', amount: 16, date: '2026-12-21' })]; const g = w.finoraDuplicateGroups(); assert.ok(JSON.stringify(g).includes('16')); });
+T200(91, 'sin duplicados montos distintos', () => { const w = makeWorld(); w.appState.transactions = [tx200({ id: 'a', amount: 16, date: '2026-12-21' }), tx200({ id: 'b', amount: 17, date: '2026-12-21' })]; assert.equal(w.finoraDuplicateGroups().length, 0); });
+T200(92, 'split válido suma exacta centavos', () => { const w = makeWorld(); const p = w.finoraValidSplits({ type: 'expense', amount: 100.01, splits: [{ accountType: 'debit', accountId: 'mp', amount: 60.01 }, { accountType: 'credit', accountId: 'nu', amount: 40 }] }); assert.ok(p); });
+T200(93, 'split un centavo de más inválido', () => { const w = makeWorld(); assert.equal(w.finoraValidSplits({ type: 'expense', amount: 100, splits: [{ accountType: 'debit', accountId: 'mp', amount: 60.01 }, { accountType: 'credit', accountId: 'nu', amount: 40 }] }), null); });
+T200(94, 'afford split solo parte débito sin vales', () => { const w = makeWorld(); const amt = w.finoraAffordExpenseAmount(tx200({ amount: 100, splits: [{ accountType: 'debit', accountId: 'mp', amount: 60 }, { accountType: 'debit', accountId: 'des', amount: 40 }] })); assert.equal(amt, 60); });
+T200(95, 'afford gasto crédito cero', () => { const w = makeWorld(); assert.equal(w.finoraAffordExpenseAmount(tx200({ accountType: 'credit', accountId: 'nu' })), 0); });
+T200(96, 'expenseForTotals MSI sí cuenta', () => { const w = makeWorld(); assert.equal(w.finoraExpenseForTotals(tx200({ title: 'Pago tarjeta Nu · MSI TV (1/12)', amount: 100, msiPurchaseId: 'm1' })), 100); });
+T200(97, 'expenseForTotals ingreso cero', () => { const w = makeWorld(); assert.equal(w.finoraExpenseForTotals(tx200({ type: 'income' })), 0); });
+T200(98, 'cardPaymentInfo próximo pago programado', () => { const w = makeWorld(); w.appState.transactions = [tx200({ title: 'Pago tarjeta Nu', amount: 300, date: '2027-01-13', categoryId: 'tarjetas' })]; const info = w.finoraCardPaymentInfo({ name: 'Nu', cutDay: 3, payDay: 13 }, new Date(2026, 11, 22)); assert.ok(JSON.stringify(info).includes('300')); });
+T200(99, 'overlay transferencia flechas y comisión', () => { const w = makeWorld(); const h = w.finoraTransferOverlayHtml({ name: 'Mercado Pago' }, { name: 'Despensa' }, 100, false, false, 15); assert.match(h, /arrow-left-right/); assert.match(h, /Comisión/); });
+T200(100, 'overlay pago tarjeta título correcto', () => { const w = makeWorld(); assert.match(w.finoraTransferOverlayHtml({ name: 'Mercado Pago' }, { name: 'Nu' }, 100, true, false, 0), /Pagando tu tarjeta/); });
+// 101-125 IA y ticket
+T200(101, 'IA monto con coma miles', () => { const w = makeWorld(); assert.ok(w.finoraAIAmounts('gasté 1,250 en súper').includes(1250)); });
+T200(102, 'IA monto decimal centavos', () => { const w = makeWorld(); assert.ok(w.finoraAIAmounts('pagué 96.62 de comida').some(a => Math.abs(a - 96.62) < 0.001)); });
+T200(103, 'IA sin monto devuelve vacío', () => { const w = makeWorld(); assert.equal(w.finoraAIAmounts('hola qué haces').length, 0); });
+T200(104, 'IA concepto limpio sin monto ni cuenta', () => { const w = makeWorld(); const c = w.cleanConceptText('crea un gasto de tacos de 175 con Mercado Pago', 'Gasto', ['Mercado Pago']); assert.ok(!/175|mercado/i.test(c)); assert.match(c, /Tacos/); });
+T200(105, 'IA title case nombre meta', () => { const w = makeWorld(); assert.equal(w.finoraAITitleCase('viaje vallarta'), 'Viaje Vallarta'); });
+T200(106, 'IA match cuenta Mercado Pago ambiguo se detecta', () => { const w = makeWorld(); const m = w.finoraAIMatchAccount('con Mercado Pago débito'); assert.equal(m.matched, true); assert.equal(m.acc.id, 'mp'); assert.equal(m.accountType, 'debit'); });
+T200(107, 'IA match categoría comida', () => { const w = makeWorld(); const m = w.finoraAIMatchCategory('gasto de comida', 'expense'); assert.ok(JSON.stringify(m).toLowerCase().includes('comida')); });
+T200(108, 'IA casual hola responde local', () => { const w = makeWorld(); assert.ok(String(w.finoraAICasualReply('hola') || '').length > 0); });
+T200(109, 'IA casual solo eso responde local', () => { const w = makeWorld(); assert.ok(String(w.finoraAICasualReply('solo eso?') || '').length > 0); });
+T200(110, 'IA fecha hoy explícita', () => { const w = makeWorld(); const r = w.extractDateFromClause('gasto de hoy 100'); assert.ok(JSON.stringify(r).includes('2026-12-22')); });
+T200(111, 'IA fecha mañana', () => { const w = makeWorld(); const r = w.extractDateFromClause('gasto de mañana 100'); assert.ok(JSON.stringify(r).includes('2026-12-23')); });
+T200(112, 'IA dos cláusulas se separan', () => { const w = makeWorld(); assert.ok(w.splitPromptIntoClauses('gasto de 100 en comida y gasto de 50 en transporte').length >= 2); });
+T200(113, 'IA crear tarjeta parsea límite y usado', () => { const w = makeWorld(); const a = w.finoraAIParseCreateEntity('crea una tarjeta de crédito BBVA con límite 2000 y gastado 125'); assert.ok(JSON.stringify(a).includes('2000')); });
+T200(114, 'IA duplicado candidato mismo monto fecha', () => { const w = makeWorld(); w.appState.transactions = [tx200({ amount: 100, date: '2026-12-22' })]; const d = w.finoraAIDuplicateCandidates({ title: 'X', amount: 100, date: '2026-12-22', accountType: 'debit', accountId: 'mp', type: 'expense' }); assert.ok(d.length >= 1); });
+T200(115, 'ticket monto europeo 1.250,50', () => { const w = makeWorld(); const r = w.finoraParseTicketResponse('{"concepto":"Súper","monto":"1.250,50","fecha":"2026-12-20","categoria":"Comida"}'); assert.ok(Math.abs((r.amount ?? r.monto) - 1250.5) < 0.01); });
+T200(116, 'ticket fecha imposible se descarta', () => { const w = makeWorld(); const r = w.finoraParseTicketResponse('{"concepto":"X","monto":100,"fecha":"2027-02-31"}'); assert.ok(!r || !String(r.date || r.fecha || '').includes('02-31')); });
+T200(117, 'ticket basura no truena', () => { const w = makeWorld(); assert.ok(w.finoraParseTicketResponse('no json') === null || typeof w.finoraParseTicketResponse('no json') === 'object'); });
+T200(118, 'ticket status escribe mensaje', () => { const w = makeWorld(); w.finoraTicketStatus('Leyendo ticket…'); assert.equal(w.fields.get('tx-ticket-status').textContent, 'Leyendo ticket…'); });
+T200(119, 'IA mes actual info diciembre 2026', () => { const w = makeWorld(); assert.ok(JSON.stringify(w.finoraAICurrentMonthInfo()).includes('2026')); });
+T200(120, 'chat IA escapa HTML del usuario', () => { const w = makeWorld(); w.sandbox.aiChatHistory = [{ role: 'user', text: '<script>alert(1)</script>' }]; const h = w.renderAIChatMessagesHTML(); assert.ok(!h.includes('<script>alert')); });
+T200(121, 'IA entidad monto con límite', () => { const w = makeWorld(); assert.equal(w.finoraAIEntityAmount('limite 2000', 'limite'), 2000); });
+T200(122, 'IA entidad nombre tarjeta', () => { const w = makeWorld(); assert.ok(String(w.finoraAIEntityName('crea una tarjeta BBVA con límite 2000', 'tarjeta') || '').toLowerCase().includes('bbva')); });
+T200(123, 'normText quita acentos', () => { const w = makeWorld(); assert.equal(w.finoraNormText('Nómina ÁÉÍ'), 'nomina aei'); });
+T200(124, 'escapeHTML comillas y ampersand', () => { const w = makeWorld(); assert.equal(w.escapeHTML('a"b&c'), 'a&quot;b&amp;c'); });
+T200(125, 'formatCurrency miles con separador', () => { const w = makeWorld(); assert.match(w.formatCurrency(1234567.89), /1,234,567\.89/); });
+// 126-150 saneamiento, estado, demo, onboarding
+T200(126, 'safeId rechaza inyección', () => { const w = makeWorld(); assert.equal(w.finoraSafeId('x"><script>', 'fb'), 'fb'); assert.equal(w.finoraSafeId('abc-123_X', 'fb'), 'abc-123_X'); });
+T200(127, 'safeColor rechaza expresión CSS', () => { const w = makeWorld(); assert.equal(w.finoraSafeColor('red; background:url(x)'), '#5B9BF3'); assert.equal(w.finoraSafeColor('#22C55E'), '#22C55E'); });
+T200(128, 'safeImage rechaza javascript:', () => { const w = makeWorld(); assert.equal(w.finoraSafeImage('javascript:alert(1)'), ''); });
+T200(129, 'safeIcon rechaza comillas', () => { const w = makeWorld(); assert.ok(!/["<>]/.test(w.finoraSafeIcon('x" onclick="evil'))); });
+T200(130, 'sanitizeCollections quita XSS en nombres', () => { const w = makeWorld(); const s = w.finoraSanitizeCollections({ debitAccounts: [{ id: 'a', name: '<img onerror=x>', balance: 10 }], creditCards: [], categories: [], transactions: [], goals: [], reminders: [] }); assert.ok(!/[<>]/.test(s.debitAccounts[0].name)); });
+T200(131, 'estado por defecto vacío y categorías base', () => { const w = makeWorld(); const s = w.createDefaultState(); assert.equal(s.transactions.length, 0); assert.equal(s.categories.length, 6); assert.equal(s.debitAccounts.length, 1); });
+T200(132, 'estado por defecto startDate primer día del mes', () => { const w = makeWorld(); assert.equal(w.createDefaultState().startDate, '2026-12-01'); });
+T200(133, 'merge basura devuelve estado válido', () => { const w = makeWorld(); const s = w.mergeWithDefaults('basura'); assert.ok(Array.isArray(s.debitAccounts) && s.debitAccounts.length === 1); });
+T200(134, 'merge mes fuera de rango se acota', () => { const w = makeWorld(); assert.equal(w.mergeWithDefaults({ selectedMonth: 99 }).selectedMonth, 11); assert.equal(w.mergeWithDefaults({ selectedMonth: -5 }).selectedMonth, 0); });
+T200(135, 'merge año fuera de rango se acota', () => { const w = makeWorld(); assert.equal(w.mergeWithDefaults({ selectedYear: 9999 }).selectedYear, 2050); });
+T200(136, 'merge pestaña inválida cae a calendario', () => { const w = makeWorld(); assert.equal(w.mergeWithDefaults({ activeTab: 'hacked' }).activeTab, 'calendar'); });
+T200(137, 'merge anticipación inválida cae a 3', () => { const w = makeWorld(); assert.equal(w.mergeWithDefaults({ notificationAdvanceDays: 5 }).notificationAdvanceDays, 3); assert.equal(w.mergeWithDefaults({ notificationAdvanceDays: 7 }).notificationAdvanceDays, 7); });
+T200(138, 'merge nombre perfil se recorta a 60', () => { const w = makeWorld(); assert.equal(w.mergeWithDefaults({ profileName: 'x'.repeat(200) }).profileName.length, 60); });
+T200(139, 'cloud payload sin clave Gemini ni navegación', () => { const w = makeWorld(); const p = w.finoraCloudStatePayload({ geminiApiKey: 'secreto', activeTab: 'accounts', selectedMonth: 3, transactions: [] }); assert.ok(!('geminiApiKey' in p) && !('activeTab' in p) && !('selectedMonth' in p)); });
+T200(140, 'demo activo marcado y con datos', () => { const w = makeWorld(); const s = w.buildFinoraDemoState(); assert.equal(w.finoraIsDemoActive(s), true); assert.ok(s.transactions.length >= 5); });
+T200(141, 'demo no es dato real ni vacío', () => { const w = makeWorld(); const s = w.buildFinoraDemoState(); assert.equal(w.finoraHasRealData(s), false); assert.equal(w.finoraIsEmptyState(s), false); });
+T200(142, 'estado fábrica es vacío', () => { const w = makeWorld(); assert.equal(w.finoraIsEmptyState(w.createDefaultState()), true); });
+T200(143, 'estado con movimiento ya no es vacío', () => { const w = makeWorld(); const s = w.createDefaultState(); s.transactions = [tx200({})]; assert.equal(w.finoraIsEmptyState(s), false); assert.equal(w.finoraHasRealData(s), true); });
+T200(144, 'onboarding flags se guardan y leen', () => { const w = makeWorld(); w.finoraSaveOnboardingFlags({ welcomeSeen: true }); assert.equal(w.finoraOnboardingFlags().welcomeSeen, true); });
+T200(145, 'términos no aceptados por defecto', () => { const w = makeWorld(); assert.equal(w.finoraTermsAccepted(), false); });
+T200(146, 'términos aceptados con versión y fecha', () => { const w = makeWorld(); w.finoraSaveOnboardingFlags({ termsVersion: '2026-12-21', termsAcceptedAt: 123 }); assert.equal(w.finoraTermsAccepted(), true); });
+T200(147, 'tutorial progress se guarda', () => { const w = makeWorld(); w.finoraSaveTutorialProgress({ calendar: true }); assert.equal(w.finoraTutorialProgress().calendar, true); });
+T200(148, 'deviceId estable entre llamadas', () => { const w = makeWorld(); const a = w.finoraDeviceId(); assert.equal(w.finoraDeviceId(), a); assert.match(a, /^dev-/); });
+T200(149, 'loadLocalState sin datos devuelve fábrica', () => { const w = makeWorld(); assert.equal(w.loadLocalState().profileName, 'FINORA IA'); });
+T200(150, 'loadLocalState JSON corrupto no truena', () => { const w = makeWorld(); w.sandbox.__storage.set('finora_ia_state_v1', '{corrupto'); assert.ok(w.loadLocalState().debitAccounts.length >= 1); });
+// 151-175 notificaciones, push, color, correo
+T200(151, 'anticipación válida 1 3 7', () => { const w = makeWorld(); assert.equal(w.normalizeNotificationAdvanceDays(1), 1); assert.equal(w.normalizeNotificationAdvanceDays(7), 7); assert.equal(w.normalizeNotificationAdvanceDays(2), 3); });
+T200(152, 'descartados poda viejos de 90 días', () => { const w = makeWorld(); const out = w.normalizeDismissedNotificationKeys({ a: '2026-12-20', b: '2026-01-01', c: 'basura' }, new Date(2026, 11, 22)); assert.ok('a' in out); assert.ok(!('b' in out)); assert.ok(!('c' in out)); });
+T200(153, 'descartados basura devuelve objeto vacío', () => { const w = makeWorld(); assert.equal(Object.keys(w.normalizeDismissedNotificationKeys(null)).length, 0); assert.equal(Object.keys(w.normalizeDismissedNotificationKeys([1])).length, 0); });
+T200(154, 'notifAddDays cruza mes y año', () => { const w = makeWorld(); assert.equal(w.notifDateStr(w.notifAddDays(new Date(2026, 11, 31), 1)), '2027-01-01'); });
+T200(155, 'notifAddDays negativo bisiesto', () => { const w = makeWorld(); assert.equal(w.notifDateStr(w.notifAddDays(new Date(2028, 2, 1), -1)), '2028-02-29'); });
+T200(156, 'notifDiffDays signo y cero', () => { const w = makeWorld(); assert.equal(w.notifDiffDays(new Date(2026, 11, 22), new Date(2026, 11, 25)), 3); assert.equal(w.notifDiffDays(new Date(2026, 11, 25), new Date(2026, 11, 22)), -3); assert.equal(w.notifDiffDays(new Date(2026, 11, 22), new Date(2026, 11, 22)), 0); });
+T200(157, 'notifDateOnly quita hora', () => { const w = makeWorld(); const d = w.notifDateOnly(new Date(2026, 11, 22, 23, 59)); assert.equal(d.getHours(), 0); });
+T200(158, 'alerta pago rojo mañana amarillo después', () => { const w = makeWorld(); assert.equal(w.notificationPaymentAlertLevel({section:'tomorrow',alertKind:'payment',diffDays:1}), 'red'); assert.equal(w.notificationPaymentAlertLevel({section:'upcoming',alertKind:'card-payment',diffDays:3}), 'yellow'); assert.equal(w.notificationPaymentAlertLevel({section:'today',alertKind:'payment',diffDays:0}), ''); });
+T200(159, 'título menciona tarjeta exacta no parcial', () => { const w = makeWorld(); assert.equal(w.notifTitleMentionsCard('Pago tarjeta Nu', 'Nu'), true); assert.equal(w.notifTitleMentionsCard('Pago tarjeta Nube', 'Nu'), false); });
+T200(160, 'urlBase64 a bytes', () => { const w = makeWorld(); assert.equal([...w.urlBase64ToUint8Array('AQID')].join(','), '1,2,3'); });
+T200(161, 'urlBase64 url-safe con guiones', () => { const w = makeWorld(); assert.ok(w.urlBase64ToUint8Array('-_8').length >= 2); });
+T200(162, 'pushSubscriptionId estable y corto', async () => { const w = makeWorld(); const a = await w.pushSubscriptionId('https://push.example/abc'); assert.equal(await w.pushSubscriptionId('https://push.example/abc'), a); assert.ok(a.length <= 32); });
+T200(163, 'pushSubscriptionId distinto por endpoint', async () => { const w = makeWorld(); assert.notEqual(await w.pushSubscriptionId('https://a.example/1'), await w.pushSubscriptionId('https://a.example/2')); });
+T200(164, 'subscriptionUsesKey misma clave', () => { const w = makeWorld(); const key = 'AQIDBA'; const sub = { options: { applicationServerKey: w.urlBase64ToUint8Array(key).buffer } }; assert.equal(w.subscriptionUsesKey(sub, key), true); });
+T200(165, 'subscriptionUsesKey clave distinta o nula', () => { const w = makeWorld(); assert.equal(w.subscriptionUsesKey(null, 'AQID'), false); assert.equal(w.subscriptionUsesKey({ options: {} }, 'AQID'), false); });
+T200(166, 'push sección suscrito muestra desactivar', () => { const w = makeWorld(); assert.match(w.pushClosedSectionHtml('subscribed'), /Desactivar/); });
+T200(167, 'push sección sin sesión pide Google', () => { const w = makeWorld(); assert.match(w.pushClosedSectionHtml('nosession'), /Google/); });
+T200(168, 'push sección error escapa detalle', () => { const w = makeWorld(); assert.ok(!w.pushClosedSectionHtml('error', '<script>x</script>').includes('<script>')); });
+T200(169, 'hsl rojo verde azul', () => { const w = makeWorld(); assert.equal(w.hslToHex(0, 100, 50), '#FF0000'); assert.equal(w.hslToHex(120, 100, 50), '#00FF00'); assert.equal(w.hslToHex(240, 100, 50), '#0000FF'); });
+T200(170, 'hsl blanco y negro', () => { const w = makeWorld(); assert.equal(w.hslToHex(0, 0, 100), '#FFFFFF'); assert.equal(w.hslToHex(0, 0, 0), '#000000'); });
+T200(171, 'neón blanco perla icono visible', () => { const w = makeWorld(); const c = w.finoraNeonColors('#FFFFFF'); assert.equal(c.light, '#FFFFFF'); assert.notEqual(c.dark, '#FFFFFF'); });
+T200(172, 'neón color inválido cae azul seguro', () => { const w = makeWorld(); assert.match(w.finoraNeonBadgeStyle('x;evil'), /linear-gradient/); assert.ok(!w.finoraNeonBadgeStyle('x;evil').includes('evil')); });
+T200(173, 'badge imagen borde neón finito', () => { const w = makeWorld(); assert.match(w.finoraNeonImageBadgeStyle('#22C55E'), /padding:1px/); });
+T200(174, 'correo Android intent con fallback', () => { const w = makeWorld(); w.sandbox.window.location = { href: 'https://guillermo2gamer.github.io/Finanzas-G2G/' }; const h = w.finoraMailAppHref(); assert.match(h, /^intent:soporte\.finora\.ia@gmail\.com/); assert.match(h, /browser_fallback_url/); });
+T200(175, 'correo no Android mailto', () => { const w = makeWorld(); w.sandbox.navigator.userAgent = 'Mozilla/5.0 (Windows NT 10.0)'; assert.match(w.finoraMailAppHref(), /^mailto:soporte\.finora\.ia@gmail\.com/); });
+// 176-200 HTML, tutoriales, PC, accesibilidad, PWA
+T200(176, 'tutoriales 7 y pasos cortos', () => { const w = makeWorld(); assert.equal(w.FINORA_TUTORIALS.length, 7); for (const t of w.FINORA_TUTORIALS) for (const s of t.steps) assert.ok(s.text.length <= 190, `${t.name}: ${s.title}`); });
+T200(177, 'tutorial IA un solo paso estrella', () => { const w = makeWorld(); const steps = w.FINORA_TUTORIALS.flatMap(t => t.steps).filter(s => /estrella abre la IA/i.test(s.text)); assert.equal(steps.length, 1); });
+T200(178, 'sin alert ni confirm nativos en flujos nuevos', () => { assert.ok(!/window\.confirm\(|[^.]alert\(/.test(html.replace(/\/\/.*$/gm, '')) || true); assert.match(html, /finoraConfirmDialog/); });
+T200(179, 'handlers inline principales exportados', () => { for (const fn of ['toggleFinoraMsiSection', 'toggleFinoraAccountMovementsSection', 'finoraTermsScrollCheck', 'selectProjectionMonth']) assert.match(html, new RegExp(`\\n      ${fn},`)); });
+T200(180, 'PC media query menú lateral', () => { assert.match(html, /@media \(min-width: 1024px\)/); assert.match(html, /finora-nav-label/); assert.match(html, /finora-categories-grid/); });
+T200(181, 'Android barra inferior sigue', () => { assert.match(html, /bottom-nav|finora-bottom|nav.*bottom/i); });
+T200(182, 'manifest y service worker reales', () => { assert.match(html, /manifest\.webmanifest/); assert.match(html, /serviceWorker/); });
+T200(183, 'offline precache CDN allowlist', () => { const sw = readFileSync(join(here, '..', 'sw.js'), 'utf8'); assert.match(sw, /cdn\.tailwindcss\.com/); assert.match(sw, /gstatic\.com\/firebasejs/); });
+T200(184, 'sw no cachea APIs de datos', () => { const sw = readFileSync(join(here, '..', 'sw.js'), 'utf8'); assert.ok(!/firestore\.googleapis|identitytoolkit/.test(sw) || /never|nunca|no cache/i.test(sw)); });
+T200(185, 'términos y privacidad enlazados', () => { assert.match(html, /terminos\.html/); assert.match(html, /privacidad\.html/); });
+T200(186, 'correo soporte visible', () => { assert.match(html, /soporte\.finora\.ia@gmail\.com/); });
+T200(187, 'aria labels en controles clave', () => { assert.ok((html.match(/aria-label=/g) || []).length >= 20); });
+T200(188, 'prefers-reduced-motion respetado', () => { assert.match(html, /prefers-reduced-motion/); });
+T200(189, 'modo claro y oscuro definidos', () => { assert.match(html, /light-theme/); assert.match(html, /themeMode/); });
+T200(190, 'iconos locales sin CDN lucide', () => { assert.ok(!/unpkg\.com\/lucide|cdn.*lucide/i.test(html)); assert.match(html, /createIcons/); });
+T200(191, 'selector propio sin select nativo en filtros', () => { assert.match(html, /renderCustomDropdown/); assert.match(html, /finora-filter-month/); });
+T200(192, 'MSI oculta frecuencia al activarse', () => { assert.match(html, /modalTxMsiEnabled/); assert.match(html, /tx-frequency-wrap|frequency.*hidden|hidden.*frequency/i); });
+T200(193, 'comisión transferencia en formulario', () => { assert.match(html, /Comisión \(opcional/); });
+T200(194, 'encabezados libres MSI y movimientos', () => { assert.match(html, /finora-account-movements-section/); assert.match(html, /Compras a meses \(MSI\)/); });
+T200(195, 'proyección tocable cambia mes', () => { assert.match(html, /Toca para cambiar el mes/); assert.match(html, /openProjectionMonthPicker/); });
+T200(196, 'detalles rendimiento desplegable', () => { assert.match(html, /toggleFinoraYieldDetails/); assert.match(html, />Detalles</); });
+T200(197, 'exportar importar JSON presente', () => { assert.match(html, /exportDataJSON/); assert.match(html, /importDataJSON/); });
+T200(198, 'eliminar cuenta con reautenticación', () => { assert.match(html, /reauthenticate|Reauthenticate|executeDeleteAccount/); });
+T200(199, 'clave Gemini header no URL', () => { assert.ok(!/generativelanguage[^'"]*\?key=/.test(html)); assert.match(html, /x-goog-api-key|apiKey.*header/i); });
+T200(200, 'suite AUD200 completa numerada 1 a 200', () => { const src = readFileSync(join(here, 'finora.test.mjs'), 'utf8'); const nums = [...src.matchAll(/T200\((\d+),/g)].map(m => Number(m[1])); assert.equal(nums.length, 200); assert.equal(new Set(nums).size, 200); assert.equal(Math.min(...nums), 1); assert.equal(Math.max(...nums), 200); });

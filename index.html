@@ -2154,7 +2154,7 @@
       const cleanNamed = (arr, prefix, extra) => (Array.isArray(arr) ? arr : [])
         .filter(x => x && typeof x === 'object')
         .map((x, i) => ({ ...x, id: uniqId(x.id, prefix, i),
-          name: String(x.name ?? 'Sin nombre').slice(0, 80),
+          name: String(x.name ?? 'Sin nombre').replace(/[<>]/g, '').slice(0, 80),
           color: finoraSafeColor(x.color), icon: finoraSafeIcon(x.icon),
           customImage: finoraSafeImage(x.customImage), ...extra(x) }));
       data.debitAccounts = cleanNamed(data.debitAccounts, 'acc', x => ({ balance: Math.round(num(x.balance) * 100) / 100, annualYield: Math.min(100, Math.max(0, num(x.annualYield))) }));
@@ -2167,7 +2167,7 @@
       data.transactions = (Array.isArray(data.transactions) ? data.transactions : [])
         .filter(x => x && typeof x === 'object' && finoraSafeDate(x.date) && Math.round(num(x.amount) * 100) / 100 >= 0.01)
         .map((x, i) => ({ ...x, id: uniqId(x.id, 'tx', i),
-          title: String(x.title ?? 'Movimiento').slice(0, 120),
+          title: String(x.title ?? 'Movimiento').replace(/[<>]/g, '').slice(0, 120),
           amount: Math.round(num(x.amount) * 100) / 100,
           type: x.type === 'income' ? 'income' : 'expense',
           accountType: x.accountType === 'credit' ? 'credit' : 'debit',
@@ -2208,12 +2208,12 @@
           createdAt: Number.isFinite(Number(x.createdAt)) ? Number(x.createdAt) : 0,
           sourceType: 'debit',
           sourceId: finoraSafeId(x.sourceId, ''),
-          sourceName: String(x.sourceName ?? 'Cuenta').slice(0, 80),
+          sourceName: String(x.sourceName ?? 'Cuenta').replace(/[<>]/g, '').slice(0, 80),
           sourceColor: finoraSafeColor(x.sourceColor),
           sourceIcon: finoraSafeIcon(x.sourceIcon),
           destType: x.destType === 'credit' ? 'credit' : 'debit',
           destId: finoraSafeId(x.destId, ''),
-          destName: String(x.destName ?? 'Cuenta').slice(0, 80),
+          destName: String(x.destName ?? 'Cuenta').replace(/[<>]/g, '').slice(0, 80),
           destColor: finoraSafeColor(x.destColor),
           destIcon: finoraSafeIcon(x.destIcon, 'credit-card'),
           linkedOccurrences: (Array.isArray(x.linkedOccurrences) ? x.linkedOccurrences : [])
@@ -2228,7 +2228,7 @@
         .slice(-500)
         .map((x, i) => ({
           id: uniqId(x.id, 'msi', i),
-          title: String(x.title ?? 'Compra MSI').slice(0, 120),
+          title: String(x.title ?? 'Compra MSI').replace(/[<>]/g, '').slice(0, 120),
           total: Math.round(num(x.total) * 100) / 100,
           months: Number(x.months),
           monthly: Math.round(num(x.monthly) * 100) / 100,
@@ -2242,7 +2242,7 @@
       data.reminders = (Array.isArray(data.reminders) ? data.reminders : [])
         .filter(x => x && typeof x === 'object' && finoraSafeDate(x.date))
         .map((x, i) => ({ id: uniqId(x.id, 'rem', i),
-          title: String(x.title ?? 'Recordatorio').slice(0, 120),
+          title: String(x.title ?? 'Recordatorio').replace(/[<>]/g, '').slice(0, 120),
           date: x.date,
           time: /^\d{2}:\d{2}$/.test(String(x.time || '')) ? String(x.time) : '',
           done: Boolean(x.done) }));
@@ -2972,15 +2972,17 @@
     function getPassiveYieldStats() {
       let totalInvested = 0;
       let monthlyNet = 0;
+      let yearlyNet = 0;
       for (const acc of appState.debitAccounts) {
         const bal = Math.max(0, Number(acc.balance) || 0);
         const rate = Math.max(0, Number(acc.annualYield) || 0);
         if (rate > 0 && bal > 0) {
           totalInvested += bal;
           monthlyNet += bal * (rate / 100 / 12);
+          yearlyNet += bal * (Math.pow(1 + rate / 100 / 12, 12) - 1);
         }
       }
-      return { totalInvested, monthlyNet, yearlyNet: monthlyNet * 12 };
+      return { totalInvested, monthlyNet, yearlyNet };
     }
 
     // Cálculo automático diario de interés compuesto día con día para metas de ahorro
@@ -3810,6 +3812,7 @@
         if (!keys.includes(f.account)) return false;
       }
       if (f.category && o.categoryId !== f.category) return false;
+      if (f.month && !String(o.occurrenceDate || o.date || '').startsWith(f.month)) return false;
       let lo = f.min !== '' ? Number(f.min) : null;
       let hi = f.max !== '' ? Number(f.max) : null;
       if (lo !== null && hi !== null && lo > hi) { const t = lo; lo = hi; hi = t; }
