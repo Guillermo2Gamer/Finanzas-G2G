@@ -5121,7 +5121,7 @@
         }
 
         chartSubmenuHtml = `
-          <div class="pt-3 border-t border-white/10 space-y-2.5 animate-fade-up">
+          <div class="finora-summary-drill pt-3 border-t border-white/10 space-y-2.5 animate-fade-up">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-extrabold text-white">
                 Semanas de <span class="text-electricBlue">${MONTH_NAMES_FULL[selMIdx]} ${chartYear}</span>
@@ -11199,8 +11199,8 @@
       { id: 'calendar', icon: '📅', name: 'Calendario', desc: 'Tu dinero día por día', steps: [
         { tab: 'calendar', sel: '#bottom-nav [data-tab="calendar"]', title: 'Tu Calendario', text: 'Aquí ves tu dinero día por día. Verde entra, rojo sale.' },
         { tab: 'calendar', sel: '#month-carousel', title: 'Cambia de mes', text: 'Toca un mes. Todo cambia a ese mes.' },
-        { tab: 'calendar', find: 'Saldo Proyectado Acumulado', up: 2, title: 'Saldo proyectado', text: 'Es tu dinero al fin del mes, si todo sale como planeaste. Abajo está tu dinero de hoy.' },
-        { tab: 'calendar', find: 'Ingresos del Mes', up: 2, title: 'Ingresos y gastos del mes', text: 'Aquí ves cuánto entra y cuánto sale en el mes. Cuenta también lo pendiente.' },
+        { tab: 'calendar', sel: '.finora-header-projection', title: 'Saldo proyectado', text: 'Es tu dinero al fin del mes, si todo sale como planeaste. Abajo está tu dinero de hoy.' },
+        { tab: 'calendar', sel: '.finora-header-month-totals', title: 'Ingresos y gastos del mes', text: 'Aquí ves cuánto entra y cuánto sale en el mes. Cuenta también lo pendiente.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: "setCalendarMode('grid')", title: 'Vista Cuadrícula o Lista', text: 'Cuadrícula es todo el mes. Lista es por semanas.' },
         { tab: 'calendar', prep: 'calendarGrid', sel: 'input[aria-label="Buscar movimiento"]', title: 'Busca un movimiento', text: 'Escribe qué buscas. Con filtros eliges cuenta, categoría, monto y mes en el selector de FINORA.' },
         { tab: 'calendar', prep: 'calendarGrid', onclick: 'openDayDetailModal(', title: 'Lee cada día', text: 'Cada cuadro es un día. Verde entra, rojo sale y ✓ ya pasó.' },
@@ -11225,28 +11225,28 @@
         { tab: 'accounts', onclick: 'openTransferModal()', title: 'Transferir o Pagar Tarjeta', text: 'Aquí pasas dinero entre cuentas. También pagas tu tarjeta.' },
         { tab: 'accounts', prep: 'transfer', find: 'Cuenta Origen (Débito)', title: 'Origen y destino', text: 'Elige de dónde sale y a dónde va. Revisa el saldo de cada una.' },
         { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Monto y confirmación', text: 'Pon el monto y la Comisión (opcional) si te cobran. Revisa bien y confirma.' },
-        { tab: 'accounts', find: 'Movimientos de cuentas', title: 'Movimientos de cuentas', text: 'Toca la flechita para ver tus transferencias y pagos. No cuentan como gasto ni ingreso.' },
-        { tab: 'accounts', find: 'Cuentas de Débito / Ahorro', title: 'Débito, ahorro y efectivo', text: 'Cada fila es una cuenta con tu dinero. Tócala para cambiarla.' },
+        { tab: 'accounts', sel: '#finora-account-movements > button', title: 'Movimientos de cuentas', text: 'Toca la flechita para ver tus transferencias y pagos. No cuentan como gasto ni ingreso.' },
+        { tab: 'accounts', sel: '.finora-debit-section > div:first-child', title: 'Débito, ahorro y efectivo', text: 'Cada fila es una cuenta con tu dinero. Tócala para cambiarla.' },
         { tab: 'accounts', onclick: 'openDebitAccountModal()', title: 'Agregar una cuenta', text: 'Toca Agregar para crear otra cuenta. Puede ser banco, efectivo o vales.' },
         { tab: 'accounts', prep: 'debitNew', sel: '#acc-name', title: 'Datos de la cuenta', text: 'Pon nombre y cuánto dinero hay hoy. Si gana interés, pon cuánto al año; si no, 0.' },
-        { tab: 'accounts', find: 'Tarjetas de Crédito', title: 'Tus tarjetas de crédito', text: 'Cada tarjeta dice cuánto debes y cuánto te queda. Tócala para cambiar sus datos.' },
+        { tab: 'accounts', sel: '.finora-credit-section > div:first-child', title: 'Tus tarjetas de crédito', text: 'Cada tarjeta dice cuánto debes y cuánto te queda. Tócala para cambiar sus datos.' },
         { tab: 'accounts', onclick: 'openCreditCardModal()', title: 'Nueva TDC', text: 'Toca Nueva TDC para agregar una tarjeta. Así FINORA te avisa de sus pagos.' },
         { tab: 'accounts', prep: 'creditNew', sel: '#cc-name', title: 'Datos de la tarjeta', text: 'Pon límite, deuda, día de corte y día de pago. Corte es cuando cierra el mes de la tarjeta.' },
-        { tab: 'accounts', find: 'Rendimientos Pasivos Netos', title: 'Rendimientos pasivos', text: 'Es el interés que tu dinero puede ganar. Toca la barrita Detalles para desplegarla solo si quieres verla.' },
+        { tab: 'accounts', sel: '.finora-yield-card', title: 'Rendimientos pasivos', text: 'Es el interés que tu dinero puede ganar. Toca la barrita Detalles para desplegarla solo si quieres verla.' },
         { tab: 'accounts', sel: '#bottom-nav [data-tab="accounts"]', title: 'Editar y eliminar', text: 'Toca una cuenta o tarjeta para cambiarla. Ahí también puedes borrarla.' }
       ]},
       { id: 'summary', icon: '📊', name: 'Resumen', desc: 'Si vas bien o mal', steps: [
         { tab: 'summary', sel: '#bottom-nav [data-tab="summary"]', title: 'Tu Resumen', text: 'Aquí ves si entró más o salió más. Todo sale de tu Calendario.' },
-        { tab: 'summary', onclick: "setSummaryPeriodMode('day')", title: 'Elige el periodo', text: 'Elige Día, Semana, Mes Activo o Año. Todo se calcula otra vez.' },
-        { tab: 'summary', find: 'Ingresos', title: 'Ingresos, Gastos y Balance', text: 'Verde entra, rojo sale. Balance es lo que queda al restar.' },
-        { tab: 'summary', find: 'Comparativa', title: 'Comparativa con el periodo anterior', text: 'Te dice si este periodo va mejor o peor que el anterior. Y por cuánto.' },
-        { tab: 'summary', find: 'Comparativa Mensual', title: 'Gráfica mensual', text: 'Verde es ingresos y rojo es gastos, mes por mes. Así ves tus meses fuertes.' },
+        { tab: 'summary', sel: '.finora-summary-period', title: 'Elige el periodo', text: 'Elige Día, Semana, Mes Activo o Año. Todo se calcula otra vez.' },
+        { tab: 'summary', sel: '.finora-summary-stats', title: 'Ingresos, Gastos y Balance', text: 'Verde entra, rojo sale. Balance es lo que queda al restar.' },
+        { tab: 'summary', sel: '.finora-summary-compare', title: 'Comparativa con el periodo anterior', text: 'Te dice si este periodo va mejor o peor que el anterior. Y por cuánto.' },
+        { tab: 'summary', sel: '.finora-summary-chart', title: 'Gráfica mensual', text: 'Verde es ingresos y rojo es gastos, mes por mes. Así ves tus meses fuertes.' },
         { tab: 'summary', onclick: 'selectSummaryChartMonth(', title: 'Toca un mes para bajar al detalle', text: 'Toca un mes para ver sus semanas. Así sabes en qué semana gastaste más.' },
-        { tab: 'summary', prep: 'summaryDrill', find: 'Semanas de', title: 'Semanas y días', text: 'Toca semana y día para ver cada movimiento. Tócalo para cambiarlo.' },
-        { tab: 'summary', find: 'Gastos por Categoría', title: 'Gastos por categoría', text: 'Aquí ves en qué gastas en el periodo que elegiste. Pagar tu tarjeta no se suma otra vez; MSI cuenta cada mes.' },
-        { tab: 'summary', find: 'Proyección', title: 'Proyección del mes', text: 'Toca la tarjeta de Proyección para cambiar de mes y año sin ir al Calendario. Es cuánto tendrías al fin de ese mes.' },
-        { tab: 'summary', find: '¿Me alcanza?', title: '¿Me alcanza?', text: 'Solo en Resumen: verde te alcanza, amarillo justo y rojo no te alcanza. Tócalo para ver las cuentas.' },
-        { tab: 'summary', find: 'Dinero para tarjetas', title: 'Vales separados', text: 'Los vales van aparte. No sirven para pagar tarjetas.' }
+        { tab: 'summary', prep: 'summaryDrill', sel: '.finora-summary-drill', title: 'Semanas y días', text: 'Toca semana y día para ver cada movimiento. Tócalo para cambiarlo.' },
+        { tab: 'summary', sel: '.finora-summary-categories', title: 'Gastos por categoría', text: 'Aquí ves en qué gastas en el periodo que elegiste. Pagar tu tarjeta no se suma otra vez; MSI cuenta cada mes.' },
+        { tab: 'summary', sel: 'button[onclick="openProjectionMonthPicker()"]', title: 'Proyección del mes', text: 'Toca la tarjeta de Proyección para cambiar de mes y año sin ir al Calendario. Es cuánto tendrías al fin de ese mes.' },
+        { tab: 'summary', sel: '#finora-me-alcanza', title: '¿Me alcanza?', text: 'Solo en Resumen: verde te alcanza, amarillo justo y rojo no te alcanza. Tócalo para ver las cuentas.' },
+        { tab: 'summary', sel: '#finora-vales', title: 'Vales separados', text: 'Los vales van aparte. No sirven para pagar tarjetas.' }
       ]},
       { id: 'categories', icon: '🏷️', name: 'Categorías', desc: 'Ordena tus gastos', steps: [
         { tab: 'categories', sel: '#bottom-nav [data-tab="categories"]', title: 'Tus Categorías', text: 'Aquí ordenas tu dinero por tipo. Así sabes en qué gastas.' },
@@ -11267,7 +11267,7 @@
         { tab: 'goals', prep: 'goalNew', sel: '#goal-saved', title: 'Ahorrado inicial', text: 'Si ya tienes algo guardado, escríbelo. Si no, déjalo en 0.' },
         { tab: 'goals', prep: 'goalNew', sel: '#goal-yield', title: 'Rendimiento y fecha objetivo', text: 'Si tu dinero gana interés, pon cuánto al año. Pon también la fecha que quieres lograrlo.' },
         { tab: 'goals', prep: 'goalNew', find: 'Apariencia y Color', title: 'Apariencia y guardar', text: 'Elige ícono y color, y toca Guardar Meta. Al editar, ahí puedes borrarla.' },
-        { tab: 'goals', find: 'Saldo actual', title: 'Lee tu progreso', text: 'Aquí ves cuánto llevas y cuánto falta. También los días que quedan.' },
+        { tab: 'goals', sel: '.finora-goals-list > *:first-child', title: 'Lee tu progreso', text: 'Aquí ves cuánto llevas y cuánto falta. También los días que quedan.' },
         { tab: 'goals', onclick: 'openDepositGoalModal(', title: 'Abonar a tu meta', text: 'Toca + Abonar para meter dinero. Poco a poco también cuenta.' },
         { tab: 'goals', prep: 'goalDeposit', find: 'Descontar de cuenta', title: 'De dónde sale el abono', text: 'Elige de qué cuenta sale y cuánto. FINORA lo resta de ahí y lo suma a tu meta.' },
         { tab: 'goals', sel: '#bottom-nav [data-tab="goals"]', title: 'Editar tu meta', text: 'Toca el nombre para cambiar tu meta. Puedes bajar el monto o mover la fecha.' }
@@ -11377,11 +11377,12 @@
       style.textContent = `
         #finora-tour{position:fixed;inset:0;z-index:120;font-family:Inter,system-ui,sans-serif}
         #finora-tour-blocker{position:absolute;inset:0;background:transparent}
-        #finora-tour-ring{position:fixed;border:3px solid #25D366;border-radius:22px;box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 22px rgba(37,211,102,.9);pointer-events:none;transition:left .45s cubic-bezier(.22,1,.36,1),top .45s cubic-bezier(.22,1,.36,1),width .45s cubic-bezier(.22,1,.36,1),height .45s cubic-bezier(.22,1,.36,1);animation:finoraTourPulse 1.6s ease-in-out infinite}
+        #finora-tour-ring{position:fixed;border:3px solid #25D366;border-radius:22px;box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 22px rgba(37,211,102,.9);pointer-events:none;animation:finoraTourPulse 1.6s ease-in-out infinite}
         @keyframes finoraTourPulse{0%,100%{box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 14px rgba(37,211,102,.65)}50%{box-shadow:0 0 0 9999px rgba(0,0,0,.68),0 0 30px rgba(37,211,102,1)}}
-        #finora-tour-card{position:fixed;width:min(330px,calc(100vw - 24px));max-height:min(46dvh,calc(100dvh - 24px));overflow-y:auto;background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:22px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:left .45s cubic-bezier(.22,1,.36,1),top .45s cubic-bezier(.22,1,.36,1)}
+        #finora-tour-card{position:fixed;width:min(330px,calc(100vw - 24px));max-height:min(46dvh,calc(100dvh - 24px));overflow-y:auto;background:#14141d;color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:22px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
         @keyframes finoraTourCardIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-        .finora-tour-step-in{animation:finoraTourCardIn .38s cubic-bezier(.22,1,.36,1) both}
+        .finora-tour-step-in{animation:finoraTourFade .25s ease both}
+        @keyframes finoraTourFade{from{opacity:.35}to{opacity:1}}
         #finora-tour-dots{display:flex;gap:5px;margin:10px 0 2px}
         #finora-tour-dots span{height:5px;border-radius:999px;background:rgba(255,255,255,.18);flex:1;transition:background .3s ease}
         #finora-tour-dots span.on{background:#25D366}
@@ -11413,6 +11414,10 @@
       document.head.appendChild(style);
     }
 
+    function finoraTourCounterZoom(root) {
+      try { root.style.zoom = String(100 / finoraUiZoom()); } catch (e) {}
+    }
+
     function openFinoraTutorialCenter() {
       finoraTourEnsureStyle();
       document.getElementById('finora-tutorials-center')?.remove();
@@ -11441,6 +11446,7 @@
           </div>
           <button type="button" id="finora-tutorials-later" style="width:100%;margin-top:14px;border:0;border-radius:14px;padding:11px;font-size:13px;font-weight:800;background:rgba(255,255,255,.1);color:#fff;cursor:pointer">Ahora no, seguir a FINORA</button>
         </div>`;
+      finoraTourCounterZoom(root);
       document.body.appendChild(root);
       finoraLockBackgroundScroll('tutorials');
       root.querySelectorAll('[data-tutorial]').forEach(btn => btn.addEventListener('click', () => startFinoraTutorial(btn.getAttribute('data-tutorial'))));
@@ -11453,6 +11459,8 @@
 
     function finoraTourPrepare(step) {
       if (step.tab && appState.activeTab !== step.tab) switchTab(step.tab);
+      if (finoraTourState && step.prep && finoraTourState.lastPrep === step.prep) return;
+      if (finoraTourState) finoraTourState.lastPrep = step.prep || null;
       switch (step.prep) {
         case 'calendarGrid': closeModal(); if (appState.calendarMode !== 'grid') setCalendarMode('grid'); break;
         case 'calendarList': closeModal(); if (appState.calendarMode !== 'list') setCalendarMode('list'); break;
@@ -11475,32 +11483,44 @@
       }
     }
 
+    function finoraTourVisible(el) {
+      if (!el || el.closest('#finora-tour,#finora-tutorials-center')) return false;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      const cs = getComputedStyle(el);
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) !== 0;
+    }
+
     function finoraTourResolve(step) {
       let el = null;
-      if (step.sel) el = document.querySelector(step.sel);
+      if (step.sel) el = [...document.querySelectorAll(step.sel)].find(finoraTourVisible) || null;
       if (!el && step.onclick) {
-        el = [...document.querySelectorAll('[onclick]')].find(n => (n.getAttribute('onclick') || '').includes(step.onclick) && !n.closest('#finora-tour,#finora-tutorials-center'));
+        el = [...document.querySelectorAll('[onclick]')].find(n => (n.getAttribute('onclick') || '').includes(step.onclick) && finoraTourVisible(n));
       }
       if (!el && step.find) {
         const scope = document.querySelectorAll('#modal-box *, #app-header *, #main-content *');
         const needle = step.find.toLowerCase();
-        let best = null, bestArea = Infinity;
+        let best = null, bestScore = Infinity;
         scope.forEach(n => {
-          // innerText refleja text-transform: una etiqueta con clase uppercase
-          // devuelve «SALDO PROYECTADO…», por eso la búsqueda ignora mayúsculas.
           const txt = (n.innerText || '').trim().toLowerCase();
-          if (!txt.includes(needle)) return;
+          if (!txt.includes(needle) || !finoraTourVisible(n)) return;
           const r = n.getBoundingClientRect();
-          if (!r.width || !r.height) return;
-          const area = r.width * r.height;
-          if (area < bestArea) { best = n; bestArea = area; }
+          // Gana la etiqueta mas corta que empieza con el texto buscado;
+          // asi «Ingresos» no cae en un monto suelto de otra tarjeta.
+          const score = (txt.startsWith(needle) ? 0 : 100000) + txt.length * 100 + r.width * r.height / 1000;
+          if (score < bestScore) { best = n; bestScore = score; }
         });
         el = best;
+        // Si la etiqueta vive en un boton/fila tocable, el foco es esa fila.
+        const row = el?.closest('button, label, [onclick]');
+        if (row && finoraTourVisible(row)) {
+          const rr = row.getBoundingClientRect();
+          if (rr.height <= window.innerHeight * 0.5) el = row;
+        }
       }
       if (!el) return null;
       for (let u = 0; u < (step.up || 0) && el.parentElement; u++) el = el.parentElement;
-      const r = el.getBoundingClientRect();
-      return (r.width > 0 && r.height > 0) ? el : null;
+      return finoraTourVisible(el) ? el : null;
     }
 
     function startFinoraTutorial(id) {
@@ -11528,8 +11548,9 @@
             <button type="button" id="finora-tour-next">Siguiente</button>
           </div>
         </div>`;
+      finoraTourCounterZoom(root);
       document.body.appendChild(root);
-      finoraTourState = { tutorial, steps: tutorial.steps, index: 0, root, timer: null };
+      finoraTourState = { tutorial, steps: tutorial.steps, index: 0, root, timer: null, target: null, lastPrep: undefined, raf: 0 };
       root.querySelector('#finora-tour-skip').addEventListener('click', () => endFinoraTour(false, true));
       root.querySelector('#finora-tour-back').addEventListener('click', () => showFinoraTourStep(finoraTourState.index - 1));
       root.querySelector('#finora-tour-next').addEventListener('click', () => {
@@ -11537,9 +11558,9 @@
         else showFinoraTourStep(finoraTourState.index + 1);
       });
       document.addEventListener('keydown', finoraTourKeys);
-      window.addEventListener('resize', positionFinoraTour);
-      window.addEventListener('scroll', positionFinoraTour, true);
-      finoraTourState.timer = setInterval(positionFinoraTour, 600);
+      window.addEventListener('resize', finoraTourSchedulePosition);
+      window.addEventListener('scroll', finoraTourSchedulePosition, true);
+      finoraTourState.timer = setInterval(positionFinoraTour, 400);
       showFinoraTourStep(0);
     }
 
@@ -11554,18 +11575,10 @@
 
     function showFinoraTourStep(index) {
       if (!finoraTourState) return;
-      let i = Math.max(0, Math.min(index, finoraTourState.steps.length - 1));
-      const direction = index >= finoraTourState.index ? 1 : -1;
-      let target = null;
-      while (i >= 0 && i < finoraTourState.steps.length) {
-        finoraTourPrepare(finoraTourState.steps[i]);
-        target = finoraTourResolve(finoraTourState.steps[i]);
-        if (target) break;
-        i += direction;
-      }
-      if (i < 0 || i >= finoraTourState.steps.length) return endFinoraTour(false, true);
-      finoraTourState.index = i;
+      const i = Math.max(0, Math.min(index, finoraTourState.steps.length - 1));
       const step = finoraTourState.steps[i];
+      finoraTourState.index = i;
+      finoraTourPrepare(step);
       document.getElementById('finora-tour-count').textContent = `${finoraTourState.tutorial.icon} Tutorial ${finoraTourState.tutorial.name} • Paso ${i + 1} de ${finoraTourState.steps.length}`;
       document.getElementById('finora-tour-title').textContent = step.title;
       document.getElementById('finora-tour-text').textContent = step.text;
@@ -11574,73 +11587,101 @@
       tourCard.classList.remove('finora-tour-step-in'); void tourCard.offsetWidth; tourCard.classList.add('finora-tour-step-in');
       document.getElementById('finora-tour-back').disabled = i === 0;
       document.getElementById('finora-tour-next').textContent = i === finoraTourState.steps.length - 1 ? 'Terminar ✓' : 'Siguiente';
-      const tr = target.getBoundingClientRect();
-      if (step.place === 'bottom' || tr.top < window.innerHeight * 0.72) {
-        try { target.style.scrollMarginTop = '84px'; } catch (e) {}
-        target.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      }
-      setTimeout(positionFinoraTour, 80);
-      setTimeout(positionFinoraTour, 380);
+      // Esperar a que el modal/pestaña termine de pintarse antes de medir:
+      // medir a mitad de la animacion dejaba el anillo desalineado.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!finoraTourState || finoraTourState.index !== i) return;
+        const target = finoraTourResolve(step);
+        finoraTourState.target = target;
+        if (target) {
+          const r = target.getBoundingClientRect();
+          const vh = window.innerHeight;
+          const safeTop = 76, safeBottom = vh - 96;
+          if (r.top < safeTop || r.bottom > safeBottom) {
+            // Centrado instantaneo: el scroll suave hacia que el anillo
+            // persiguiera al objetivo y se viera saltando.
+            try { target.scrollIntoView({ block: r.height > vh * 0.55 ? 'start' : 'center', behavior: 'auto' }); } catch (e) {}
+          }
+        }
+        positionFinoraTour();
+        setTimeout(positionFinoraTour, 120);
+        setTimeout(positionFinoraTour, 350);
+      }));
       document.getElementById('finora-tour-next')?.focus({ preventScroll: true });
     }
 
-    // Elige dónde va la ventanita sin tapar el objetivo ni lo que sigue debajo
-    // de él (monto bajo una etiqueta, campos bajo un título, etc.).
-    // Candidatas: debajo, arriba, fija abajo y fija arriba. Gana la de menor
-    // solape con la zona protegida (objetivo + 160px hacia abajo), con un
-    // costo por distancia para preferir la cercana cuando ninguna tapa.
+    // La ventanita va pegada al objetivo (debajo o arriba) sin taparlo.
+    // Solo si no cabe en ningun lado se fija abajo/arriba de la pantalla.
     function finoraTourPlace(r, cardW, cardH, vw, vh, place) {
-      const margin = 12, gap = 14;
-      const centeredLeft = Math.max(margin, Math.min(r.left + r.width / 2 - cardW / 2, vw - cardW - margin));
-      const sheetLeft = Math.max(margin, Math.min((vw - cardW) / 2, vw - cardW - margin));
-      if (place === 'bottom') {
-        // Pasos de formulario (ej. Gasto/Ingreso): ventanita fija abajo y
-        // nunca sobre el objetivo; si abajo lo taparía, va fija arriba.
-        const bottomSheet = { left: sheetLeft, top: Math.max(margin, vh - cardH - margin) };
-        if (bottomSheet.top >= r.bottom + gap) return bottomSheet;
-        const topSheet = { left: sheetLeft, top: margin };
-        if (topSheet.top + cardH <= r.top - gap) return topSheet;
-        const overlapOf = c => Math.max(0, Math.min(c.top + cardH, r.bottom) - Math.max(c.top, r.top));
-        return overlapOf(bottomSheet) <= overlapOf(topSheet) ? bottomSheet : topSheet;
-      }
+      const margin = 12, gap = 12;
+      const clampX = x => Math.max(margin, Math.min(x, vw - cardW - margin));
+      const clampY = y => Math.max(margin, Math.min(y, vh - cardH - margin));
+      const centeredLeft = clampX(r.left + r.width / 2 - cardW / 2);
+      const sheetLeft = clampX((vw - cardW) / 2);
       const candidates = [
         { left: centeredLeft, top: r.bottom + gap },
         { left: centeredLeft, top: r.top - cardH - gap },
         { left: sheetLeft, top: vh - cardH - margin },
         { left: sheetLeft, top: margin }
       ];
-      const zone = { left: r.left - 6, right: r.right + 6, top: r.top - 10, bottom: Math.min(vh, r.bottom + 160) };
       let best = null, bestScore = Infinity;
-      candidates.forEach(c => {
-        const left = Math.max(margin, Math.min(c.left, vw - cardW - margin));
-        const top = Math.max(margin, Math.min(c.top, vh - cardH - margin));
-        const overlapW = Math.max(0, Math.min(left + cardW, zone.right) - Math.max(left, zone.left));
-        const overlapH = Math.max(0, Math.min(top + cardH, zone.bottom) - Math.max(top, zone.top));
-        const dx = (left + cardW / 2) - (r.left + r.width / 2);
-        const dy = (top + cardH / 2) - (r.top + r.height / 2);
-        const score = overlapW * overlapH + Math.hypot(dx, dy) * 15;
+      candidates.forEach((c, idx) => {
+        const left = clampX(c.left), top = clampY(c.top);
+        const overlapW = Math.max(0, Math.min(left + cardW, r.right) - Math.max(left, r.left));
+        const overlapH = Math.max(0, Math.min(top + cardH, r.bottom) - Math.max(top, r.top));
+        const offscreen = Math.abs(c.top - top) + Math.abs(c.left - left);
+        const score = overlapW * overlapH * 10 + offscreen * 40 + idx * 25;
         if (score < bestScore) { bestScore = score; best = { left, top }; }
       });
       return best;
     }
 
+    function finoraTourSchedulePosition() {
+      if (!finoraTourState || finoraTourState.raf) return;
+      finoraTourState.raf = requestAnimationFrame(() => {
+        if (finoraTourState) finoraTourState.raf = 0;
+        positionFinoraTour();
+      });
+    }
+
     function positionFinoraTour() {
       if (!finoraTourState) return;
       const step = finoraTourState.steps[finoraTourState.index];
-      const target = finoraTourResolve(step);
+      let target = finoraTourState.target;
+      if (!target || !target.isConnected || !finoraTourVisible(target)) {
+        target = finoraTourResolve(step);
+        finoraTourState.target = target;
+      }
       const ring = document.getElementById('finora-tour-ring');
       const card = document.getElementById('finora-tour-card');
-      if (!target || !ring || !card) return;
-      const r = target.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const pad = 6;
-      ring.style.left = `${r.left - pad}px`;
-      ring.style.top = `${r.top - pad}px`;
-      ring.style.width = `${r.width + pad * 2}px`;
-      ring.style.height = `${r.height + pad * 2}px`;
-      const cardW = Math.min(330, window.innerWidth - 24);
+      if (!ring || !card) return;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const cardW = card.offsetWidth || Math.min(330, vw - 24);
       const cardH = card.offsetHeight || 210;
-      const placed = finoraTourPlace(r, cardW, cardH, window.innerWidth, window.innerHeight, step.place);
+      if (!target) {
+        // Sin objetivo visible el paso se muestra igual, tarjeta abajo:
+        // nunca se salta un paso en silencio ni se desalinea la cuenta.
+        ring.style.display = 'none';
+        card.style.left = `${Math.max(12, (vw - cardW) / 2)}px`;
+        card.style.top = `${Math.max(12, vh - cardH - 12)}px`;
+        return;
+      }
+      const r = target.getBoundingClientRect();
+      const pad = 6;
+      const left = Math.max(4, r.left - pad);
+      const top = Math.max(4, r.top - pad);
+      const right = Math.min(vw - 4, r.right + pad);
+      const bottom = Math.min(vh - 4, r.bottom + pad);
+      if (right - left < 24 || bottom - top < 18) {
+        ring.style.display = 'none';
+      } else {
+        ring.style.display = '';
+        ring.style.left = `${left}px`;
+        ring.style.top = `${top}px`;
+        ring.style.width = `${right - left}px`;
+        ring.style.height = `${bottom - top}px`;
+      }
+      const placed = finoraTourPlace(r, cardW, cardH, vw, vh, step.place);
       card.style.left = `${placed.left}px`;
       card.style.top = `${placed.top}px`;
     }
@@ -11650,8 +11691,8 @@
         if (completed) finoraSaveTutorialProgress({ [finoraTourState.tutorial.id]: true, centerSeen: true });
         clearInterval(finoraTourState.timer);
         document.removeEventListener('keydown', finoraTourKeys);
-        window.removeEventListener('resize', positionFinoraTour);
-        window.removeEventListener('scroll', positionFinoraTour, true);
+        window.removeEventListener('resize', finoraTourSchedulePosition);
+        window.removeEventListener('scroll', finoraTourSchedulePosition, true);
         finoraTourState.root.remove();
         finoraTourState = null;
       }

@@ -113,7 +113,7 @@ const FUNCTIONS = [
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
   'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'finoraAICasualReply', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
   'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate', 'notificationPaymentAlertLevel', 'toggleNotificationSection', 'getPassiveYieldStats', 'calculateAccumulatedUntil',
-  'createDefaultState','mergeWithDefaults','finoraDeviceId','hslToHex','normalizeNotificationAdvanceDays','normalizeDismissedNotificationKeys','getDismissedNotificationKeys','getNotificationAdvanceDays','notifDateOnly','notifDateStr','notifAddDays','notifDiffDays','notifShortDate','urlBase64ToUint8Array','pushSubscriptionId','pushClosedSectionHtml','subscriptionUsesKey','finoraProjectionMonthPickerHtml','shiftProjectionPickerYear','finoraClampUiZoom','finoraUiZoom','finoraApplyUiZoom','finoraSetUiZoom','finoraStepUiZoom','finoraZoomControlHtml','openFinoraZoomModal','finoraLockBackgroundScroll','finoraUnlockBackgroundScroll','finoraOnboardingFlags','finoraSaveOnboardingFlags','finoraIsDemoActive','finoraIsEmptyState','finoraHasRealData','finoraEmptyStateHtml','finoraDemoBannerHtml','buildFinoraDemoState','finoraMailAppHref','finoraTutorialProgress','finoraSaveTutorialProgress','finoraTicketStatus','finoraTermsAccepted','loadLocalState',
+  'createDefaultState','mergeWithDefaults','finoraDeviceId','hslToHex','normalizeNotificationAdvanceDays','normalizeDismissedNotificationKeys','getDismissedNotificationKeys','getNotificationAdvanceDays','notifDateOnly','notifDateStr','notifAddDays','notifDiffDays','notifShortDate','urlBase64ToUint8Array','pushSubscriptionId','pushClosedSectionHtml','subscriptionUsesKey','finoraProjectionMonthPickerHtml','shiftProjectionPickerYear','finoraClampUiZoom','finoraUiZoom','finoraApplyUiZoom','finoraSetUiZoom','finoraStepUiZoom','finoraZoomControlHtml','openFinoraZoomModal','finoraLockBackgroundScroll','finoraUnlockBackgroundScroll','finoraOnboardingFlags','finoraSaveOnboardingFlags','finoraIsDemoActive','finoraIsEmptyState','finoraHasRealData','finoraEmptyStateHtml','finoraDemoBannerHtml','buildFinoraDemoState','finoraMailAppHref','finoraTutorialProgress','finoraSaveTutorialProgress','finoraTourPlace','finoraTicketStatus','finoraTermsAccepted','loadLocalState',
 ];
 
 function makeWorld() {
@@ -2652,4 +2652,23 @@ test('Cristal inmediato: cambiar de pestaña no deja tarjetas transparentes', ()
   assert.match(html, /\.glass-card \.glass-card \{[^}]*backdrop-filter: none/);
   // El fondo de la tarjeta no transiciona: pinta completo en el primer frame.
   assert.doesNotMatch(html, /\.glass-card, \.glass-pill, \.modal-sheet \{ transition: background-color/);
+});
+
+test('Tutoriales: foco anclado, tarjeta sin tapar y sin saltos', () => {
+  const w = makeWorld();
+  const steps = w.FINORA_TUTORIALS.flatMap(t => t.steps);
+  // Pasos de seccion anclados a su tarjeta, no a una etiqueta suelta.
+  for (const sel of ['.finora-summary-stats', '.finora-summary-chart', '.finora-yield-card', '#finora-me-alcanza', '.finora-header-projection'])
+    assert.ok(steps.some(s => s.sel === sel), `paso anclado ${sel}`);
+  // La tarjeta nunca tapa el objetivo si cabe debajo o arriba.
+  const place = w.finoraTourPlace;
+  const below = place({ left: 20, right: 380, top: 100, bottom: 220, width: 360, height: 120 }, 330, 200, 400, 800);
+  assert.ok(below.top >= 220, 'tarjeta debajo del objetivo');
+  const above = place({ left: 20, right: 380, top: 560, bottom: 680, width: 360, height: 120 }, 330, 200, 400, 800);
+  assert.ok(above.top + 200 <= 560, 'tarjeta arriba del objetivo');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /#finora-tour-ring\{[^}]*transition:left/, 'anillo sin transicion que lo atrase');
+  assert.match(html, /finoraTourCounterZoom/, 'overlay compensa el zoom de la interfaz');
+  assert.match(html, /lastPrep === step\.prep/, 'no reabre el mismo modal entre pasos');
+  assert.doesNotMatch(html, /while \(i >= 0 && i < finoraTourState\.steps\.length\)/, 'ningun paso se salta en silencio');
 });
