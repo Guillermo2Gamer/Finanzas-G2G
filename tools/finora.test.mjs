@@ -1671,3 +1671,21 @@ test('Cuentas: MSI y Movimientos son pestañas desplegables con viñeta y alerta
   assert.match(html, /Compras a meses \(MSI\) es una pestaña desplegable/);
   assert.match(html, /Movimientos de cuentas es una pestaña desplegable/);
 });
+
+test('Proyección: tarjeta botón invisible abre selector propio mes/año', () => {
+  // Tarjeta compacta tocable con pista sutil
+  assert.match(html, /onclick="openProjectionMonthPicker\(\)" aria-label="Cambiar mes de la proyección"/);
+  assert.match(html, /Toca para cambiar el mes/);
+  // Selector propio: año con flechas, 12 meses, seleccionado con ✓, ir a hoy
+  assert.match(html, /function finoraProjectionMonthPickerHtml\(\)/);
+  assert.match(html, /shiftProjectionPickerYear\(-1\)/);
+  assert.match(html, /MONTH_NAMES_FULL\.map\(\(name, m\)/);
+  assert.match(html, /selectProjectionMonth\(\$\{year\}, \$\{m\}\)/);
+  assert.match(html, /Ir al mes de hoy/);
+  // Elegir mes usa selectMonth (actualiza Resumen/Día/Semana) y cierra
+  assert.match(html, /function selectProjectionMonth\(y, m\) \{\s*closeModal\(\);\s*selectMonth\(y, m\);/);
+  // Handlers exportados a window (script module) y tutorial actualizado
+  for (const h of ['openProjectionMonthPicker', 'shiftProjectionPickerYear', 'selectProjectionMonth'])
+    assert.match(html, new RegExp(`^\\s*${h},\\s*$`, 'm'), h);
+  assert.match(html, /Toca la tarjeta de Proyección para cambiar de mes y año sin ir al Calendario/);
+});
