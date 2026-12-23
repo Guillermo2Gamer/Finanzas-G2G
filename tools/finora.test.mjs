@@ -2124,3 +2124,15 @@ test('AUD100b-06 sanear ids iguales en colecciones distintas no renombra', () =>
   const data = { debitAccounts: [{ id: 'x1', name: 'A', balance: 0 }], creditCards: [], categories: [{ id: 'x1', name: 'Comida', type: 'expense' }], transactions: [], goals: [] };
   w.finoraSanitizeCollections(data);
   assert.equal(data.categories[0].id, 'x1'); });
+
+test('Rendimientos compacto: explicación tras barrita Detalles desplegable', () => {
+  assert.match(html, /glass-card rounded-3xl p-3 space-y-2/);
+  assert.match(html, /grid grid-cols-4 gap-1\.5/);
+  assert.match(html, /onclick="toggleFinoraYieldDetails\(this\)" aria-expanded="false" aria-controls="finora-yield-details"/);
+  assert.match(html, /<span>Detalles<\/span>/);
+  assert.match(html, /id="finora-yield-details" class="hidden/);
+  assert.match(html, /Invertido \+ sin rendimiento/);
+  const ex = html.match(/Object\.assign\(window, \{([\s\S]*?)\n {4}\}\);/)?.[1] || '';
+  assert.match(ex, /^\s*toggleFinoraYieldDetails,?\s*$/m);
+  assert.match(html, /barrita Detalles para desplegarla solo si quieres verla/);
+});

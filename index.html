@@ -4261,38 +4261,43 @@
           const compWeekly = compYearly / 52;
           const compDaily = compYearly / 365;
           return `
-            <div class="glass-card rounded-3xl p-4 space-y-3">
-              <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-2xl bg-emeraldAccent/15 border border-emeraldAccent/30 text-emeraldAccent flex items-center justify-center shrink-0">
-                  <i data-lucide="sprout" class="w-5 h-5"></i>
+            <div class="glass-card rounded-3xl p-3 space-y-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-emeraldAccent/15 border border-emeraldAccent/30 text-emeraldAccent flex items-center justify-center shrink-0">
+                  <i data-lucide="sprout" class="w-4 h-4"></i>
                 </div>
                 <div class="min-w-0">
-                  <div class="text-xs font-extrabold text-white">Rendimientos Pasivos Netos • ${MONTH_NAMES_SHORT[appState.selectedMonth]} ${appState.selectedYear}</div>
-                  <div class="text-[11px] text-zinc-400">
+                  <div class="text-[11px] font-extrabold text-white leading-tight">Rendimientos Pasivos Netos • ${MONTH_NAMES_SHORT[appState.selectedMonth]} ${appState.selectedYear}</div>
+                  <div class="text-[10px] text-zinc-400 leading-tight">
                     Invertido: <span class="text-emeraldAccent font-bold">${formatCurrency(projectedInvested)}</span> • Compuesto: <span class="text-electricBlue font-bold">+${formatCurrency(compMonthly)}</span>
                   </div>
-                  <div class="text-[10px] text-zinc-500">Invertido + sin rendimiento (${formatCurrency(projectedNonYield)}) = proyección ${formatCurrency(proj.accumulatedDebit)}. El compuesto es el rendimiento del mes siguiente, aún no sumado.</div>
                 </div>
               </div>
 
-              <div class="grid grid-cols-2 gap-2.5">
-                <div class="glass-pill rounded-2xl py-3 px-2 text-center">
-                  <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">AL DÍA</div>
-                  <div class="text-sm font-black text-emeraldAccent mt-0.5">+${formatCurrency(compDaily)}</div>
+              <div class="grid grid-cols-4 gap-1.5">
+                <div class="glass-pill rounded-xl py-1.5 px-1 text-center min-w-0">
+                  <div class="text-[9px] font-bold uppercase tracking-wide text-zinc-400 truncate">AL DÍA</div>
+                  <div class="text-[11px] font-black text-emeraldAccent truncate">+${formatCurrency(compDaily)}</div>
                 </div>
-                <div class="glass-pill rounded-2xl py-3 px-2 text-center">
-                  <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">SEMANA</div>
-                  <div class="text-sm font-black text-emeraldAccent mt-0.5">+${formatCurrency(compWeekly)}</div>
+                <div class="glass-pill rounded-xl py-1.5 px-1 text-center min-w-0">
+                  <div class="text-[9px] font-bold uppercase tracking-wide text-zinc-400 truncate">SEMANA</div>
+                  <div class="text-[11px] font-black text-emeraldAccent truncate">+${formatCurrency(compWeekly)}</div>
                 </div>
-                <div class="glass-pill rounded-2xl py-3 px-2 text-center">
-                  <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">AL MES</div>
-                  <div class="text-sm font-black text-emeraldAccent mt-0.5">+${formatCurrency(compMonthly)}</div>
+                <div class="glass-pill rounded-xl py-1.5 px-1 text-center min-w-0">
+                  <div class="text-[9px] font-bold uppercase tracking-wide text-zinc-400 truncate">AL MES</div>
+                  <div class="text-[11px] font-black text-emeraldAccent truncate">+${formatCurrency(compMonthly)}</div>
                 </div>
-                <div class="glass-pill rounded-2xl py-3 px-2 text-center">
-                  <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">AL AÑO</div>
-                  <div class="text-sm font-black text-emeraldAccent mt-0.5">+${formatCurrency(compYearly)}</div>
+                <div class="glass-pill rounded-xl py-1.5 px-1 text-center min-w-0">
+                  <div class="text-[9px] font-bold uppercase tracking-wide text-zinc-400 truncate">AL AÑO</div>
+                  <div class="text-[11px] font-black text-emeraldAccent truncate">+${formatCurrency(compYearly)}</div>
                 </div>
               </div>
+
+              <button type="button" onclick="toggleFinoraYieldDetails(this)" aria-expanded="false" aria-controls="finora-yield-details" aria-label="Ver detalles de rendimientos" class="w-full glass-pill rounded-xl py-1.5 px-3 flex items-center justify-between gap-2 text-[11px] font-bold text-zinc-300 active:scale-[0.99] transition">
+                <span>Detalles</span>
+                <i data-lucide="chevron-down" data-yield-chevron class="w-3.5 h-3.5 transition-transform"></i>
+              </button>
+              <div id="finora-yield-details" class="hidden text-[10px] leading-snug text-zinc-500 px-1">Invertido + sin rendimiento (${formatCurrency(projectedNonYield)}) = proyección ${formatCurrency(proj.accumulatedDebit)}. El compuesto es el rendimiento del mes siguiente, aún no sumado.</div>
             </div>
           `;
         })()}
@@ -5244,6 +5249,16 @@
       if (chevron) chevron.classList.toggle('rotate-180', nextExpanded);
       const hint = button.querySelector('[data-notif-hint]');
       if (hint) hint.textContent = nextExpanded ? hint.dataset.expandedLabel : hint.dataset.collapsedLabel;
+    }
+
+    function toggleFinoraYieldDetails(button) {
+      const body = document.getElementById('finora-yield-details');
+      if (!body || !button) return;
+      const expanded = body.classList.toggle('hidden') === false;
+      button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      button.setAttribute('aria-label', expanded ? 'Ocultar detalles de rendimientos' : 'Ver detalles de rendimientos');
+      const chevron = button.querySelector('[data-yield-chevron]');
+      if (chevron) chevron.classList.toggle('rotate-180', expanded);
     }
 
     function openNotificationsModal() {
@@ -10454,7 +10469,7 @@
         { tab: 'accounts', find: 'Tarjetas de Crédito', title: 'Tus tarjetas de crédito', text: 'Cada tarjeta muestra límite, corte, día de pago, disponible y usado. Abajo, «Próximo pago a meses» es la mensualidad que sigue (no el total usado) y «Pagos programados» suma las mensualidades futuras del Calendario. Si el corte es en 3 días o menos, verás una alerta. Toca una tarjeta para corregir sus datos.' },
         { tab: 'accounts', onclick: 'openCreditCardModal()', title: 'Nueva TDC', text: 'Con Nueva TDC agregas una tarjeta. Tenerla aquí te deja registrar compras a crédito, programar sus pagos en el Calendario y recibir avisos de corte y vencimiento en la campana.' },
         { tab: 'accounts', prep: 'creditNew', sel: '#cc-name', title: 'Datos de la tarjeta', text: 'Nombre, Límite crédito, Deuda actual, Día corte y Día límite pago. El corte es cuando cierra el estado de cuenta; el día límite es tu fecha máxima para pagar. También eliges su apariencia y guardas con Guardar Tarjeta.' },
-        { tab: 'accounts', find: 'Rendimientos Pasivos Netos', title: 'Rendimientos pasivos', text: 'Si tus cuentas tienen rendimiento, aquí ves cuánto interés compuesto generarían al día, semana, mes y año. Invertido es solo lo que quedaría en esas cuentas al mes que estás viendo; sumado con lo que queda en cuentas sin rendimiento da la proyección total. El compuesto es el rendimiento del mes siguiente, todavía no está sumado a la proyección.' },
+        { tab: 'accounts', find: 'Rendimientos Pasivos Netos', title: 'Rendimientos pasivos', text: 'Si tus cuentas tienen rendimiento, aquí ves en una tarjeta compacta cuánto interés compuesto generarían al día, semana, mes y año. La explicación va escondida para no ocupar espacio: toca la barrita Detalles para desplegarla solo si quieres verla. Ahí dice que Invertido es solo lo que quedaría en esas cuentas al mes que estás viendo; sumado con lo que queda en cuentas sin rendimiento da la proyección total, y que el compuesto es el rendimiento del mes siguiente, todavía no sumado a la proyección.' },
         { tab: 'accounts', sel: '#bottom-nav [data-tab="accounts"]', title: 'Editar y eliminar', text: 'Para editar, toca la cuenta o tarjeta en su lista. Dentro del formulario, Eliminar la borra; en débito solo aparece si tienes más de una cuenta. Ojo: borrar una cuenta no borra tus movimientos, pero revisa antes de hacerlo.' }
       ]},
       { id: 'summary', icon: '📊', name: 'Resumen', desc: 'Periodos, comparativas, gráfica y categorías', steps: [
@@ -10995,6 +11010,7 @@
       promptInstallPWA,
       openNotificationsModal,
       toggleNotificationSection,
+      toggleFinoraYieldDetails,
       setNotificationAdvanceDays,
       requestSystemNotificationPermission,
       disableDeviceNotifications,
