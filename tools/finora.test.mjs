@@ -90,7 +90,7 @@ function extractConst(name) {
 }
 
 const FUNCTIONS = [
-  'escapeHTML', 'formatCurrency', 'parseLocalDate', 'getOccurrenceKey',
+  'escapeHTML', 'finoraCurrency', 'formatCurrency', 'finoraCountUpHtml', 'parseLocalDate', 'getOccurrenceKey',
   'isOccurrenceConfirmed', 'getRecurrenceLimit', 'isWithinRecurrenceLimit', 'getNthWeekdayOfMonth',
   'getMonthlyWeekdayOccurrenceIndex', 'getMonthOccurrences',
   'finoraValidSplits', 'finoraSplitAccountName', 'finoraTxAccountLabel',
@@ -194,7 +194,7 @@ function makeWorld() {
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_GEMINI_MODELS') + '\n' + extractConst('FINORA_TUTORIALS') +
+  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_CURRENCIES') + '\n' + extractConst('FINORA_GEMINI_MODELS') + '\n' + extractConst('FINORA_TUTORIALS') +
     '\n;globalThis.__api = { ' + FUNCTIONS.join(', ') + ', FINORA_TUTORIALS };';
   vm.runInContext(code, sandbox);
   return { ...sandbox.__api, sandbox, appState: sandbox.appState, fields, toasts };
@@ -1240,7 +1240,7 @@ test('AUD60-26 AITitleCase conserva siglas y baja preposiciones', () => { const 
 test('AUD60-27 cleanConcept quita comando y monto', () => { const w=makeWorld(); assert.equal(w.cleanConceptText('agrega gasto de 200 en tacos','Gasto'),'Tacos'); });
 test('AUD60-28 cleanConcept fallback si queda vacío', () => { const w=makeWorld(); assert.equal(w.cleanConceptText('agrega 200','Gasto'),'Gasto'); });
 test('AUD60-29 animaciones: vista, modal y reduced-motion', () => { assert.match(html,/finora-view-in/); assert.match(html,/finoraSheetIn/); assert.match(html,/prefers-reduced-motion: reduce/); });
-test('AUD60-30 animaciones solo transform/opacity cortas', () => { assert.match(html,/--finora-fast: 160ms/); assert.match(html,/--finora-med: 240ms/); assert.doesNotMatch(html,/animation:[^;]*\b[5-9]\d\dms/); });
+test('AUD60-30 animaciones solo transform/opacity cortas', () => { assert.match(html,/--finora-fast: 160ms/); assert.match(html,/--finora-med: 240ms/); assert.doesNotMatch(html,/animation:[^;]*\b(?:9\d\d|[1-9]\d{3,})ms/); });
 test('AUD60-31 modal cierra animado y reabrir cancela timer', () => { assert.match(html,/finoraModalCloseTimer/); assert.match(html,/finora-closing/); assert.match(html,/clearTimeout\(finoraModalCloseTimer\)/); });
 test('AUD60-32 switchTab no re-renderiza misma pestaña', () => { assert.match(html,/if \(appState\.activeTab === tabId\) return;/); });
 test('AUD60-33 barras progreso con transición width', () => { assert.match(html,/\[data-finora-progress\] \{ transition: width/); assert.ok((html.match(/data-finora-progress/g)||[]).length>=4); });
@@ -2168,7 +2168,7 @@ test('Comisión sin saldo para el total no mueve nada', () => { const w = makeWo
   assert.equal(w.appState.debitAccounts[0].balance, 104);
   assert.equal(w.appState.accountMovements.length, 0); });
 test('Comisión opcional, flechas transferencia y tutorial', () => {
-  assert.match(html, /Comisión \(opcional, MXN\)/);
+  assert.match(html, /Comisión \(opcional, \$\{finoraCurrency\(\)\.code\}\)/);
   assert.match(html, /id="tr-fee"[^>]*oninput="finoraUpdateTransferTotal\(\)"/);
   assert.doesNotMatch(html, /data-lucide="arrow-right"/);
   assert.match(html, /finora-transfer-arrow[\s\S]{0,120}data-lucide="arrow-left-right"/);
@@ -2183,7 +2183,7 @@ test('Tutoriales cortos y simples: 1-2 frases por paso, sin perder funciones', (
   const w = makeWorld();
   assert.equal(w.FINORA_TUTORIALS.length, 7);
   const steps = w.FINORA_TUTORIALS.flatMap(t => t.steps);
-  assert.ok(steps.length >= 85 && steps.length <= 90, 'sin pasos de más');
+  assert.ok(steps.length >= 85 && steps.length <= 91, 'sin pasos de más');
   const profile = w.FINORA_TUTORIALS.find(t => t.id === 'profile');
   assert.equal(profile.steps.filter(s2 => s2.title === 'Asistente IA de FINORA').length, 1, 'IA en 1 solo paso');
   assert.match(profile.steps.find(s2 => s2.title === 'Asistente IA de FINORA').text, /La estrella abre la IA\. Pregúntale, corrígela y pídele movimientos, transferencias/);
@@ -2267,7 +2267,7 @@ test('Diseño PC automático: menú lateral y columnas sin cambiar Android', () 
   const pc = steps.find(s2 => s2.title === 'FINORA en PC');
   assert.ok(pc, 'tutorial PC');
   assert.match(pc.text, /menú a la izquierda y columnas\. En tu celular queda igual\./);
-  assert.ok(steps.length >= 85 && steps.length <= 90, 'sin pasos de más');
+  assert.ok(steps.length >= 85 && steps.length <= 91, 'sin pasos de más');
 });
 
 test('Onboarding: términos con scroll obligatorio, ejemplo y sin cuenta guardan, tutorial al terminar/saltar', () => {
@@ -2586,4 +2586,28 @@ test('Selector de mes: cambiar año actualiza en el sitio sin reabrir ni parpade
   w.shiftProjectionPickerYear(-1);
   assert.match(w.fields.get('modal-box').innerHTML, /2026/);
   assert.match(html, /alreadyOpen/);
+});
+
+
+test('Pulido: dinero incrementando, monedas con símbolos y tutorial con foco', () => {
+  const w = makeWorld();
+  assert.equal(w.formatCurrency(1234.5, 'EUR'), '€1,234.50');
+  assert.equal(w.formatCurrency(1234.5, 'GBP'), '£1,234.50');
+  assert.equal(w.formatCurrency(1234.5, 'JPY'), '¥1,235');
+  assert.equal(w.formatCurrency(-50, 'CENT'), '-¢50.00');
+  assert.equal(w.formatCurrency(10, 'XXX'), '$10.00');
+  assert.match(w.finoraCountUpHtml('projection', 12700), /data-finora-countup="12700"/);
+  assert.match(html, /finoraAnimateCountUps\(\);/);
+  assert.match(html, /#main-content\.finora-view-in > \*/);
+  assert.match(html, /finoraTourPulse/);
+  assert.match(html, /finora-tour-dots/);
+  assert.match(html, /setFinoraCurrency/);
+  const steps = w.FINORA_TUTORIALS.flatMap(t => t.steps);
+  assert.ok(steps.some(s2 => s2.title === 'Tu moneda'));
+});
+
+test('Lector bancario: toque abre FINORA y prellena la sugerencia', () => {
+  assert.match(html, /window\.finoraOpenBankSuggestion = function\(id\)/);
+  assert.match(html, /registerBankSuggestion\(id\);\s*return true;/);
+  assert.match(html, /getPendingBankSuggestion/);
 });

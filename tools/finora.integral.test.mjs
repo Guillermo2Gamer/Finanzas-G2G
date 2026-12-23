@@ -91,7 +91,7 @@ function extractConst(name) {
 }
 
 const FUNCTIONS = [
-  'escapeHTML', 'formatCurrency', 'parseLocalDate', 'getOccurrenceKey',
+  'escapeHTML', 'finoraCurrency', 'formatCurrency', 'parseLocalDate', 'getOccurrenceKey',
   'isOccurrenceConfirmed', 'isWithinRecurrenceLimit', 'getNthWeekdayOfMonth',
   'getMonthlyWeekdayOccurrenceIndex', 'getMonthOccurrences',
   'finoraValidSplits', 'finoraSplitAccountName', 'finoraTxAccountLabel',
@@ -160,7 +160,7 @@ function makeWorld() {
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_TUTORIALS') +
+  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_CURRENCIES') + '\n' + extractConst('FINORA_TUTORIALS') +
     '\n;globalThis.__api = { ' + FUNCTIONS.join(', ') + ', FINORA_TUTORIALS };';
   vm.runInContext(code, sandbox);
   return { ...sandbox.__api, sandbox, appState: sandbox.appState, fields, toasts };
