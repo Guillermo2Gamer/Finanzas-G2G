@@ -113,7 +113,7 @@ const FUNCTIONS = [
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
   'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'finoraAICasualReply', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
   'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate', 'notificationPaymentAlertLevel', 'toggleNotificationSection', 'getPassiveYieldStats', 'calculateAccumulatedUntil',
-  'createDefaultState','mergeWithDefaults','finoraDeviceId','hslToHex','normalizeNotificationAdvanceDays','normalizeDismissedNotificationKeys','getDismissedNotificationKeys','getNotificationAdvanceDays','notifDateOnly','notifDateStr','notifAddDays','notifDiffDays','notifShortDate','urlBase64ToUint8Array','pushSubscriptionId','pushClosedSectionHtml','subscriptionUsesKey','finoraOnboardingFlags','finoraSaveOnboardingFlags','finoraIsDemoActive','finoraIsEmptyState','finoraHasRealData','finoraEmptyStateHtml','finoraDemoBannerHtml','buildFinoraDemoState','finoraMailAppHref','finoraTutorialProgress','finoraSaveTutorialProgress','finoraTicketStatus','finoraTermsAccepted','loadLocalState',
+  'createDefaultState','mergeWithDefaults','finoraDeviceId','hslToHex','normalizeNotificationAdvanceDays','normalizeDismissedNotificationKeys','getDismissedNotificationKeys','getNotificationAdvanceDays','notifDateOnly','notifDateStr','notifAddDays','notifDiffDays','notifShortDate','urlBase64ToUint8Array','pushSubscriptionId','pushClosedSectionHtml','subscriptionUsesKey','finoraProjectionMonthPickerHtml','shiftProjectionPickerYear','finoraClampUiZoom','finoraUiZoom','finoraApplyUiZoom','finoraSetUiZoom','finoraStepUiZoom','finoraZoomControlHtml','openFinoraZoomModal','finoraLockBackgroundScroll','finoraUnlockBackgroundScroll','finoraOnboardingFlags','finoraSaveOnboardingFlags','finoraIsDemoActive','finoraIsEmptyState','finoraHasRealData','finoraEmptyStateHtml','finoraDemoBannerHtml','buildFinoraDemoState','finoraMailAppHref','finoraTutorialProgress','finoraSaveTutorialProgress','finoraTicketStatus','finoraTermsAccepted','loadLocalState',
 ];
 
 function makeWorld() {
@@ -128,7 +128,7 @@ function makeWorld() {
     console, Date, Math, JSON, setTimeout, Uint8Array, TextEncoder, atob, URL, URLSearchParams, crypto: globalThis.crypto,
     todayObj: new Date(2026, 11, 22), navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux', maxTouchPoints: 5 },
     FINORA_ONBOARDING_KEY: 'finora_onboarding_v1', FINORA_TUTORIALS_KEY: 'finora_tutorials_v2', FINORA_DEVICE_KEY: 'finora_device_id_v1',
-    FINORA_TERMS_VERSION: '2026-12-21', STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
+    FINORA_TERMS_VERSION: '2026-12-21', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
     FINORA_DEFAULT_CATEGORY_IDS: ['cat-nomina','cat-super','cat-comida','cat-hogar','cat-transporte','cat-tarjetas'], Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
@@ -151,10 +151,11 @@ function makeWorld() {
       querySelectorAll: () => [],
       createElement: () => ({ id: '', innerHTML: '', style: {}, removed: false,
         setAttribute(k, v) { this[k] = v; }, remove() { this.removed = true; } }),
-      body: { appendChild: (el) => { sandbox.__appended.push(el); } },
+      documentElement: { style: {}, dataset: {}, classList: { add() {}, remove() {}, contains: () => false } },
+      body: { style: {}, classList: { add() {}, remove() {}, contains: () => false }, appendChild: (el) => { sandbox.__appended.push(el); } },
     },
     __appended: [],
-    window: { confirm: () => true, lucide: { createIcons() {} }, matchMedia: () => ({ matches: true }) },
+    window: { confirm: () => true, lucide: { createIcons() {} }, matchMedia: () => ({ matches: true }), scrollY: 0, scrollTo() {} },
     localStorage: { getItem: (k) => storage.has(k) ? storage.get(k) : null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) }, __storage: storage,
     showToast: (msg, tone) => toasts.push({ msg, tone }),
     fetch: async (url) => {
@@ -165,6 +166,7 @@ function makeWorld() {
     },
     saveState: () => { sandbox.__saved = (sandbox.__saved || 0) + 1; },
     closeModal: () => { sandbox.__closed = true; },
+    openModal: (html) => { sandbox.__modalHtml = html; },
     renderAll: () => { sandbox.__rendered = true; },
     renderMainView: () => {},
     finoraIsDemoActive: () => false,
@@ -2518,12 +2520,61 @@ T200(199, 'clave Gemini header no URL', () => { assert.ok(!/generativelanguage[^
 T200(200, 'suite AUD200 completa numerada 1 a 200', () => { const src = readFileSync(join(here, 'finora.test.mjs'), 'utf8'); const nums = [...src.matchAll(/T200\((\d+),/g)].map(m => Number(m[1])); assert.equal(nums.length, 200); assert.equal(new Set(nums).size, 200); assert.equal(Math.min(...nums), 1); assert.equal(Math.max(...nums), 200); });
 
 
-test('App Android: oculta lo no soportado y Google va al navegador seguro', () => {
+test('App Android: oculta lo no soportado y Google entra con login nativo', () => {
   assert.match(html, /finoraIsNativeApp/);
   assert.match(html, /FINORA-APP\\\//);
-  assert.match(html, /Google no permite iniciar sesión dentro de la app/);
+  assert.match(html, /FinoraNative\.signInWithGoogle/);
+  assert.match(html, /finoraNativeGoogleToken/);
+  assert.match(html, /signInWithCredential\(auth, GoogleAuthProvider\.credential\(idToken\)\)/);
   assert.match(html, /finoraOpenCloudInBrowser/);
   assert.match(html, /nativeApp \? '' : `<div id="push-closed-section">/);
   assert.match(html, /body\.finora-native button\[onclick="promptInstallPWA\(\)"\]/);
   assert.match(html, /\n      finoraOpenCloudInBrowser,/);
+});
+
+test('Zoom solo con lupa en app, pantalla completa en web y fondo bloqueado', () => {
+  const w = makeWorld();
+  assert.equal(w.finoraClampUiZoom(10), 80);
+  assert.equal(w.finoraClampUiZoom(200), 130);
+  assert.equal(w.finoraClampUiZoom(97), 95);
+  assert.equal(w.finoraClampUiZoom('basura'), 100);
+  assert.match(html, /finora_ui_zoom_v1/);
+  assert.match(html, /Tamaño de la interfaz/);
+  assert.match(html, /class="finora-zoom-range"/);
+  assert.match(html, /oninput="finoraSetUiZoom\(this\.value\)"/);
+  // En la app la lupa reemplaza pantalla completa; en la página se queda.
+  assert.match(html, /finoraIsNativeApp\(\) \? `[\s\S]*?onclick="openFinoraZoomModal\(\)"[\s\S]*?data-lucide="search"[\s\S]*?onclick="toggleFullScreen\(\)" title="Pantalla completa"/);
+  assert.match(html, /\n      openFinoraZoomModal,\n      finoraSetUiZoom,\n      finoraStepUiZoom,/);
+  // Ventana abierta: fondo fijo sin scroll y modal con overscroll contenido.
+  assert.match(html, /html\.finora-modal-open, html\.finora-modal-open body \{ overflow: hidden !important; \}/);
+  assert.match(html, /body\.finora-modal-locked \{ position: fixed;/);
+  assert.match(html, /#modal-box \{ overscroll-behavior: contain;/);
+  assert.match(html, /finoraLockBackgroundScroll\('modal'\)/);
+  assert.match(html, /finoraUnlockBackgroundScroll\('modal'\)/);
+  assert.match(html, /finoraLockBackgroundScroll\('confirm'\)/);
+  assert.match(html, /finoraLockBackgroundScroll\('transfer'\)/);
+  assert.match(html, /finoraLockBackgroundScroll\('tutorials'\)/);
+  // El zoom NO va en Ajustes: solo lo abre la lupa de la app.
+  const settingsStart = html.indexOf('function openSettingsModal()');
+  const settingsEnd = html.indexOf('function toggleGeminiKeyVisibility', settingsStart);
+  assert.ok(!html.slice(settingsStart, settingsEnd).includes('finoraZoomControlHtml'));
+  assert.equal(w.finoraSetUiZoom(90), 90);
+  assert.equal(w.sandbox.__storage.get('finora_ui_zoom_v1'), '90');
+  assert.equal(w.finoraUiZoom(), 90);
+  w.openFinoraZoomModal();
+  assert.match(w.sandbox.__modalHtml, /Tamaño de la interfaz/);
+  assert.match(w.sandbox.__modalHtml, /finora-zoom-range/);
+  assert.match(html, /window\.scrollTo\(0, finoraModalScrollY\)/);
+});
+
+test('Selector de mes: cambiar año actualiza en el sitio sin reabrir ni parpadear', () => {
+  const w = makeWorld();
+  w.sandbox.__modalHtml = 'sin-reabrir';
+  w.shiftProjectionPickerYear(1);
+  assert.equal(w.sandbox.__modalHtml, 'sin-reabrir');
+  assert.match(w.fields.get('modal-box').innerHTML, /2027/);
+  assert.match(w.fields.get('modal-box').innerHTML, /selectProjectionMonth\(2027, 0\)/);
+  w.shiftProjectionPickerYear(-1);
+  assert.match(w.fields.get('modal-box').innerHTML, /2026/);
+  assert.match(html, /alreadyOpen/);
 });
