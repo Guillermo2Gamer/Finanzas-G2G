@@ -107,7 +107,7 @@ const FUNCTIONS = [
   'normalizeNotifText', 'notifTitleMentionsCard', 'finoraShortDateEs', 'finoraScheduledCardPaymentsToMark', 'finoraApplyTransfer',
   'finoraAccountMovementBadge', 'finoraAccountMovementsHtml', 'finoraTransferOverlayHtml', 'finoraShowTransferOverlay', 'executeTransfer', 'toggleOccurrenceConfirmation',
   'finoraSafeId', 'finoraSafeColor', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
-  'finoraConfirmDialog', 'finoraResolveConfirm', 'toggleModalTxMsi', 'updateModalTxMsiUI', 'updateModalTxSplitUI', 'updateTxMsiPreview', 'onTxSplitAccountChange', 'finoraPayNextMsiInstallment', 'finoraMsiPlan', 'finoraMsiPayments', 'finoraMsiProgress', 'finoraCreateMsiPurchase', 'finoraRemoveMsiPurchase', 'finoraUpdateMsiPurchase', 'finoraMsiPreviewHtml', 'finoraMsiPurchasesHtml', 'finoraMsiMonthsFromForm',
+  'finoraConfirmDialog', 'finoraResolveConfirm', 'toggleModalTxMsi', 'updateModalTxMsiUI', 'updateModalTxSplitUI', 'updateTxMsiPreview', 'onTxSplitAccountChange', 'finoraPayNextMsiInstallment', 'finoraMsiPlan', 'finoraMsiPayments', 'finoraMsiProgress', 'finoraCreateMsiPurchase', 'finoraRemoveMsiPurchase', 'finoraUpdateMsiPurchase', 'finoraMsiPreviewHtml', 'finoraMsiPurchasesHtml', 'finoraMsiMonthsFromForm', 'toggleFinoraMsiSection', 'toggleFinoraAccountMovementsSection', 'finoraMsiSectionAlert',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
@@ -134,7 +134,7 @@ function makeWorld() {
     modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false, modalTxMsiEnabled: false,
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
     finoraFiltersOpen: false, finoraOpenWeeks: null, finoraOpenWeeksTouched: new Set(),
-    finoraAccountMovementsExpanded: false,
+    finoraAccountMovementsExpanded: false, finoraMsiSectionExpanded: false, finoraAccountMovementsSectionExpanded: false,
     openDayDetailModal: () => {},
     WEEKDAYS_FULL: ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],
     ORDINAL_LABELS: { '1': '1er' },
@@ -1309,6 +1309,7 @@ test('transferencia débito→débito: saldos, historial y NO infla Calendario/g
   // No es transaction: no aparece en Calendario ni suma gasto/ingreso
   assert.equal(w.appState.transactions.length, 0);
   assert.equal(w.getMonthOccurrences(2026, 11).length, 0);
+  w.toggleFinoraAccountMovementsSection();
   const html2 = w.finoraAccountMovementsHtml();
   assert.match(html2, /Movimientos de cuentas/);
   assert.match(html2, /Transferencia: Mercado Pago → Efectivo/);
@@ -1328,6 +1329,7 @@ test('pago tarjeta desde Transferir marca programado pagado sin descontar doble'
   assert.equal(w.appState.accountMovements[0].kind, 'card_payment');
   assert.equal(JSON.stringify(w.appState.accountMovements[0].linkedOccurrences),
     JSON.stringify([{ txId: 'pay-nu-ene', date: '2027-01-13', amount: 150 }]));
+  w.toggleFinoraAccountMovementsSection();
   assert.match(w.finoraAccountMovementsHtml(), /Pago programado marcado pagado/);
 });
 
@@ -1500,6 +1502,7 @@ test('MSI marcar mensualidad pagada baja débito y deuda sin doble', () => {
   assert.equal(prog.remaining, 11000);
   assert.equal(prog.remainingCount, 11);
   assert.match(w.finoraMsiPurchasesHtml(), /Compras a meses \(MSI\)/);
+  w.toggleFinoraMsiSection();
   assert.match(w.finoraMsiPurchasesHtml(), /Pagadas 1 de 12/);
   assert.match(w.finoraMsiPurchasesHtml(), /Faltan/);
   // Desmarcar revierte ambos lados.
@@ -1618,6 +1621,7 @@ test('MSI mensualidades visibles en Calendario y botón pagar mensualidad', asyn
   const jan = w.getMonthOccurrences(2027, 0).filter(o => o.msiPurchaseId === r.purchase.id);
   assert.equal(jan.length, 1);
   assert.equal(jan[0].occurrenceDate, '2027-01-13');
+  w.toggleFinoraMsiSection();
   assert.match(w.finoraMsiPurchasesHtml(), /Pagar mensualidad/);
   assert.match(w.finoraMsiPurchasesHtml(), /Toca la compra para editar o cancelarla/);
   w.finoraPayNextMsiInstallment(r.purchase.id, { stopPropagation() {} });
@@ -1627,4 +1631,43 @@ test('MSI mensualidades visibles en Calendario y botón pagar mensualidad', asyn
   await Promise.resolve();
   assert.equal(w.finoraMsiProgress(r.purchase).paidCount, 1);
   assert.equal(w.appState.debitAccounts[0].balance, 4900);
+});
+
+test('Cuentas: MSI y Movimientos son pestañas desplegables con viñeta y alerta', () => {
+  const w = msiWorld();
+  w.appState.debitAccounts[0].balance = 5000;
+  const r = w.finoraCreateMsiPurchase({ title: 'Celular', total: 600, months: 6,
+    cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' });
+  assert.equal(r.ok, true);
+  w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 10 });
+  // Cerradas: título, viñeta de conteo y flecha; sin filas
+  const msiClosed = w.finoraMsiPurchasesHtml();
+  assert.match(msiClosed, /toggleFinoraMsiSection\(\)/);
+  assert.match(msiClosed, /aria-expanded="false"/);
+  assert.match(msiClosed, /1 compra/);
+  assert.match(msiClosed, /chevron-down/);
+  assert.doesNotMatch(msiClosed, /Pagar mensualidad/);
+  const mvClosed = w.finoraAccountMovementsHtml();
+  assert.match(mvClosed, /toggleFinoraAccountMovementsSection\(\)/);
+  assert.match(mvClosed, /aria-expanded="false"/);
+  assert.match(mvClosed, /1 en total/);
+  assert.doesNotMatch(mvClosed, /Transferencia: Mercado Pago/);
+  // Desplegadas: filas visibles y flecha girada
+  w.toggleFinoraMsiSection(); w.toggleFinoraAccountMovementsSection();
+  assert.match(w.finoraMsiPurchasesHtml(), /aria-expanded="true"[\s\S]*rotate-180/);
+  assert.match(w.finoraMsiPurchasesHtml(), /Pagar mensualidad/);
+  assert.match(w.finoraAccountMovementsHtml(), /Transferencia: Mercado Pago/);
+  // Alerta ! : amarillo si vence en <=7 días, rojo si hoy/mañana/vencida
+  const soon = [{ ...r.purchase }];
+  w.appState.transactions = w.appState.transactions.map(t => t.msiPurchaseId ? { ...t, date: '2026-12-27' } : t);
+  assert.equal(w.finoraMsiSectionAlert(soon).level, 'yellow');
+  assert.match(w.finoraMsiPurchasesHtml(), /bg-amber-400[^>]*>!/);
+  w.appState.transactions = w.appState.transactions.map(t => t.msiPurchaseId ? { ...t, date: '2026-12-23' } : t);
+  assert.equal(w.finoraMsiSectionAlert(soon).level, 'red');
+  assert.match(w.finoraMsiPurchasesHtml(), /bg-red-500[^>]*>!/);
+  // Handlers exportados a window y tutorial actualizado
+  assert.match(html, /toggleFinoraMsiSection,/);
+  assert.match(html, /toggleFinoraAccountMovementsSection,/);
+  assert.match(html, /Compras a meses \(MSI\) es una pestaña desplegable/);
+  assert.match(html, /Movimientos de cuentas es una pestaña desplegable/);
 });

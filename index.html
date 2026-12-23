@@ -6880,6 +6880,23 @@
         showToast(`Mensualidad MSI pagada: ${formatCurrency(prog.next.amount)}`, 'success');
       });
     }
+    let finoraMsiSectionExpanded = false;
+    function toggleFinoraMsiSection() {
+      finoraMsiSectionExpanded = !finoraMsiSectionExpanded;
+      renderMainView();
+    }
+    function finoraMsiSectionAlert(list) {
+      const today = parseLocalDate(getTodayStr());
+      let best = null;
+      (list || []).forEach(purchase => {
+        const prog = finoraMsiProgress(purchase);
+        if (!prog.next) return;
+        const days = Math.round((parseLocalDate(prog.next.date) - today) / 86400000);
+        if (!best || days < best.days) best = { days, amount: prog.next.amount, date: prog.next.date };
+      });
+      if (!best || best.days > 7) return null;
+      return { ...best, level: best.days <= 1 ? 'red' : 'yellow' };
+    }
     function finoraMsiPurchasesHtml() {
       const list = Array.isArray(appState.msiPurchases) ? appState.msiPurchases : [];
       if (!list.length) return '';
@@ -6905,13 +6922,21 @@
             ${prog.next ? `<button type="button" onclick="finoraPayNextMsiInstallment('${purchase.id}', event)" class="w-full py-2 rounded-xl bg-electricBlue text-white text-[11px] font-bold active:scale-95 transition">Pagar mensualidad ${formatCurrency(prog.next.amount)}</button>` : ''}
           </div>`;
       }).join('');
+      const alert = finoraMsiSectionAlert(list);
+      const alertBadge = alert
+        ? `<span title="Próxima mensualidad MSI ${formatCurrency(alert.amount)} el ${finoraShortDateEs(alert.date)}" aria-label="Alerta: próxima mensualidad MSI ${formatCurrency(alert.amount)} el ${finoraShortDateEs(alert.date)}" class="inline-flex items-center gap-1 shrink-0"><span class="w-4 h-4 rounded-full ${alert.level === 'red' ? 'bg-red-500' : 'bg-amber-400'} text-white text-[10px] font-extrabold flex items-center justify-center">!</span><span class="text-[10px] font-bold ${alert.level === 'red' ? 'text-red-400' : 'text-amber-400'}">${formatCurrency(alert.amount)} · ${finoraShortDateEs(alert.date)}</span></span>`
+        : '';
       return `
         <div class="glass-card rounded-3xl p-4 space-y-2.5">
-          <div class="flex items-center justify-between px-1">
+          <button type="button" onclick="toggleFinoraMsiSection()" aria-expanded="${finoraMsiSectionExpanded}" aria-label="${finoraMsiSectionExpanded ? 'Cerrar' : 'Desplegar'} Compras a meses (MSI)" class="w-full flex items-center justify-between gap-2 px-1 text-left active:scale-[0.99] transition">
             <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Compras a meses (MSI)</span>
-            <span class="text-[10px] text-zinc-500">${list.length} compra${list.length === 1 ? '' : 's'}</span>
-          </div>
-          ${rows}
+            <span class="flex items-center gap-2 shrink-0">
+              ${alertBadge}
+              <span class="text-[10px] font-bold text-zinc-400 bg-white/10 rounded-full px-2 py-0.5">${list.length} compra${list.length === 1 ? '' : 's'}</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 transition-transform ${finoraMsiSectionExpanded ? 'rotate-180' : ''}"></i>
+            </span>
+          </button>
+          ${finoraMsiSectionExpanded ? rows : ''}
         </div>`;
     }
 
@@ -6919,6 +6944,11 @@
     // Historial tipo banco en Cuentas. NO son transactions: no aparecen en
     // Calendario y no inflan ingresos/gastos del Resumen.
     let finoraAccountMovementsExpanded = false;
+    let finoraAccountMovementsSectionExpanded = false;
+    function toggleFinoraAccountMovementsSection() {
+      finoraAccountMovementsSectionExpanded = !finoraAccountMovementsSectionExpanded;
+      renderMainView();
+    }
     function toggleFinoraAccountMovements() {
       finoraAccountMovementsExpanded = !finoraAccountMovementsExpanded;
       renderMainView();
@@ -6958,12 +6988,14 @@
         : '';
       return `
         <div class="glass-card rounded-3xl p-4 space-y-2.5" id="finora-account-movements">
-          <div class="flex items-center justify-between gap-2">
+          <button type="button" onclick="toggleFinoraAccountMovementsSection()" aria-expanded="${finoraAccountMovementsSectionExpanded}" aria-label="${finoraAccountMovementsSectionExpanded ? 'Cerrar' : 'Desplegar'} Movimientos de cuentas" class="w-full flex items-center justify-between gap-2 text-left active:scale-[0.99] transition">
             <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Movimientos de cuentas</span>
-            <span class="text-[10px] text-zinc-500">${all.length} en total</span>
-          </div>
-          ${rows}
-          ${moreBtn}
+            <span class="flex items-center gap-2 shrink-0">
+              <span class="text-[10px] font-bold text-zinc-400 bg-white/10 rounded-full px-2 py-0.5">${all.length} en total</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 transition-transform ${finoraAccountMovementsSectionExpanded ? 'rotate-180' : ''}"></i>
+            </span>
+          </button>
+          ${finoraAccountMovementsSectionExpanded ? rows + moreBtn : ''}
         </div>`;
     }
     // Pagos programados pendientes de una tarjeta que este pago cubre, en
@@ -10260,7 +10292,7 @@
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-ticket', title: 'Foto del ticket', text: 'Toca Tomar foto para usar la cámara o Elegir imagen para escoger una foto ya guardada en tu galería: con tu clave Gemini en Ajustes, FINORA lee monto, comercio y fecha y rellena el formulario para que revises y guardes tú. La foto no se guarda en la nube. Sin clave, escribe el gasto a mano.' },
         { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'Posibles duplicados', text: 'Si el mismo monto se repite el mismo día en la misma cuenta, como un cobro triplicado de vending, FINORA te avisa en una fila amarilla en Lista y Resumen. Tócala para revisar cada uno. Y al guardar un gasto igual a otro cercano, te pregunta antes.' },
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-split', title: 'Pago dividido', text: 'Si un gasto lo pagaste con 2 cuentas o tarjetas, activa Pago dividido: elige la segunda cuenta y cuánto salió de cada una. FINORA lo guarda como un solo movimiento, descuenta cada parte de su cuenta y en la lista verás ambas partes.' },
-        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'Compra a meses sin intereses (MSI)', text: 'Si compras a meses, por ejemplo en Mercado Libre, activa Compra a meses sin intereses (MSI) dentro de Gasto: pon el total de la compra, elige tu tarjeta de crédito y el plazo (3, 6, 9, 12, 18, 24 u otro). En MSI no hay Frecuencia ni Pago dividido: la Fecha de compra sale hoy por defecto y sirve para saber a qué corte entra y cuándo vence la primera mensualidad. FINORA calcula la mensualidad sola, te muestra una vista previa con fechas según el corte y día de pago de tu tarjeta, suma el total una sola vez al usado y crea los pagos programados en el Calendario en su fecha de pago, donde los marcas pagados con el círculo. Si el total supera tu crédito disponible, no te deja crear la compra. En Cuentas, en Compras a meses (MSI), ves cuánto te falta, pagas la próxima mensualidad con su botón y tocando la compra la editas o la cancelas; también puedes pagar desde Transferir o Pagar Tarjeta y se marca sola sin contar doble.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'Compra a meses sin intereses (MSI)', text: 'Si compras a meses, por ejemplo en Mercado Libre, activa Compra a meses sin intereses (MSI) dentro de Gasto: pon el total de la compra, elige tu tarjeta de crédito y el plazo (3, 6, 9, 12, 18, 24 u otro). En MSI no hay Frecuencia ni Pago dividido: la Fecha de compra sale hoy por defecto y sirve para saber a qué corte entra y cuándo vence la primera mensualidad. FINORA calcula la mensualidad sola, te muestra una vista previa con fechas según el corte y día de pago de tu tarjeta, suma el total una sola vez al usado y crea los pagos programados en el Calendario en su fecha de pago, donde los marcas pagados con el círculo. Si el total supera tu crédito disponible, no te deja crear la compra. En Cuentas, Compras a meses (MSI) es una pestaña desplegable: cerrada ves la viñeta con cuántas compras tienes y, si una mensualidad vence pronto, un signo ! amarillo —rojo si vence hoy, mañana o ya venció— con monto y fecha; toca la flechita para desplegarla y ver cuánto te falta, pagar la próxima mensualidad con su botón y tocar la compra para editarla o cancelarla; también puedes pagar desde Transferir o Pagar Tarjeta y se marca sola sin contar doble.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
         { tab: 'calendar', sel: 'button[aria-label="Nuevo movimiento"]', title: 'El botón +', text: 'Este botón flotante siempre está a la mano, en cualquier pestaña, para registrar un gasto o ingreso en segundos. Y recuerda: también puedes dictárselo a Muse por WhatsApp.' }
       ]},
@@ -10270,7 +10302,7 @@
         { tab: 'accounts', onclick: 'openTransferModal()', title: 'Transferir o Pagar Tarjeta', text: 'Este botón mueve dinero entre tus cuentas de débito o paga una tarjeta de crédito desde una cuenta de débito. Es la forma correcta de registrar un pago de tarjeta para que bajen deuda y saldo a la vez.' },
         { tab: 'accounts', prep: 'transfer', find: 'Cuenta Origen (Débito)', title: 'Origen y destino', text: 'Elige la Cuenta Origen, de donde sale el dinero, y la Cuenta Destino o la TDC a pagar. Cada opción muestra su saldo o su deuda para que no te equivoques de cuenta.' },
         { tab: 'accounts', prep: 'transfer', sel: '#tr-amount', title: 'Monto y confirmación', text: 'Escribe el monto y toca Confirmar Operación. Verás un recuadro oscureciendo la pantalla que dice Haciendo transferencia de una cuenta a otra, con el logo de cada cuenta, una flecha animada y una palomita al terminar. FINORA descuenta del origen y suma al destino, o baja la deuda de la tarjeta. Revisa bien antes de confirmar: es un movimiento real de saldos.' },
-        { tab: 'accounts', find: 'Movimientos de cuentas', title: 'Movimientos de cuentas', text: 'Aquí, en Cuentas, queda el historial tipo banco de tus transferencias y pagos de tarjeta: de qué cuenta salió, a cuál entró, monto y fecha. No aparece en el Calendario y no cuenta como gasto ni ingreso en el Resumen, porque solo moviste tu dinero. Si pagas una tarjeta desde Transferir, FINORA busca su pago programado en el Calendario y lo marca pagado automáticamente, sin descontar doble. Y si marcas pagado ese pago desde el Calendario, no se crea otro movimiento: es el mismo pago.' },
+        { tab: 'accounts', find: 'Movimientos de cuentas', title: 'Movimientos de cuentas', text: 'Movimientos de cuentas es una pestaña desplegable en Cuentas: cerrada ves la viñeta con cuántos movimientos hay en total y, tocando la flechita, se despliega el historial tipo banco de tus transferencias y pagos de tarjeta: de qué cuenta salió, a cuál entró, monto y fecha. No aparece en el Calendario y no cuenta como gasto ni ingreso en el Resumen, porque solo moviste tu dinero. Si pagas una tarjeta desde Transferir, FINORA busca su pago programado en el Calendario y lo marca pagado automáticamente, sin descontar doble. Y si marcas pagado ese pago desde el Calendario, no se crea otro movimiento: es el mismo pago.' },
         { tab: 'accounts', find: 'Cuentas de Débito / Ahorro', title: 'Débito, ahorro y efectivo', text: 'Cada tarjeta de esta lista es una cuenta: banco, vales, efectivo o ahorro. Muestra su saldo actual y, si tiene rendimiento, cuánto genera al mes y al año. Toca una cuenta para editarla.' },
         { tab: 'accounts', onclick: 'openDebitAccountModal()', title: 'Agregar una cuenta', text: 'Con Agregar creas una cuenta nueva: otro banco, efectivo, vales de despensa o un apartado de ahorro. Después podrás elegirla al registrar movimientos.' },
         { tab: 'accounts', prep: 'debitNew', sel: '#acc-name', title: 'Datos de la cuenta', text: 'Pon Nombre, Saldo actual real de hoy y Rendimiento anual si la cuenta genera intereses (0 si no). Abajo eliges Apariencia y Color: ícono, emoji o imagen, para reconocerla de un vistazo. Guardar Cuenta la crea.' },
@@ -10759,6 +10791,8 @@
       openTransferModal,
       executeTransfer,
       toggleFinoraAccountMovements,
+      toggleFinoraMsiSection,
+      toggleFinoraAccountMovementsSection,
       setPickerAppearanceMode,
       selectPickerIcon,
       selectPickerEmoji,
