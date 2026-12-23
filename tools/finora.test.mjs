@@ -2516,3 +2516,14 @@ T200(197, 'exportar importar JSON presente', () => { assert.match(html, /exportD
 T200(198, 'eliminar cuenta con reautenticación', () => { assert.match(html, /reauthenticate|Reauthenticate|executeDeleteAccount/); });
 T200(199, 'clave Gemini header no URL', () => { assert.ok(!/generativelanguage[^'"]*\?key=/.test(html)); assert.match(html, /x-goog-api-key|apiKey.*header/i); });
 T200(200, 'suite AUD200 completa numerada 1 a 200', () => { const src = readFileSync(join(here, 'finora.test.mjs'), 'utf8'); const nums = [...src.matchAll(/T200\((\d+),/g)].map(m => Number(m[1])); assert.equal(nums.length, 200); assert.equal(new Set(nums).size, 200); assert.equal(Math.min(...nums), 1); assert.equal(Math.max(...nums), 200); });
+
+
+test('App Android: oculta lo no soportado y Google va al navegador seguro', () => {
+  assert.match(html, /finoraIsNativeApp/);
+  assert.match(html, /FINORA-APP\\\//);
+  assert.match(html, /Google no permite iniciar sesión dentro de la app/);
+  assert.match(html, /finoraOpenCloudInBrowser/);
+  assert.match(html, /nativeApp \? '' : `<div id="push-closed-section">/);
+  assert.match(html, /body\.finora-native button\[onclick="promptInstallPWA\(\)"\]/);
+  assert.match(html, /\n      finoraOpenCloudInBrowser,/);
+});
