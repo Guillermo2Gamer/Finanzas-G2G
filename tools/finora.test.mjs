@@ -113,7 +113,7 @@ const FUNCTIONS = [
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
   'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'finoraAICasualReply', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
   'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate', 'notificationPaymentAlertLevel', 'toggleNotificationSection', 'getPassiveYieldStats', 'calculateAccumulatedUntil',
-  'createDefaultState','mergeWithDefaults','finoraDeviceId','hslToHex','normalizeNotificationAdvanceDays','normalizeDismissedNotificationKeys','getDismissedNotificationKeys','getNotificationAdvanceDays','notifDateOnly','notifDateStr','notifAddDays','notifDiffDays','notifShortDate','urlBase64ToUint8Array','pushSubscriptionId','pushClosedSectionHtml','subscriptionUsesKey','finoraProjectionMonthPickerHtml','shiftProjectionPickerYear','finoraClampUiZoom','finoraUiZoom','finoraApplyUiZoom','finoraSetUiZoom','finoraStepUiZoom','finoraZoomControlHtml','openFinoraZoomModal','finoraLockBackgroundScroll','finoraUnlockBackgroundScroll','finoraOnboardingFlags','finoraSaveOnboardingFlags','finoraIsDemoActive','finoraIsEmptyState','finoraHasRealData','finoraEmptyStateHtml','finoraDemoBannerHtml','buildFinoraDemoState','finoraMailAppHref','finoraTutorialProgress','finoraSaveTutorialProgress','finoraTourPlace','finoraTicketStatus','finoraTermsAccepted','loadLocalState',
+  'createDefaultState','mergeWithDefaults','finoraDeviceId','hslToHex','normalizeNotificationAdvanceDays','normalizeDismissedNotificationKeys','getDismissedNotificationKeys','getNotificationAdvanceDays','notifDateOnly','notifDateStr','notifAddDays','notifDiffDays','notifShortDate','urlBase64ToUint8Array','pushSubscriptionId','pushClosedSectionHtml','subscriptionUsesKey','finoraProjectionMonthPickerHtml','shiftProjectionPickerYear','finoraClampUiZoom','finoraUiZoom','finoraApplyUiZoom','finoraSetUiZoom','finoraStepUiZoom','finoraZoomControlHtml','openFinoraZoomModal','finoraLockBackgroundScroll','finoraUnlockBackgroundScroll','finoraOnboardingFlags','finoraSaveOnboardingFlags','finoraIsDemoActive','finoraIsEmptyState','finoraHasRealData','finoraEmptyStateHtml','finoraDemoBannerHtml','buildFinoraDemoState','finoraMailAppHref','finoraTutorialProgress','finoraSaveTutorialProgress','finoraTourPlace','finoraTicketStatus','finoraTermsAccepted','loadLocalState','openSettingsModal',
 ];
 
 function makeWorld() {
@@ -128,7 +128,7 @@ function makeWorld() {
     console, Date, Math, JSON, setTimeout, Uint8Array, TextEncoder, atob, URL, URLSearchParams, crypto: globalThis.crypto,
     todayObj: new Date(2026, 11, 22), navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux', maxTouchPoints: 5 },
     FINORA_ONBOARDING_KEY: 'finora_onboarding_v1', FINORA_TUTORIALS_KEY: 'finora_tutorials_v2', FINORA_DEVICE_KEY: 'finora_device_id_v1',
-    FINORA_TERMS_VERSION: '2026-12-21', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
+    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.3', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
     FINORA_DEFAULT_CATEGORY_IDS: ['cat-nomina','cat-super','cat-comida','cat-hogar','cat-transporte','cat-tarjetas'], Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
@@ -169,7 +169,7 @@ function makeWorld() {
     openModal: (html) => { sandbox.__modalHtml = html; },
     renderAll: () => { sandbox.__rendered = true; },
     renderMainView: () => {},
-    finoraIsDemoActive: () => false,
+    finoraIsDemoActive: () => false, finoraHelpSettingsHtml: () => '<div>Ayuda</div>', finoraSecuritySettingsHtml: () => '<div>Seguridad</div>',
     finoraCreateSnapshot: () => ({ id: 'snap-test' }),
     GoogleAuthProvider: class {},
     signInWithPopup: async () => {},
@@ -2720,7 +2720,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.2';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2733,5 +2733,19 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.2';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3';/);
+});
+
+
+test('FINORA 2.3: selector de moneda visible en Configuración real', () => {
+  const w = makeWorld();
+  w.openSettingsModal();
+  assert.match(w.sandbox.__modalHtml, /id="finora-settings-currency"/);
+  assert.match(w.sandbox.__modalHtml, />Moneda</);
+  assert.match(w.sandbox.__modalHtml, /\$ MXN/);
+  assert.match(w.sandbox.__modalHtml, /€ EUR/);
+  assert.match(w.sandbox.__modalHtml, /¥ JPY/);
+  assert.match(w.sandbox.__modalHtml, /¢ CENT/);
+  assert.match(w.sandbox.__modalHtml, /£ GBP/);
+  assert.match(w.sandbox.__modalHtml, /onclick="setFinoraCurrency\('EUR'\)"/);
 });

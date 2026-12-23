@@ -2948,7 +2948,7 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.2';
+    const FINORA_VERSION = '2.3';
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '') {
       const num = Number(value) || 0;
@@ -8859,6 +8859,23 @@
             <button type="button" onclick="toggleThemeMode()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold">
               ${appState.themeMode === 'light' ? 'Modo Oscuro' : 'Modo Blanco'}
             </button>
+          </div>
+
+          <div id="finora-settings-currency" class="glass-pill rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-white">Moneda</div>
+                <div class="text-[10px] text-zinc-400">Símbolo que usa FINORA en tus montos</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-electricBlue/20 text-electricBlue text-[11px] font-black">${finoraCurrency().symbol} ${finoraCurrency().code}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${FINORA_CURRENCIES.map(c => `
+                <button type="button" onclick="setFinoraCurrency('${c.code}')" title="${c.name}" aria-label="Moneda ${c.name} ${c.code}" aria-pressed="${finoraCurrency().code === c.code}"
+                  class="finora-currency-chip px-2.5 py-1.5 rounded-xl text-[11px] font-black ${finoraCurrency().code === c.code ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/30' : 'bg-white/5 text-zinc-300 border border-white/10'}">
+                  ${c.symbol} ${c.code}
+                </button>`).join('')}
+            </div>
           </div>
 
           <div class="glass-pill rounded-2xl p-3 space-y-2">
