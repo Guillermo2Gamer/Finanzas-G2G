@@ -218,7 +218,7 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(8px); }
+      from { opacity: .98; transform: translateY(2px); }
       to { opacity: 1; transform: translateY(0); }
     }
     .animate-fade-up { animation: fadeUp 0.22s ease-out forwards; }
@@ -226,7 +226,7 @@
     :root { color-scheme: dark; --finora-ease: cubic-bezier(0.22, 1, 0.36, 1); --finora-fast: 160ms; --finora-med: 240ms; }
     html { scroll-behavior: smooth; }
     body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
-    @keyframes finoraViewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes finoraViewIn { from { opacity: .98; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
     .finora-view-in { animation: finoraViewIn var(--finora-med) var(--finora-ease) both; }
     @keyframes finoraSheetIn { from { opacity: 0; transform: translateY(18px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
     @keyframes finoraBackdropIn { from { opacity: 0; } to { opacity: 1; } }
@@ -245,13 +245,20 @@
     .finora-chevron { transition: transform var(--finora-med) var(--finora-ease); }
     .finora-expand-in { animation: finoraViewIn var(--finora-med) var(--finora-ease) both; }
     /* Pulido FINORA: entrada escalonada, conteo de dinero y transiciones suaves */
-    @keyframes finoraCardIn { from { opacity: 0; transform: translateY(14px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
-    #main-content.finora-view-in > * { animation: finoraCardIn 460ms var(--finora-ease) both; }
-    #main-content.finora-view-in > *:nth-child(2) { animation-delay: 45ms; }
-    #main-content.finora-view-in > *:nth-child(3) { animation-delay: 90ms; }
-    #main-content.finora-view-in > *:nth-child(4) { animation-delay: 135ms; }
-    #main-content.finora-view-in > *:nth-child(5) { animation-delay: 180ms; }
-    #main-content.finora-view-in > *:nth-child(n+6) { animation-delay: 220ms; }
+    @keyframes finoraCardIn { from { opacity: .98; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+    #main-content.finora-view-in > * { animation: finoraCardIn 320ms var(--finora-ease) both; }
+    #main-content.finora-view-in > *:nth-child(2) { animation-delay: 25ms; }
+    #main-content.finora-view-in > *:nth-child(3) { animation-delay: 50ms; }
+    #main-content.finora-view-in > *:nth-child(4) { animation-delay: 75ms; }
+    #main-content.finora-view-in > *:nth-child(5) { animation-delay: 100ms; }
+    #main-content.finora-view-in > *:nth-child(n+6) { animation-delay: 120ms; }
+    /* Selecciones (Día/Semana/Mes/Año, gráficas, dona): el contenido ya
+       visible nunca desaparece ni brinca; solo cambian colores/valores. */
+    .finora-soft-select { transition: background-color var(--finora-med) ease, color var(--finora-fast) ease, border-color var(--finora-med) ease, opacity var(--finora-med) ease, box-shadow var(--finora-med) ease, filter var(--finora-med) ease; }
+    .finora-soft-select:active { transform: none; }
+    .finora-summary-subselector { min-height: 34px; }
+    [data-finora-flip-height] { transition: height 380ms var(--finora-ease), box-shadow var(--finora-med) ease; }
+    [data-finora-flip-width] { transition: width 380ms var(--finora-ease); }
     .finora-countup { font-variant-numeric: tabular-nums; display: inline-block; }
     @keyframes finoraMoneyGlow { 0% { text-shadow: 0 0 0 rgba(91,155,243,0); } 45% { text-shadow: 0 0 18px rgba(91,155,243,.55); } 100% { text-shadow: 0 0 0 rgba(91,155,243,0); } }
     .finora-counting { animation: finoraMoneyGlow 760ms ease-out both; }
@@ -262,8 +269,7 @@
     .nav-btn[aria-current="page"] { animation: finoraNavPop 340ms var(--finora-ease) both; }
     #month-carousel button { transition: transform var(--finora-med) var(--finora-ease), background-color var(--finora-med) ease, color var(--finora-fast) ease; }
     #month-carousel button:active { transform: scale(.93); }
-    @keyframes finoraDonutIn { from { opacity: 0; } to { opacity: 1; } }
-    .finora-donut { animation: finoraDonutIn 420ms ease-out both; transition: box-shadow var(--finora-med) ease; }
+    .finora-donut { transition: box-shadow var(--finora-med) ease, filter var(--finora-med) ease; }
     .finora-legend-item { transition: opacity var(--finora-med) ease, border-color var(--finora-med) ease, box-shadow var(--finora-med) ease; }
     .finora-legend-item.is-dim { opacity: .45; }
     .finora-legend-item.is-selected { border-color: rgba(255,255,255,.45); box-shadow: 0 0 0 1px rgba(255,255,255,.25), 0 0 16px var(--finora-seg-glow, rgba(91,155,243,.45)); }
@@ -3876,9 +3882,8 @@
       if (appState.activeTab === tabId) return;
       appState.activeTab = tabId;
       saveState(true);
+      finoraViewEnterPending = true;
       renderAll();
-      const main = document.getElementById('main-content');
-      if (main) { main.classList.remove('finora-view-in'); void main.offsetWidth; main.classList.add('finora-view-in'); }
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
@@ -4578,9 +4583,9 @@
         ${finoraIsEmptyState() ? finoraEmptyStateHtml('Aún no configuras tus cuentas', 'Agrega tu cuenta de débito o efectivo con su saldo de hoy para que FINORA lleve tu dinero real.', 'Agregar mi primera cuenta', 'openDebitAccountModal()') : ''}
         <div class="finora-accounts-overview glass-card rounded-3xl p-4 space-y-4">
           <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl glass-pill">
-            <button type="button" onclick="setDonutMode('debit')" class="py-2 rounded-xl text-xs font-bold transition ${mode === 'debit' ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/25' : 'text-zinc-400'}">Débito</button>
-            <button type="button" onclick="setDonutMode('credit_avail')" class="py-2 rounded-xl text-xs font-bold transition ${mode === 'credit_avail' ? 'bg-emeraldAccent text-obsidian shadow-md shadow-emeraldAccent/25' : 'text-zinc-400'}">Créd. Disp.</button>
-            <button type="button" onclick="setDonutMode('credit_used')" class="py-2 rounded-xl text-xs font-bold transition ${mode === 'credit_used' ? 'bg-coralAccent text-white shadow-md shadow-coralAccent/25' : 'text-zinc-400'}">Créd. Usado</button>
+            <button type="button" onclick="setDonutMode('debit')" class="finora-soft-select py-2 rounded-xl text-xs font-bold ${mode === 'debit' ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/25' : 'text-zinc-400'}">Débito</button>
+            <button type="button" onclick="setDonutMode('credit_avail')" class="finora-soft-select py-2 rounded-xl text-xs font-bold ${mode === 'credit_avail' ? 'bg-emeraldAccent text-obsidian shadow-md shadow-emeraldAccent/25' : 'text-zinc-400'}">Créd. Disp.</button>
+            <button type="button" onclick="setDonutMode('credit_used')" class="finora-soft-select py-2 rounded-xl text-xs font-bold ${mode === 'credit_used' ? 'bg-coralAccent text-white shadow-md shadow-coralAccent/25' : 'text-zinc-400'}">Créd. Usado</button>
           </div>
 
           <div class="flex flex-col items-center py-2">
@@ -5004,13 +5009,13 @@
 
       let subSelectorHtml = '';
       if (summaryPeriodMode === 'day') {
-        subSelectorHtml = `<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">${Array.from({ length: daysInMonth }, (_, i) => i + 1).map(d => `<button type="button" onclick="setSummaryDay(${d})" class="px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 ${summarySelectedDay === d ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">Día ${d}</button>`).join('')}</div>`;
+        subSelectorHtml = `<div data-finora-preserve-scroll class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">${Array.from({ length: daysInMonth }, (_, i) => i + 1).map(d => `<button type="button" onclick="setSummaryDay(${d})" class="finora-soft-select px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 ${summarySelectedDay === d ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">Día ${d}</button>`).join('')}</div>`;
       } else if (summaryPeriodMode === 'week') {
-        subSelectorHtml = `<div class="grid grid-cols-5 gap-1.5 pt-1">${Array.from({ length: Math.ceil(daysInMonth / 7) }, (_, i) => i + 1).map(w => `<button type="button" onclick="setSummaryWeek(${w})" class="py-1.5 rounded-xl text-[11px] font-bold ${summarySelectedWeek === w ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">Semana ${w}</button>`).join('')}</div>`;
+        subSelectorHtml = `<div class="grid grid-cols-5 gap-1.5 pt-1">${Array.from({ length: Math.ceil(daysInMonth / 7) }, (_, i) => i + 1).map(w => `<button type="button" onclick="setSummaryWeek(${w})" class="finora-soft-select py-1.5 rounded-xl text-[11px] font-bold ${summarySelectedWeek === w ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">Semana ${w}</button>`).join('')}</div>`;
       } else if (summaryPeriodMode === 'year') {
         const years = [];
         for (let yr = 2026; yr <= 2050; yr++) years.push(yr);
-        subSelectorHtml = `<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">${years.map(yr => `<button type="button" onclick="setSummaryYear(${yr})" class="px-3 py-1 rounded-xl text-[11px] font-bold shrink-0 ${summarySelectedYear === yr ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">${yr}</button>`).join('')}</div>`;
+        subSelectorHtml = `<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">${years.map(yr => `<button type="button" onclick="setSummaryYear(${yr})" class="finora-soft-select px-3 py-1 rounded-xl text-[11px] font-bold shrink-0 ${summarySelectedYear === yr ? 'bg-electricBlue text-white' : 'glass-pill text-zinc-400'}">${yr}</button>`).join('')}</div>`;
       }
 
       const chartYear = summaryPeriodMode === 'year' ? summarySelectedYear : y;
@@ -5076,7 +5081,7 @@
                     const dayRing = isDaySelected ? 'ring-1 ring-electricBlue bg-electricBlue/20 shadow-md shadow-electricBlue/20' : 'glass-pill';
                     return `
                       <button type="button" onclick="selectSummaryChartDay(${dayItem.dNum})"
-                        class="${dayRing} ${dayOpacity} rounded-xl p-2 text-left transition-all active:scale-95 space-y-1">
+                        class="finora-soft-select ${dayRing} ${dayOpacity} rounded-xl p-2 text-left space-y-1">
                         <div class="flex items-center justify-between">
                           <span class="text-[11px] font-extrabold text-white">${dayItem.weekday} ${dayItem.dNum}</span>
                           <span class="text-[9px] font-bold text-zinc-400">${dayItem.dOccs.length} mov</span>
@@ -5139,7 +5144,7 @@
                   : 'glass-pill';
                 return `
                   <button type="button" onclick="selectSummaryChartWeek(${w.wNum})"
-                    class="${weekStyle} ${weekOpacity} rounded-2xl p-2.5 text-left transition-all active:scale-95 space-y-1">
+                    class="finora-soft-select ${weekStyle} ${weekOpacity} rounded-2xl p-2.5 text-left space-y-1">
                     <div class="flex items-center justify-between">
                       <span class="text-xs font-extrabold text-white">Semana ${w.wNum}</span>
                       <span class="text-[9px] font-bold text-zinc-400">Días ${w.sDay}-${w.eDay}</span>
@@ -5185,7 +5190,7 @@
                   <span class="font-extrabold text-coralAccent shrink-0">${formatCurrency(val)} (${pct}%)</span>
                 </div>
                 <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div data-finora-progress class="h-full rounded-full" style="width:${pct}%; background:${cat.color || '#EF4444'}"></div>
+                  <div data-finora-progress data-finora-flip-width="cat-${escapeHTML(String(cId))}" class="h-full rounded-full" style="width:${pct}%; background:${cat.color || '#EF4444'}"></div>
                 </div>
               </div>
             `;
@@ -5198,26 +5203,26 @@
         ${appState.transactions.length === 0 ? finoraEmptyStateHtml('Tu resumen nace de tus movimientos', 'Cuando registres ingresos y gastos, aquí verás cuánto entró, cuánto salió y en qué se va tu dinero.', 'Agregar mi primer movimiento', 'openTransactionModal()') : ''}
         <div class="finora-summary-period glass-card rounded-3xl p-3.5 space-y-2.5">
           <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl glass-pill">
-            <button type="button" onclick="setSummaryPeriodMode('day')" class="py-1.5 rounded-xl text-xs font-bold transition ${summaryPeriodMode === 'day' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Día</button>
-            <button type="button" onclick="setSummaryPeriodMode('week')" class="py-1.5 rounded-xl text-xs font-bold transition ${summaryPeriodMode === 'week' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Semana</button>
-            <button type="button" onclick="setSummaryPeriodMode('month')" class="py-1.5 rounded-xl text-xs font-bold transition ${summaryPeriodMode === 'month' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Mes Activo</button>
-            <button type="button" onclick="setSummaryPeriodMode('year')" class="py-1.5 rounded-xl text-xs font-bold transition ${summaryPeriodMode === 'year' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Año</button>
+            <button type="button" onclick="setSummaryPeriodMode('day')" class="finora-soft-select py-1.5 rounded-xl text-xs font-bold ${summaryPeriodMode === 'day' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Día</button>
+            <button type="button" onclick="setSummaryPeriodMode('week')" class="finora-soft-select py-1.5 rounded-xl text-xs font-bold ${summaryPeriodMode === 'week' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Semana</button>
+            <button type="button" onclick="setSummaryPeriodMode('month')" class="finora-soft-select py-1.5 rounded-xl text-xs font-bold ${summaryPeriodMode === 'month' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Mes Activo</button>
+            <button type="button" onclick="setSummaryPeriodMode('year')" class="finora-soft-select py-1.5 rounded-xl text-xs font-bold ${summaryPeriodMode === 'year' ? 'bg-electricBlue text-white' : 'text-zinc-400'}">Año</button>
           </div>
-          ${subSelectorHtml}
+          <div class="finora-summary-subselector">${subSelectorHtml}</div>
         </div>
 
         <div class="finora-summary-stats grid grid-cols-3 gap-2">
           <div class="glass-card rounded-2xl p-3">
             <div class="text-[10px] text-zinc-400 font-semibold">Ingresos</div>
-            <div class="text-xs sm:text-sm font-black text-emeraldAccent mt-0.5 truncate">${formatCurrency(curInc)}</div>
+            <div class="text-xs sm:text-sm font-black text-emeraldAccent mt-0.5 truncate">${finoraCountUpHtml('summaryIncome', curInc)}</div>
           </div>
           <div class="glass-card rounded-2xl p-3">
             <div class="text-[10px] text-zinc-400 font-semibold">Gastos</div>
-            <div class="text-xs sm:text-sm font-black text-coralAccent mt-0.5 truncate">${formatCurrency(curExp)}</div>
+            <div class="text-xs sm:text-sm font-black text-coralAccent mt-0.5 truncate">${finoraCountUpHtml('summaryExpense', curExp)}</div>
           </div>
           <div class="glass-card rounded-2xl p-3">
             <div class="text-[10px] text-zinc-400 font-semibold">Balance</div>
-            <div class="text-xs sm:text-sm font-black ${curBal >= 0 ? 'text-electricBlue' : 'text-coralAccent'} mt-0.5 truncate">${formatCurrency(curBal)}</div>
+            <div class="text-xs sm:text-sm font-black ${curBal >= 0 ? 'text-electricBlue' : 'text-coralAccent'} mt-0.5 truncate">${finoraCountUpHtml('summaryBalance', curBal)}</div>
           </div>
         </div>
 
@@ -5255,10 +5260,10 @@
               const isDimmed = hasChartMonthFilter && !isSelected;
               return `
                 <button type="button" onclick="selectSummaryChartMonth(${b.idx})"
-                  class="flex flex-col items-center gap-1.5 h-full justify-end rounded-xl py-1 transition-all duration-200 cursor-pointer focus:outline-none ${isSelected ? 'bg-white/10 ring-1 ring-electricBlue/70 scale-105 brightness-125 shadow-lg shadow-electricBlue/20' : isDimmed ? 'opacity-30 hover:opacity-60' : 'hover:bg-white/5'}">
+                  class="finora-soft-select flex flex-col items-center gap-1.5 h-full justify-end rounded-xl py-1 cursor-pointer focus:outline-none ${isSelected ? 'bg-white/10 ring-1 ring-electricBlue/70 brightness-125 shadow-lg shadow-electricBlue/20' : isDimmed ? 'opacity-30 hover:opacity-60' : 'hover:bg-white/5'}">
                   <div class="w-full flex items-end justify-center gap-0.5 h-28">
-                    <div class="w-1.5 sm:w-2 rounded-full bg-emeraldAccent transition-all ${isSelected ? 'shadow-[0_0_10px_rgba(34,197,94,0.8)]' : ''}" style="height:${incH}%"></div>
-                    <div class="w-1.5 sm:w-2 rounded-full bg-coralAccent transition-all ${isSelected ? 'shadow-[0_0_10px_rgba(239,68,68,0.8)]' : ''}" style="height:${expH}%"></div>
+                    <div data-finora-flip-height="month-inc-${b.idx}" class="w-1.5 sm:w-2 rounded-full bg-emeraldAccent ${isSelected ? 'shadow-[0_0_10px_rgba(34,197,94,0.8)]' : ''}" style="height:${incH}%"></div>
+                    <div data-finora-flip-height="month-exp-${b.idx}" class="w-1.5 sm:w-2 rounded-full bg-coralAccent ${isSelected ? 'shadow-[0_0_10px_rgba(239,68,68,0.8)]' : ''}" style="height:${expH}%"></div>
                   </div>
                   <span class="text-[9px] font-extrabold ${isSelected ? 'text-electricBlue' : 'text-zinc-400'}">${b.label}</span>
                 </button>
@@ -6306,9 +6311,24 @@
       setInterval(checkDeviceNotifications, 60000);
     }
 
+    let finoraViewEnterPending = false;
+    let finoraViewEnterTimer = null;
     function renderMainView() {
       const main = document.getElementById('main-content');
       if (!main) return;
+      // Al seleccionar Día/Semana/Mes/Año o una gráfica se re-renderiza la
+      // vista: conservar scroll y alturas/ancho previos para que nada
+      // desaparezca ni brinque; la animación de entrada solo va al
+      // cambiar de pestaña (finoraViewEnterPending) y se retira sola.
+      const prevScrollY = window.scrollY || 0;
+      const prevHorizontal = Array.from(main.querySelectorAll('[data-finora-preserve-scroll]')).map(el => el.scrollLeft);
+      const prevHeights = {};
+      main.querySelectorAll('[data-finora-flip-height]').forEach(el => { prevHeights[el.getAttribute('data-finora-flip-height')] = el.getBoundingClientRect().height; });
+      const prevWidths = {};
+      main.querySelectorAll('[data-finora-flip-width]').forEach(el => { prevWidths[el.getAttribute('data-finora-flip-width')] = el.getBoundingClientRect().width; });
+      const enter = finoraViewEnterPending;
+      finoraViewEnterPending = false;
+      main.classList.remove('finora-view-in');
       main.dataset.activeTab = appState.activeTab;
       const demoBanner = finoraDemoBannerHtml();
       if (appState.activeTab === 'calendar') main.innerHTML = demoBanner + renderCalendarView();
@@ -6316,6 +6336,44 @@
       else if (appState.activeTab === 'summary') main.innerHTML = demoBanner + renderSummaryView();
       else if (appState.activeTab === 'categories') main.innerHTML = demoBanner + renderCategoriesView();
       else if (appState.activeTab === 'goals') main.innerHTML = demoBanner + renderGoalsView();
+      window.lucide?.createIcons({ nodes: [main] });
+      main.querySelectorAll('[data-finora-preserve-scroll]').forEach((el, i) => { if (prevHorizontal[i]) el.scrollLeft = prevHorizontal[i]; });
+      let flip = false;
+      main.querySelectorAll('[data-finora-flip-height]').forEach(el => {
+        const prev = prevHeights[el.getAttribute('data-finora-flip-height')];
+        if (prev == null) return;
+        const target = el.style.height;
+        el.style.height = prev + 'px';
+        el.dataset.finoraFlipTarget = target;
+        flip = true;
+      });
+      main.querySelectorAll('[data-finora-flip-width]').forEach(el => {
+        const prev = prevWidths[el.getAttribute('data-finora-flip-width')];
+        if (prev == null) return;
+        const target = el.style.width;
+        el.style.width = prev + 'px';
+        el.dataset.finoraFlipTarget = target;
+        flip = true;
+      });
+      if (flip) {
+        void main.offsetHeight;
+        requestAnimationFrame(() => {
+          main.querySelectorAll('[data-finora-flip-height], [data-finora-flip-width]').forEach(el => {
+            if (!el.dataset.finoraFlipTarget) return;
+            if (el.hasAttribute('data-finora-flip-height')) el.style.height = el.dataset.finoraFlipTarget;
+            else el.style.width = el.dataset.finoraFlipTarget;
+            delete el.dataset.finoraFlipTarget;
+          });
+        });
+      }
+      if (enter) {
+        void main.offsetWidth;
+        main.classList.add('finora-view-in');
+        clearTimeout(finoraViewEnterTimer);
+        finoraViewEnterTimer = setTimeout(() => main.classList.remove('finora-view-in'), 650);
+      }
+      if (prevScrollY && Math.abs((window.scrollY || 0) - prevScrollY) > 1) window.scrollTo(0, prevScrollY);
+      finoraAnimateCountUps();
     }
 
     function renderAll() {

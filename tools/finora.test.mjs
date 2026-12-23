@@ -2619,3 +2619,25 @@ test('Dona cuentas: sin giro brusco y selección ilumina/opaca', () => {
   assert.match(html, /is-selected/);
   assert.match(html, /% del total/);
 });
+
+test('Transiciones suaves: seleccionar no desaparece ni brinca el contenido', () => {
+  // La entrada escalonada solo al cambiar de pestaña y se retira sola;
+  // renderMainView la quita antes de re-renderizar selecciones.
+  assert.match(html, /finoraViewEnterPending = true/);
+  assert.match(html, /const enter = finoraViewEnterPending/);
+  assert.match(html, /main\.classList\.remove\('finora-view-in'\)/);
+  assert.match(html, /setTimeout\(\(\) => main\.classList\.remove\('finora-view-in'\), 650\)/);
+  // Ninguna animación de contenido visible parte de opacity 0.
+  assert.doesNotMatch(html, /@keyframes finoraCardIn \{ from \{ opacity: 0/);
+  assert.doesNotMatch(html, /@keyframes finoraViewIn \{ from \{ opacity: 0/);
+  assert.doesNotMatch(html, /@keyframes fadeUp \{\s*from \{ opacity: 0/);
+  assert.doesNotMatch(html, /\.finora-donut \{ animation:/);
+  // Sin escalas bruscas en gráfica/drilldown; barras y progreso FLIP.
+  assert.doesNotMatch(html, /scale-105 brightness-125/);
+  assert.doesNotMatch(html, /transition-all active:scale-95/);
+  assert.match(html, /data-finora-flip-height="month-inc-/);
+  assert.match(html, /data-finora-flip-width="cat-/);
+  assert.match(html, /data-finora-preserve-scroll/);
+  assert.match(html, /finora-summary-subselector/);
+  assert.match(html, /finoraCountUpHtml\('summaryIncome'/);
+});
