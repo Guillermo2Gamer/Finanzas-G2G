@@ -262,8 +262,11 @@
     .nav-btn[aria-current="page"] { animation: finoraNavPop 340ms var(--finora-ease) both; }
     #month-carousel button { transition: transform var(--finora-med) var(--finora-ease), background-color var(--finora-med) ease, color var(--finora-fast) ease; }
     #month-carousel button:active { transform: scale(.93); }
-    @keyframes finoraDonutIn { from { opacity: 0; transform: rotate(-10deg) scale(.9); } to { opacity: 1; transform: rotate(0) scale(1); } }
-    .finora-donut { animation: finoraDonutIn 700ms var(--finora-ease) both; }
+    @keyframes finoraDonutIn { from { opacity: 0; } to { opacity: 1; } }
+    .finora-donut { animation: finoraDonutIn 420ms ease-out both; transition: box-shadow var(--finora-med) ease; }
+    .finora-legend-item { transition: opacity var(--finora-med) ease, border-color var(--finora-med) ease, box-shadow var(--finora-med) ease; }
+    .finora-legend-item.is-dim { opacity: .45; }
+    .finora-legend-item.is-selected { border-color: rgba(255,255,255,.45); box-shadow: 0 0 0 1px rgba(255,255,255,.25), 0 0 16px var(--finora-seg-glow, rgba(91,155,243,.45)); }
     .finora-calendar-day { transition: transform var(--finora-fast) ease, border-color var(--finora-med) ease, background-color var(--finora-med) ease; }
     .finora-calendar-day:active { transform: scale(.97); }
     .finora-currency-chip { transition: transform var(--finora-fast) ease, background-color var(--finora-med) ease, border-color var(--finora-med) ease, color var(--finora-fast) ease; }
@@ -4479,7 +4482,10 @@
       `;
     }
 
+    let finoraDonutSelected = '';
+    function selectDonutItem(key) { finoraDonutSelected = finoraDonutSelected === key ? '' : key; renderMainView(); }
     function setDonutMode(mode) {
+      finoraDonutSelected = '';
       appState.donutMode = mode;
       saveState(true);
       renderMainView();
@@ -4493,6 +4499,7 @@
       if (mode === 'debit') {
         centerTitle = 'Total Débito';
         items = appState.debitAccounts.map(a => ({
+          key: 'debit:' + a.id,
           label: a.name,
           value: Math.max(0, Number(a.balance) || 0),
           rawValue: Number(a.balance) || 0,
@@ -4503,6 +4510,7 @@
       } else if (mode === 'credit_avail') {
         centerTitle = 'Créd. Disp.';
         items = appState.creditCards.map(c => ({
+          key: 'credit:' + c.id,
           label: c.name,
           value: Math.max(0, (Number(c.limit) || 0) - (Number(c.used) || 0)),
           color: c.color || '#22C55E',
@@ -4512,6 +4520,7 @@
       } else {
         centerTitle = 'Créd. Usado';
         items = appState.creditCards.map(c => ({
+          key: 'credit:' + c.id,
           label: c.name,
           value: Math.max(0, Number(c.used) || 0),
           color: c.color || '#EF4444',
@@ -4531,7 +4540,9 @@
           const pct = (i.value / total) * 100;
           const start = accPct;
           accPct += pct;
-          return `${i.color} ${start.toFixed(1)}% ${accPct.toFixed(1)}%`;
+          const dim = finoraDonutSelected && finoraDonutSelected !== i.key;
+          const col = dim && /^#[0-9a-fA-F]{6}$/.test(i.color) ? i.color + '38' : i.color;
+          return `${col} ${start.toFixed(1)}% ${accPct.toFixed(1)}%`;
         });
         gradientStops = `conic-gradient(${stops.join(', ')})`;
       } else {
@@ -4544,8 +4555,9 @@
             const pct = mode === 'debit' && realTotal !== 0
               ? Math.round(((item.rawValue ?? item.value) / realTotal) * 100)
               : total > 0 ? Math.round((item.value / total) * 100) : 0;
+            const isSel = finoraDonutSelected === item.key;
             return `
-              <div class="glass-pill rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
+              <button type="button" onclick="selectDonutItem('${item.key}')" aria-pressed="${isSel}" style="--finora-seg-glow:${item.color}73" class="finora-legend-item glass-pill rounded-xl px-2.5 py-2 flex items-center justify-between gap-2 text-left ${finoraDonutSelected && !isSel ? 'is-dim' : ''} ${isSel ? 'is-selected' : ''}">
                 <div class="flex items-center gap-2 min-w-0">
                   ${item.customImage
                     ? `<img src="${item.customImage}" class="w-4 h-4 rounded-full object-cover shrink-0 border border-white/25" />`
@@ -4556,10 +4568,12 @@
                   <span class="text-xs text-zinc-200 truncate">${escapeHTML(item.label)}</span>
                 </div>
                 <span class="text-[11px] font-bold text-zinc-400 shrink-0">${pct}%</span>
-              </div>
+              </button>
             `;
           }).join('');
 
+      const selItem = items.find(i => i.key === finoraDonutSelected);
+      const selPct = selItem ? (mode === 'debit' && realTotal !== 0 ? Math.round(((selItem.rawValue ?? selItem.value) / realTotal) * 100) : total > 0 ? Math.round((selItem.value / total) * 100) : 0) : 0;
       return `
         ${finoraIsEmptyState() ? finoraEmptyStateHtml('Aún no configuras tus cuentas', 'Agrega tu cuenta de débito o efectivo con su saldo de hoy para que FINORA lleve tu dinero real.', 'Agregar mi primera cuenta', 'openDebitAccountModal()') : ''}
         <div class="finora-accounts-overview glass-card rounded-3xl p-4 space-y-4">
@@ -4570,11 +4584,11 @@
           </div>
 
           <div class="flex flex-col items-center py-2">
-            <div class="finora-donut w-36 h-36 rounded-full flex items-center justify-center relative shadow-md" style="background: ${gradientStops}">
+            <div class="finora-donut w-36 h-36 rounded-full flex items-center justify-center relative shadow-md" style="background: ${gradientStops}${selItem ? `; box-shadow: 0 0 28px ${selItem.color}66` : '' }">
               <div class="w-28 h-28 rounded-full bg-panel flex flex-col items-center justify-center text-center px-2 border border-black/10 dark:border-white/10 shadow-inner">
-                <span class="text-[10px] uppercase tracking-wider text-zinc-400 font-bold">${centerTitle}</span>
-                <span class="text-sm font-black text-white mt-0.5">${finoraCountUpHtml('donutTotal', realTotal)}</span>
-                <span class="text-[9px] font-black tracking-widest text-zinc-500">${finoraCurrency().symbol} ${finoraCurrency().code}</span>
+                <span class="text-[10px] uppercase tracking-wider text-zinc-400 font-bold truncate max-w-full">${selItem ? escapeHTML(selItem.label) : centerTitle}</span>
+                <span class="text-sm font-black text-white mt-0.5">${finoraCountUpHtml('donutTotal', selItem ? (selItem.rawValue ?? selItem.value) : realTotal)}</span>
+                <span class="text-[9px] font-black tracking-widest text-zinc-500">${selItem ? selPct + '% del total' : finoraCurrency().symbol + ' ' + finoraCurrency().code}</span>
               </div>
             </div>
           </div>
@@ -11618,6 +11632,7 @@
       openFinoraDuplicatesModal,
       handleFinoraTicketPhoto,
       setDonutMode,
+      selectDonutItem,
       setSummaryPeriodMode,
       setSummaryWeek,
       setSummaryDay,

@@ -2611,3 +2611,11 @@ test('Lector bancario: toque abre FINORA y prellena la sugerencia', () => {
   assert.match(html, /registerBankSuggestion\(id\);\s*return true;/);
   assert.match(html, /getPendingBankSuggestion/);
 });
+
+test('Dona cuentas: sin giro brusco y selección ilumina/opaca', () => {
+  assert.doesNotMatch(html, /finoraDonutIn[^}]*rotate/);
+  assert.match(html, /selectDonutItem/);
+  assert.match(html, /is-dim/);
+  assert.match(html, /is-selected/);
+  assert.match(html, /% del total/);
+});
