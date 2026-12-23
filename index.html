@@ -306,7 +306,7 @@
     html.light-theme .bg-electricBlue.text-white, html.light-theme .bg-gradient-to-br.text-white, html.light-theme .bg-gradient-to-r.text-white { color: #FFFFFF !important; }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
     }
 
     /* Fase 5: accesibilidad y móvil */
@@ -422,6 +422,11 @@
     @keyframes finoraLegendInDim{from{opacity:0;transform:translateY(8px)}to{opacity:.45;transform:translateY(0)}}
     .finora-bar-anim{animation:finoraBarGrow .9s cubic-bezier(.22,1,.36,1) var(--bar-delay,.15s) both}
     @keyframes finoraBarGrow{from{width:0}to{width:var(--bar-w)}}
+    /* FINORA 2.3.3: llenado suave de barras en Resumen, Categorías y Metas.
+       Solo al entrar a la pestaña; al seleccionar periodo/mes la barra
+       transiciona desde su valor anterior (FLIP), sin reiniciar de cero. */
+    .finora-bar-anim-v{animation:finoraBarGrowV .9s cubic-bezier(.22,1,.36,1) var(--bar-delay,.15s) both}
+    @keyframes finoraBarGrowV{from{height:0}to{height:var(--bar-h)}}
     .finora-carousel{overflow:hidden;border-radius:24px;touch-action:pan-y}
     .finora-carousel-track{display:flex;transition:transform .55s cubic-bezier(.22,1,.36,1)}
     .finora-carousel-slide{min-width:100%;padding:22px 18px;text-align:center}
@@ -2950,12 +2955,15 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.3.1';
+    const FINORA_VERSION = '2.3.3';
     const finoraCountUpPrev = {};
-    function finoraCountUpHtml(key, value, prefix = '') {
+    function finoraCountUpHtml(key, value, prefix = '', format = 'currency') {
       const num = Number(value) || 0;
-      const finalText = `${prefix}${formatCurrency(num)}`;
-      return `<span class="finora-countup" data-finora-countup="${num}" data-countup-key="${key}" data-countup-prefix="${prefix}" aria-label="${finalText}">${finalText}</span>`;
+      const finalText = format === 'pct' ? `${prefix}${Math.round(num)}%` : `${prefix}${formatCurrency(num)}`;
+      return `<span class="finora-countup" data-finora-countup="${num}" data-countup-key="${key}" data-countup-prefix="${prefix}" data-countup-format="${format}" aria-label="${finalText}">${finalText}</span>`;
+    }
+    function finoraCountUpText(format, prefix, value) {
+      return format === 'pct' ? `${prefix}${Math.round(value)}%` : `${prefix}${formatCurrency(value)}`;
     }
     function finoraAnimateCountUps() {
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -2963,10 +2971,11 @@
         const key = el.getAttribute('data-countup-key') || '';
         const target = Number(el.getAttribute('data-finora-countup')) || 0;
         const prefix = el.getAttribute('data-countup-prefix') || '';
+        const format = el.getAttribute('data-countup-format') || 'currency';
         const from = key in finoraCountUpPrev ? finoraCountUpPrev[key] : 0;
         finoraCountUpPrev[key] = target;
         if (reduced || from === target || typeof requestAnimationFrame !== 'function') {
-          el.textContent = `${prefix}${formatCurrency(target)}`;
+          el.textContent = finoraCountUpText(format, prefix, target);
           return;
         }
         el.classList.add('finora-counting');
@@ -2975,9 +2984,9 @@
         const tick = (now) => {
           const t = Math.min(1, (now - start) / duration);
           const eased = 1 - Math.pow(1 - t, 4);
-          el.textContent = `${prefix}${formatCurrency(from + (target - from) * eased)}`;
+          el.textContent = finoraCountUpText(format, prefix, from + (target - from) * eased);
           if (t < 1 && el.isConnected) requestAnimationFrame(tick);
-          else { el.textContent = `${prefix}${formatCurrency(target)}`; el.classList.remove('finora-counting'); }
+          else { el.textContent = finoraCountUpText(format, prefix, target); el.classList.remove('finora-counting'); }
         };
         requestAnimationFrame(tick);
       });
@@ -3945,6 +3954,13 @@
     function switchTab(tabId) {
       if (appState.activeTab === tabId) return;
       if (tabId === 'accounts') finoraDonutAnimate = true;
+      if (['summary', 'categories', 'goals'].includes(tabId)) {
+        finoraBarsAnimate = true;
+        // Números incrementando al entrar, junto con el llenado de barras.
+        Object.keys(finoraCountUpPrev).forEach(k => {
+          if (/^(summary|catBudget|goal)/.test(k)) delete finoraCountUpPrev[k];
+        });
+      }
       appState.activeTab = tabId;
       saveState(true);
       finoraViewEnterPending = true;
@@ -4554,6 +4570,10 @@
 
     let finoraDonutSelected = '';
     let finoraDonutAnimate = true;
+    // Llenado de barras (Resumen/Categorías/Metas): solo al entrar a la
+    // pestaña; renderMainView lo apaga tras pintar para que seleccionar
+    // periodo, mes o categoría no reinicie las barras desde cero.
+    let finoraBarsAnimate = true;
     function selectDonutItem(key) { finoraDonutSelected = finoraDonutSelected === key ? '' : key; renderMainView(); }
     function setDonutMode(mode) {
       finoraDonutSelected = '';
@@ -4868,7 +4888,7 @@
 
         ${filtered.length === 0 ? finoraEmptyStateHtml('Sin categorías aquí', 'Crea tu primera categoría para ordenar tus movimientos y ver en el Resumen en qué se va tu dinero.', 'Crear categoría', 'openCategoryModal()') : ''}
         <div class="finora-categories-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          ${filtered.map(cat => {
+          ${filtered.map((cat, catIdx) => {
             const b = cat.type === 'expense' ? finoraBudgetStatus(cat.id, appState.selectedYear, appState.selectedMonth) : null;
             const barColor = b?.level === 'over' ? '#EF4444' : b?.level === 'warn' ? '#F59E0B' : (cat.color || '#22C55E');
             return `
@@ -4883,15 +4903,15 @@
               ${b ? `<div class="space-y-1">
                 <div class="flex items-center gap-1.5 text-[10px]">
                   <span class="text-zinc-400 shrink-0">Presupuesto ${MONTH_NAMES_SHORT[appState.selectedMonth]}:</span>
-                  <b class="${b.level === 'over' ? 'text-coralAccent' : b.level === 'warn' ? 'text-amber-400' : 'text-zinc-200'}">${formatCurrency(b.spent)}</b>
+                  <b class="${b.level === 'over' ? 'text-coralAccent' : b.level === 'warn' ? 'text-amber-400' : 'text-zinc-200'}">${finoraCountUpHtml('catBudget-' + cat.id, b.spent)}</b>
                   <span class="text-zinc-500">de</span>
                   <input type="number" min="0" step="1" inputmode="decimal" value="${b.limit || ''}" placeholder="Sin límite"
                     onclick="event.stopPropagation()" onchange="setCategoryBudget('${cat.id}', this.value)"
                     class="glass-input w-[84px] px-2 py-1 rounded-lg text-[11px] font-bold" />
                   ${b.limit > 0 ? `<span class="font-extrabold ${b.level === 'over' ? 'text-coralAccent' : b.level === 'warn' ? 'text-amber-400' : 'text-zinc-400'}">${b.pct}%${b.level === 'over' ? ' · ¡te pasaste!' : b.level === 'warn' ? ' · casi al límite' : ''}</span>` : ''}
                 </div>
-                ${b.limit > 0 ? `<div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div data-finora-progress class="h-full rounded-full" style="width:${Math.min(100, b.pct)}%; background:${barColor}"></div></div>
-                <div class="text-[10px] font-bold ${b.level === 'over' ? 'text-coralAccent' : 'text-zinc-400'}">${b.spent <= b.limit ? `Te quedan ${formatCurrency(b.limit - b.spent)}` : `Te pasaste por ${formatCurrency(b.spent - b.limit)}`}</div>` : ''}
+                ${b.limit > 0 ? `<div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"><div data-finora-progress class="h-full rounded-full${finoraBarsAnimate ? ' finora-bar-anim' : ''}" style="width:${Math.min(100, b.pct)}%; --bar-w:${Math.min(100, b.pct)}%; --bar-delay:${(0.08 + Math.min(catIdx, 10) * 0.06).toFixed(2)}s; background:${barColor}"></div></div>
+                <div class="text-[10px] font-bold ${b.level === 'over' ? 'text-coralAccent' : 'text-zinc-400'}">${b.spent <= b.limit ? `Te quedan ${finoraCountUpHtml('catBudgetLeft-' + cat.id, b.limit - b.spent)}` : `Te pasaste por ${finoraCountUpHtml('catBudgetLeft-' + cat.id, b.spent - b.limit)}`}</div>` : ''}
               </div>` : ''}
             </div>`;
           }).join('')}
@@ -4902,7 +4922,7 @@
     function renderGoalsView() {
       const goalsHtml = appState.goals.length === 0
         ? finoraEmptyStateHtml('Aún no tienes metas', 'Aparta dinero con un objetivo: fondo de emergencia, un viaje, un gusto. FINORA lleva tu progreso y tus abonos.', 'Crear mi primera meta', 'openGoalModal()')
-        : appState.goals.map(g => {
+        : appState.goals.map((g, goalIdx) => {
             const calc = calculateGoalDailyCompounding(g);
             return `
               <div class="glass-card rounded-3xl p-4 space-y-3">
@@ -4915,7 +4935,7 @@
                         ${calc.annualRate > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emeraldAccent/15 border border-emeraldAccent/30 text-[9px] font-extrabold text-emeraldAccent shrink-0">${calc.annualRate}% anual</span>` : ''}
                       </div>
                       <div class="text-[11px] text-zinc-400 mt-0.5">
-                        Saldo actual: <b class="text-white">${formatCurrency(calc.currentBalance)}</b> de ${formatCurrency(calc.target)}
+                        Saldo actual: <b class="text-white">${finoraCountUpHtml('goalBalance-' + g.id, calc.currentBalance)}</b> de ${formatCurrency(calc.target)}
                       </div>
                     </div>
                   </div>
@@ -4953,11 +4973,11 @@
 
                 <div class="space-y-1">
                   <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div data-finora-progress class="h-full rounded-full" style="width:${calc.pct}%; background:${g.color || '#A855F7'}"></div>
+                    <div data-finora-progress class="h-full rounded-full${finoraBarsAnimate ? ' finora-bar-anim' : ''}" style="width:${calc.pct}%; --bar-w:${calc.pct}%; --bar-delay:${(0.08 + Math.min(goalIdx, 10) * 0.07).toFixed(2)}s; background:${g.color || '#A855F7'}"></div>
                   </div>
                   <div class="flex items-center justify-between text-[10px] font-bold text-zinc-400">
-                    <span>Capital aportado: ${formatCurrency(calc.principal)}</span>
-                    <span>${calc.pct}% completado</span>
+                    <span>Capital aportado: ${finoraCountUpHtml('goalPrincipal-' + g.id, calc.principal)}</span>
+                    <span>${finoraCountUpHtml('goalPct-' + g.id, calc.pct, '', 'pct')} completado</span>
                   </div>
                 </div>
               </div>
@@ -5244,8 +5264,8 @@
                       <span class="text-xs font-extrabold text-white">Semana ${w.wNum}</span>
                       <span class="text-[9px] font-bold text-zinc-400">Días ${w.sDay}-${w.eDay}</span>
                     </div>
-                    <div class="text-[10px] font-bold text-emeraldAccent truncate">+${formatCurrency(w.wInc)}</div>
-                    <div class="text-[10px] font-bold text-coralAccent truncate">-${formatCurrency(w.wExp)}</div>
+                    <div class="text-[10px] font-bold text-emeraldAccent truncate">${finoraCountUpHtml('summaryWeekInc-' + w.wNum, w.wInc, '+')}</div>
+                    <div class="text-[10px] font-bold text-coralAccent truncate">${finoraCountUpHtml('summaryWeekExp-' + w.wNum, -w.wExp)}</div>
                   </button>
                 `;
               }).join('')}
@@ -5272,7 +5292,7 @@
       const totalExpCat = Object.values(catTotals).reduce((a, b) => a + b, 0);
       const catBreakdownHtml = Object.keys(catTotals).length === 0
         ? `<p class="text-xs text-zinc-400">No hay gastos registrados en este periodo.</p>`
-        : Object.entries(catTotals).filter(([,v])=>v>0).sort((a, b) => b[1] - a[1]).map(([cId, val]) => {
+        : Object.entries(catTotals).filter(([,v])=>v>0).sort((a, b) => b[1] - a[1]).map(([cId, val], catIdx) => {
             const cat = appState.categories.find(c => c.id === cId) || { name: 'Otros', color: '#EF4444', icon: 'tag' };
             const pct = totalExpCat > 0 ? Math.round((val / totalExpCat) * 100) : 0;
             return `
@@ -5282,10 +5302,10 @@
                     ${renderBadgeVisual(cat, 'w-7 h-7', 'w-3.5 h-3.5')}
                     <span class="font-bold text-white truncate">${escapeHTML(cat.name)}</span>
                   </div>
-                  <span class="font-extrabold text-coralAccent shrink-0">${formatCurrency(val)} (${pct}%)</span>
+                  <span class="font-extrabold text-coralAccent shrink-0">${finoraCountUpHtml('summaryCat-' + cId, val)} (${finoraCountUpHtml('summaryCatPct-' + cId, pct, '', 'pct')})</span>
                 </div>
                 <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div data-finora-progress data-finora-flip-width="cat-${escapeHTML(String(cId))}" class="h-full rounded-full" style="width:${pct}%; background:${cat.color || '#EF4444'}"></div>
+                  <div data-finora-progress data-finora-flip-width="cat-${escapeHTML(String(cId))}" class="h-full rounded-full${finoraBarsAnimate ? ' finora-bar-anim' : ''}" style="width:${pct}%; --bar-w:${pct}%; --bar-delay:${(0.15 + Math.min(catIdx, 10) * 0.06).toFixed(2)}s; background:${cat.color || '#EF4444'}"></div>
                 </div>
               </div>
             `;
@@ -5357,8 +5377,8 @@
                 <button type="button" onclick="selectSummaryChartMonth(${b.idx})"
                   class="finora-soft-select flex flex-col items-center gap-1.5 h-full justify-end rounded-xl py-1 cursor-pointer focus:outline-none ${isSelected ? 'bg-white/10 ring-1 ring-electricBlue/70 brightness-125 shadow-lg shadow-electricBlue/20' : isDimmed ? 'opacity-30 hover:opacity-60' : 'hover:bg-white/5'}">
                   <div class="w-full flex items-end justify-center gap-0.5 h-28">
-                    <div data-finora-flip-height="month-inc-${b.idx}" class="w-1.5 sm:w-2 rounded-full bg-emeraldAccent ${isSelected ? 'shadow-[0_0_10px_rgba(34,197,94,0.8)]' : ''}" style="height:${incH}%"></div>
-                    <div data-finora-flip-height="month-exp-${b.idx}" class="w-1.5 sm:w-2 rounded-full bg-coralAccent ${isSelected ? 'shadow-[0_0_10px_rgba(239,68,68,0.8)]' : ''}" style="height:${expH}%"></div>
+                    <div data-finora-flip-height="month-inc-${b.idx}" class="w-1.5 sm:w-2 rounded-full bg-emeraldAccent ${finoraBarsAnimate ? 'finora-bar-anim-v' : ''} ${isSelected ? 'shadow-[0_0_10px_rgba(34,197,94,0.8)]' : ''}" style="height:${incH}%; --bar-h:${incH}%; --bar-delay:${(0.08 + b.idx * 0.045).toFixed(3)}s"></div>
+                    <div data-finora-flip-height="month-exp-${b.idx}" class="w-1.5 sm:w-2 rounded-full bg-coralAccent ${finoraBarsAnimate ? 'finora-bar-anim-v' : ''} ${isSelected ? 'shadow-[0_0_10px_rgba(239,68,68,0.8)]' : ''}" style="height:${expH}%; --bar-h:${expH}%; --bar-delay:${(0.11 + b.idx * 0.045).toFixed(3)}s"></div>
                   </div>
                   <span class="text-[9px] font-extrabold ${isSelected ? 'text-electricBlue' : 'text-zinc-400'}">${b.label}</span>
                 </button>
@@ -6474,6 +6494,7 @@
       else if (appState.activeTab === 'summary') main.innerHTML = demoBanner + renderSummaryView();
       else if (appState.activeTab === 'categories') main.innerHTML = demoBanner + renderCategoriesView();
       else if (appState.activeTab === 'goals') main.innerHTML = demoBanner + renderGoalsView();
+      finoraBarsAnimate = false;
       window.lucide?.createIcons({ nodes: [main] });
       main.querySelectorAll('[data-finora-preserve-scroll]').forEach((el, i) => { if (prevHorizontal[i]) el.scrollLeft = prevHorizontal[i]; });
       let flip = false;

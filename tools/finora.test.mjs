@@ -128,7 +128,7 @@ function makeWorld() {
     console, Date, Math, JSON, setTimeout, Uint8Array, TextEncoder, atob, URL, URLSearchParams, crypto: globalThis.crypto,
     todayObj: new Date(2026, 11, 22), navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux', maxTouchPoints: 5 },
     FINORA_ONBOARDING_KEY: 'finora_onboarding_v1', FINORA_TUTORIALS_KEY: 'finora_tutorials_v2', FINORA_DEVICE_KEY: 'finora_device_id_v1',
-    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.3.1', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
+    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.3.3', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
     FINORA_DEFAULT_CATEGORY_IDS: ['cat-nomina','cat-super','cat-comida','cat-hogar','cat-transporte','cat-tarjetas'], Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
@@ -2720,7 +2720,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.3\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.3';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2733,7 +2733,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.3\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.3';/);
 });
 
 
@@ -2764,5 +2764,28 @@ test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', ()
   const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
   assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
   assert.doesNotMatch(html, /finora-yield-card glass-card/);
-  assert.match(html, /const FINORA_VERSION = '2\.3\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.3';/);
+});
+
+test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categorías y Metas', () => {
+  // Llenado horizontal y vertical suave, escalonado, solo al entrar a la pestaña
+  assert.match(html, /\.finora-bar-anim\{animation:finoraBarGrow \.9s/);
+  assert.match(html, /\.finora-bar-anim-v\{animation:finoraBarGrowV \.9s/);
+  assert.match(html, /@keyframes finoraBarGrowV\{from\{height:0\}to\{height:var\(--bar-h\)\}\}/);
+  assert.match(html, /if \(\['summary', 'categories', 'goals'\]\.includes\(tabId\)\) \{\s*finoraBarsAnimate = true;/);
+  assert.match(html, /finoraBarsAnimate = false;/);
+  // Resumen: barras mensuales verticales + gastos por categoría
+  assert.match(html, /month-inc-\$\{b\.idx\}" class="[^"]*finora-bar-anim-v/);
+  assert.match(html, /month-exp-\$\{b\.idx\}" class="[^"]*finora-bar-anim-v/);
+  assert.match(html, /data-finora-flip-width="cat-[^"]*" class="h-full rounded-full\$\{finoraBarsAnimate \? ' finora-bar-anim' : ''\}"/);
+  // Categorías: barra de presupuesto; Metas: barra de progreso
+  assert.match(html, /--bar-delay:\$\{\(0\.08 \+ Math\.min\(catIdx, 10\)/);
+  assert.match(html, /--bar-delay:\$\{\(0\.08 \+ Math\.min\(goalIdx, 10\)/);
+  // Números incrementando como en Cuentas
+  assert.match(html, /finoraCountUpHtml\('summaryCat-' \+ cId, val\)/);
+  assert.match(html, /finoraCountUpHtml\('catBudget-' \+ cat\.id, b\.spent\)/);
+  assert.match(html, /finoraCountUpHtml\('goalBalance-' \+ g\.id, calc\.currentBalance\)/);
+  assert.match(html, /finoraCountUpHtml\('goalPct-' \+ g\.id, calc\.pct, '', 'pct'\)/);
+  assert.match(html, /delete finoraCountUpPrev\[k\]/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.3';/);
 });
