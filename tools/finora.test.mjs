@@ -401,7 +401,7 @@ test('accesibilidad: foco visible, aria en iconos, sin overflow-x', () => {
   assert.match(html, /html\.light-theme #finora-tour-card/);
   // Fondo personalizado: sin opacidad reducida en claro, igual que en oscuro
   assert.doesNotMatch(html, /html\.light-theme #custom-bg-layer \{ opacity:/);
-  assert.match(html, /html\.light-theme \.glass-card \{\s*\n\s*background: rgba\(255, 255, 255, 0\.84\)/);
+  assert.match(html, /html\.light-theme \.glass-card \{\s*\n\s*background: rgba\(255, 255, 255, 0\.72\)/);
 });
 
 
@@ -2135,4 +2135,11 @@ test('Rendimientos compacto: explicación tras barrita Detalles desplegable', ()
   const ex = html.match(/Object\.assign\(window, \{([\s\S]*?)\n {4}\}\);/)?.[1] || '';
   assert.match(ex, /^\s*toggleFinoraYieldDetails,?\s*$/m);
   assert.match(html, /barrita Detalles para desplegarla solo si quieres verla/);
+});
+
+test('Tarjetas transparentes y fondo vivo sin perder legibilidad', () => {
+  assert.match(html, /\.glass-card \{\s*\n\s*background: rgba\(18, 20, 29, 0\.38\);\s*\n\s*backdrop-filter: blur\(10px\) saturate\(1\.25\)/);
+  assert.match(html, /\.glass-card \.glass-card \{ background: rgba\(18, 20, 29, 0\.26\); \}/);
+  assert.match(html, /none: \{ filter: 'none', transform: 'scale\(1\)', opacity: '0\.60' \}/);
+  assert.doesNotMatch(html, /background: rgba\(18, 20, 29, 0\.56\)/);
 });

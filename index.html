@@ -90,19 +90,22 @@
       color: #0F172A;
     }
     .glass-card {
-      background: rgba(18, 20, 29, 0.56);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      background: rgba(18, 20, 29, 0.38);
+      backdrop-filter: blur(10px) saturate(1.25);
+      -webkit-backdrop-filter: blur(10px) saturate(1.25);
       border: 1px solid rgba(255, 255, 255, 0.11);
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
     }
     html.light-theme .glass-card {
-      background: rgba(255, 255, 255, 0.84);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(10px) saturate(1.2);
+      -webkit-backdrop-filter: blur(10px) saturate(1.2);
       border: 1px solid rgba(15, 23, 42, 0.1);
       box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
     }
+    /* Tarjeta dentro de tarjeta: capa más ligera para no sumar opacidad y tapar el fondo */
+    .glass-card .glass-card { background: rgba(18, 20, 29, 0.26); }
+    html.light-theme .glass-card .glass-card { background: rgba(255, 255, 255, 0.55); }
     .modal-sheet {
       background: linear-gradient(180deg, rgba(24, 27, 39, 0.88) 0%, rgba(13, 15, 22, 0.92) 100%);
       backdrop-filter: blur(20px);
@@ -270,7 +273,7 @@
 <body class="pb-28 select-none">
 
   <!-- Capa de fondo personalizado opcional -->
-  <div id="custom-bg-layer" class="fixed inset-0 -z-10 bg-cover bg-center opacity-45 pointer-events-none hidden"></div>
+  <div id="custom-bg-layer" class="fixed inset-0 -z-10 bg-cover bg-center opacity-60 pointer-events-none hidden"></div>
 
   <!-- Toast de notificaciones -->
   <div id="toast-container" aria-live="polite" class="fixed top-4 left-1/2 -translate-x-1/2 z-[90] flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
@@ -2509,10 +2512,10 @@
       if (bgLayer) {
         if (bgSrc) {
           const bloomMap = {
-            none: { filter: 'none', transform: 'scale(1)', opacity: '0.45' },
-            soft: { filter: 'blur(6px) brightness(1.08) saturate(1.15)', transform: 'scale(1.04)', opacity: '0.48' },
-            medium: { filter: 'blur(14px) brightness(1.16) saturate(1.28)', transform: 'scale(1.08)', opacity: '0.52' },
-            intense: { filter: 'blur(24px) brightness(1.24) saturate(1.4)', transform: 'scale(1.14)', opacity: '0.56' }
+            none: { filter: 'none', transform: 'scale(1)', opacity: '0.60' },
+            soft: { filter: 'blur(6px) brightness(1.08) saturate(1.15)', transform: 'scale(1.04)', opacity: '0.62' },
+            medium: { filter: 'blur(14px) brightness(1.16) saturate(1.28)', transform: 'scale(1.08)', opacity: '0.66' },
+            intense: { filter: 'blur(24px) brightness(1.24) saturate(1.4)', transform: 'scale(1.14)', opacity: '0.70' }
           };
           const bloomCfg = bloomMap[appState.bgBloomMode || 'none'] || bloomMap.none;
           bgLayer.style.backgroundImage = `url("${String(bgSrc).replace(/"/g, '%22')}")`;
