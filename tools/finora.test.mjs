@@ -2233,3 +2233,31 @@ test('Iconos neón rellenos: degradado vivo, icono blanco, claro y oscuro', () =
   assert.match(html, /\.finora-neon-badge svg \{ stroke: #FFFFFF; stroke-width: 2\.4; \}/);
   assert.doesNotMatch(html, /background:\$\{color\}22/);
 });
+
+
+test('Diseño PC automático: menú lateral y columnas sin cambiar Android', () => {
+  // Solo pantallas anchas con mouse; el celular conserva barra inferior y 1 columna
+  assert.match(html, /@media \(min-width: 1024px\) and \(any-hover: hover\) and \(any-pointer: fine\)/);
+  assert.match(html, /#app-header, #main-content \{[\s\S]*?width: min\(1440px, calc\(100% - 148px\)\);[\s\S]*?margin-left: 124px;/);
+  assert.match(html, /#bottom-nav \{[\s\S]*?top: 0; bottom: 0; right: auto; width: 104px;/);
+  assert.match(html, /#bottom-nav > div \{[^}]*flex-direction: column;/);
+  assert.match(html, /@media \(max-width: 1023px\), \(\(hover: none\) and \(pointer: coarse\)\) \{[\s\S]*?\.nav-btn:not\(\[aria-current="page"\]\) \.finora-nav-label \{ display: none; \}/);
+  // Columnas por pestaña
+  assert.match(html, /main\.dataset\.activeTab = appState\.activeTab;/);
+  assert.match(html, /\[data-active-tab="accounts"\] \.finora-accounts-overview \{ grid-column: span 7;/);
+  assert.match(html, /\[data-active-tab="accounts"\] \.finora-debit-section,[\s\S]*?\.finora-credit-section \{ grid-column: span 6; \}/);
+  assert.match(html, /\[data-active-tab="summary"\] \.finora-summary-chart \{ grid-column: span 7; \}/);
+  assert.match(html, /\.finora-weeks-list \{ display: grid; grid-template-columns: repeat\(2,/);
+  assert.match(html, /\.finora-categories-grid \{ grid-template-columns: repeat\(3,/);
+  assert.match(html, /\.finora-goals-list \{ display: grid; grid-template-columns: repeat\(2,/);
+  assert.match(html, /\.finora-calendar-day, #main-content \.finora-calendar-empty-day \{ min-height: 116px;/);
+  assert.match(html, /id="finora-fab"/);
+  assert.match(html, /#modal-box \{ max-width: 780px;/);
+  // Tutorial corto de PC
+  const w = makeWorld();
+  const steps = w.FINORA_TUTORIALS.flatMap(t2 => t2.steps);
+  const pc = steps.find(s2 => s2.title === 'FINORA en PC');
+  assert.ok(pc, 'tutorial PC');
+  assert.match(pc.text, /menú a la izquierda y columnas\. En tu celular queda igual\./);
+  assert.ok(steps.length >= 85 && steps.length <= 90, 'sin pasos de más');
+});
