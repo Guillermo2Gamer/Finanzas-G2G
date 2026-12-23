@@ -107,6 +107,7 @@ const FUNCTIONS = [
   'normalizeNotifText', 'notifTitleMentionsCard', 'finoraShortDateEs', 'finoraScheduledCardPaymentsToMark', 'finoraApplyTransfer',
   'finoraAccountMovementBadge', 'finoraAccountMovementsHtml', 'finoraTransferOverlayHtml', 'toggleOccurrenceConfirmation',
   'finoraSafeId', 'finoraSafeColor', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
+  'finoraMsiPlan', 'finoraMsiPayments', 'finoraMsiProgress', 'finoraCreateMsiPurchase', 'finoraRemoveMsiPurchase', 'finoraUpdateMsiPurchase', 'finoraMsiPreviewHtml', 'finoraMsiPurchasesHtml', 'finoraMsiMonthsFromForm',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
@@ -130,7 +131,7 @@ function makeWorld() {
     getTodayStr: () => '2026-12-22',
     calculateAccumulatedUntil: () => ({ monthIncome: 1000, monthExpense: 400, monthNet: 600 }),
     aiChatHistory: [], pendingAIAction: null,
-    modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false,
+    modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false, modalTxMsiEnabled: false,
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
     finoraFiltersOpen: false, finoraOpenWeeks: null, finoraOpenWeeksTouched: new Set(),
     finoraAccountMovementsExpanded: false,
@@ -154,6 +155,7 @@ function makeWorld() {
     renderAll: () => { sandbox.__rendered = true; },
     renderMainView: () => {},
     finoraIsDemoActive: () => false,
+    finoraCreateSnapshot: () => ({ id: 'snap-test' }),
     GoogleAuthProvider: class {},
     signInWithPopup: async () => {},
     appState: {
@@ -171,7 +173,7 @@ function makeWorld() {
         { id: 'tarjetas', name: 'Pago de Tarjetas', type: 'expense' },
         { id: 'efectivo', name: 'Efectivo', type: 'income' },
       ],
-      transactions: [], accountMovements: [], confirmedOccurrences: {}, categoryBudgets: {},
+      transactions: [], accountMovements: [], msiPurchases: [], confirmedOccurrences: {}, categoryBudgets: {},
     },
     __fields: fields, __toasts: toasts,
   };
@@ -1397,4 +1399,146 @@ test('tutorial Cuentas explica movimientos de cuentas y pago sin doble', () => {
   assert.match(text, /No aparece en el Calendario y no cuenta como gasto ni ingreso/);
   assert.match(text, /lo marca pagado automáticamente, sin descontar doble/);
   assert.match(text, /desde el Calendario, no se crea otro movimiento/);
+});
+
+// --- Compras MSI automáticas dentro de Gasto ---
+function msiWorld() {
+  const w = makeWorld();
+  w.appState.creditCards[0].cutDay = 3;
+  w.appState.creditCards[0].payDay = 13;
+  w.appState.msiPurchases = [];
+  return w;
+}
+
+test('MSI plan: mensualidad, última ajusta redondeo y fechas por corte/pago', () => {
+  const w = msiWorld();
+  const card = w.appState.creditCards[0];
+  // Compra 22 dic, corte día 3: entra al corte del 3 ene, primer pago 13 ene.
+  const plan = w.finoraMsiPlan(10000, 12, '2026-12-22', card);
+  assert.equal(plan.monthly, 833.33);
+  assert.equal(plan.last, 833.37);
+  assert.equal(Math.round(plan.amounts.reduce((a, b) => a + b, 0) * 100) / 100, 10000);
+  assert.equal(plan.dates[0], '2027-01-13');
+  assert.equal(plan.dates[11], '2027-12-13');
+  // Compra antes del corte: mismo ciclo.
+  const plan2 = w.finoraMsiPlan(1200, 3, '2026-12-02', card);
+  assert.equal(plan2.dates[0], '2026-12-13');
+  // Pago día menor que corte: paga el mes siguiente al corte.
+  const plan3 = w.finoraMsiPlan(1200, 3, '2026-12-10', { cutDay: 24, payDay: 1 });
+  assert.equal(plan3.dates[0], '2027-01-01');
+  assert.equal(w.finoraMsiPlan(100, 0, '2026-12-22', card), null);
+  assert.equal(w.finoraMsiPlan(100, 61, '2026-12-22', card), null);
+});
+
+test('MSI crear desde Gasto: total suma una vez al usado y crea pagos programados', () => {
+  const w = msiWorld();
+  w.sandbox.modalTxMsiEnabled = true;
+  setForm(w, { ...baseForm, 'tx-title': 'Celular Mercado Libre', 'tx-amount': '12000',
+    'tx-account': 'credit:nu', 'tx-msi-months': '12', 'tx-msi-months-custom': '',
+    'tx-msi-pay-from': 'mp' });
+  w.saveTransactionForm(ev, null);
+  assert.equal(w.appState.msiPurchases.length, 1);
+  assert.equal(w.appState.creditCards[0].used, 12200); // 200 + 12000 una sola vez
+  assert.equal(w.appState.debitAccounts[0].balance, 1000); // débito intacto al crear
+  const payments = w.finoraMsiPayments(w.appState.msiPurchases[0].id);
+  assert.equal(payments.length, 12);
+  assert.equal(payments[0].amount, 1000);
+  assert.equal(payments[0].date, '2027-01-13');
+  assert.match(payments[0].title, /Pago tarjeta Nu · MSI Celular Mercado Libre \(1\/12\)/);
+  assert.equal(w.getMonthOccurrences(2027, 0).filter(o => o.msiPurchaseId).length, 1);
+});
+
+test('MSI otro plazo y vista previa con fechas', () => {
+  const w = msiWorld();
+  const r = w.finoraCreateMsiPurchase({ title: 'Laptop', total: 15000, months: 15,
+    cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' });
+  assert.equal(r.ok, true);
+  assert.equal(r.plan.monthly, 1000);
+  const html2 = w.finoraMsiPreviewHtml(15000, 15, '2026-12-22', w.appState.creditCards[0]);
+  assert.match(html2, /15 pagos de/);
+  assert.match(html2, /corte día 3, pago día 13/);
+  assert.match(html2, /suma una sola vez al usado/);
+});
+
+test('MSI marcar mensualidad pagada baja débito y deuda sin doble', () => {
+  const w = msiWorld();
+  const r = w.finoraCreateMsiPurchase({ title: 'Celular', total: 12000, months: 12,
+    cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' });
+  const first = w.finoraMsiPayments(r.purchase.id)[0];
+  w.toggleOccurrenceConfirmation(first.id, first.date);
+  assert.equal(w.appState.debitAccounts[0].balance, 0);      // 1000-1000
+  assert.equal(w.appState.creditCards[0].used, 11200);       // 12200-1000, sin resumar total
+  const prog = w.finoraMsiProgress(r.purchase);
+  assert.equal(prog.paidCount, 1);
+  assert.equal(prog.remaining, 11000);
+  assert.equal(prog.remainingCount, 11);
+  assert.match(w.finoraMsiPurchasesHtml(), /Compras a meses \(MSI\)/);
+  assert.match(w.finoraMsiPurchasesHtml(), /Pagadas 1 de 12/);
+  assert.match(w.finoraMsiPurchasesHtml(), /Faltan/);
+  // Desmarcar revierte ambos lados.
+  w.toggleOccurrenceConfirmation(first.id, first.date);
+  assert.equal(w.appState.debitAccounts[0].balance, 1000);
+  assert.equal(w.appState.creditCards[0].used, 12200);
+});
+
+test('MSI pagar desde Transferir marca la mensualidad sin descontar doble', () => {
+  const w = msiWorld();
+  w.appState.debitAccounts[0].balance = 5000;
+  const r = w.finoraCreateMsiPurchase({ title: 'Celular', total: 12000, months: 12,
+    cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' });
+  const pay = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 1000 });
+  assert.equal(pay.ok, true);
+  assert.equal(pay.linked.length, 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 4000);
+  assert.equal(w.appState.creditCards[0].used, 11200);
+  assert.equal(w.finoraMsiProgress(r.purchase).paidCount, 1);
+});
+
+test('MSI editar recalcula conservando pagadas; cancelar revierte todo', () => {
+  const w = msiWorld();
+  w.appState.debitAccounts[0].balance = 5000;
+  const r = w.finoraCreateMsiPurchase({ title: 'Celular', total: 12000, months: 12,
+    cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' });
+  const first = w.finoraMsiPayments(r.purchase.id)[0];
+  w.toggleOccurrenceConfirmation(first.id, first.date);
+  const upd = w.finoraUpdateMsiPurchase(r.purchase.id, { title: 'Celular', total: 6000, months: 6,
+    cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' });
+  assert.equal(upd.ok, true);
+  assert.equal(w.appState.msiPurchases.length, 1);
+  assert.equal(w.finoraMsiPayments(r.purchase.id).length, 6);
+  assert.equal(w.finoraMsiProgress(w.appState.msiPurchases[0]).paidCount, 1);
+  assert.equal(w.appState.creditCards[0].used, 200 + 6000 - 1000);
+  assert.equal(w.appState.debitAccounts[0].balance, 4000);
+  const removed = w.finoraRemoveMsiPurchase(r.purchase.id);
+  assert.equal(removed.ok, true);
+  assert.equal(w.appState.msiPurchases.length, 0);
+  assert.equal(w.appState.transactions.filter(t => t.msiPurchaseId).length, 0);
+  assert.equal(w.appState.creditCards[0].used, 200);
+  assert.equal(w.appState.debitAccounts[0].balance, 5000);
+});
+
+test('MSI saneado al importar/sincronizar y tutorial MSI', () => {
+  const w = msiWorld();
+  const data = w.finoraSanitizeCollections({
+    debitAccounts: [], creditCards: [], categories: [], goals: [], reminders: [],
+    transactions: [{ id: 'p1', title: 'Pago MSI', amount: 100, type: 'expense', date: '2027-01-13',
+      accountType: 'debit', accountId: 'mp', categoryId: 'tarjetas', frequency: 'once',
+      msiPurchaseId: 'msi-1', msiCardId: 'nu', msiIndex: 1, msiMonths: 12 }],
+    msiPurchases: [
+      { id: 'msi-1', title: 'Celular', total: 1200, months: 12, monthly: 100, cardId: 'nu',
+        categoryId: 'comida', payFromAccountId: 'mp', purchaseDate: '2026-12-22' },
+      { id: 'bad', title: 'X', total: -5, months: 12, purchaseDate: '2026-12-22' },
+      { id: 'bad2', title: 'X', total: 100, months: 99, purchaseDate: '2026-12-22' },
+    ],
+  });
+  assert.equal(data.msiPurchases.length, 1);
+  assert.equal(data.transactions[0].msiPurchaseId, 'msi-1');
+  const cal = w.FINORA_TUTORIALS.find(t => t.id === 'calendar');
+  const text = cal.steps.map(s2 => `${s2.title} ${s2.text}`).join(' ');
+  assert.match(text, /Compra a meses sin intereses \(MSI\)/);
+  assert.match(text, /3, 6, 9, 12, 18, 24 u otro/);
+  assert.match(text, /suma el total una sola vez al usado/);
+  assert.match(text, /sin contar doble/);
+  assert.match(html, /toggleModalTxMsi,/);
+  assert.match(html, /openMsiPurchaseModal,/);
 });

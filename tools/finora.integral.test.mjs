@@ -122,7 +122,7 @@ function makeWorld() {
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
     TODAY_STR: '2026-12-22', todayObj: new Date(2026, 11, 22),
-    modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false,
+    modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false, modalTxMsiEnabled: false,
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
     finoraFiltersOpen: false,
     auth: null,
