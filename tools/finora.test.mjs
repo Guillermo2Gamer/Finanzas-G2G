@@ -105,7 +105,7 @@ const FUNCTIONS = [
   'finoraSafeDate','finoraIsRealOccurrence','finoraFirstOccurrenceOnOrAfter','saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse', 'finoraConfirmedDates',
   'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
   'normalizeNotifText', 'notifTitleMentionsCard', 'finoraShortDateEs', 'finoraScheduledCardPaymentsToMark', 'finoraApplyTransfer',
-  'finoraAccountMovementBadge', 'finoraAccountMovementsHtml', 'finoraTransferOverlayHtml', 'toggleOccurrenceConfirmation',
+  'finoraAccountMovementBadge', 'finoraAccountMovementsHtml', 'finoraTransferOverlayHtml', 'finoraShowTransferOverlay', 'executeTransfer', 'toggleOccurrenceConfirmation',
   'finoraSafeId', 'finoraSafeColor', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
   'finoraMsiPlan', 'finoraMsiPayments', 'finoraMsiProgress', 'finoraCreateMsiPurchase', 'finoraRemoveMsiPurchase', 'finoraUpdateMsiPurchase', 'finoraMsiPreviewHtml', 'finoraMsiPurchasesHtml', 'finoraMsiMonthsFromForm',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
@@ -118,7 +118,7 @@ const FUNCTIONS = [
 function makeWorld() {
   const fields = new Map();
   const field = (id) => {
-    if (!fields.has(id)) fields.set(id, { id, value: '', disabled: false, textContent: '', classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+    if (!fields.has(id)) fields.set(id, { id, value: '', disabled: false, textContent: '', remove() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
     return fields.get(id);
   };
   const toasts = [];
@@ -140,8 +140,15 @@ function makeWorld() {
     ORDINAL_LABELS: { '1': '1er' },
     renderBadgeVisual: () => '<span></span>',
     auth: null,
-    document: { getElementById: field, querySelectorAll: () => [] },
-    window: { confirm: () => true },
+    document: {
+      getElementById: (id) => sandbox.__appended.find(el => el.id === id) || field(id),
+      querySelectorAll: () => [],
+      createElement: () => ({ id: '', innerHTML: '', style: {}, removed: false,
+        setAttribute(k, v) { this[k] = v; }, remove() { this.removed = true; } }),
+      body: { appendChild: (el) => { sandbox.__appended.push(el); } },
+    },
+    __appended: [],
+    window: { confirm: () => true, lucide: { createIcons() {} }, matchMedia: () => ({ matches: true }) },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     showToast: (msg, tone) => toasts.push({ msg, tone }),
     fetch: async (url) => {
@@ -1371,6 +1378,25 @@ test('overlay transferencia: oscurece, De X a Y, flecha animada y palomita', () 
   assert.match(html, /position:fixed;inset:0;z-index:120;background:rgba\(0,0,0,\.82\)/);
   assert.match(html, /@keyframes finoraTransferArrow/);
   assert.match(html, /toggleFinoraAccountMovements,/);
+});
+
+test('regresión: Confirmar Operación $1 Mercado Pago→Despensa transfiere y muestra overlay', () => {
+  const w = makeWorld();
+  w.appState.debitAccounts[0].balance = 273.65; // Mercado Pago
+  w.appState.debitAccounts[2].balance = 0;      // Despensa
+  setForm(w, { 'btn-exec-transfer': '', 'tr-source': 'debit:mp', 'tr-dest': 'debit:des', 'tr-amount': '1' });
+  w.executeTransfer(ev); // antes tronaba: destId no definido, botón bloqueado y nada aparecía
+  assert.equal(w.appState.debitAccounts[0].balance, 272.65);
+  assert.equal(w.appState.debitAccounts[2].balance, 1);
+  assert.equal(w.appState.accountMovements.length, 1);
+  assert.equal(w.sandbox.__saved, 1);
+  assert.equal(w.sandbox.__closed, true);
+  const overlay = w.sandbox.__appended.find(el => el.id === 'finora-transfer-overlay');
+  assert.ok(overlay, 'debe aparecer el overlay de transferencia');
+  assert.match(overlay.style, /position:fixed;inset:0;z-index:120/);
+  assert.match(overlay.innerHTML, /Haciendo transferencia/);
+  assert.match(overlay.innerHTML, /Mercado Pago/);
+  assert.match(overlay.innerHTML, /Despensa/);
 });
 
 test('accountMovements saneados al importar/sincronizar (sin XSS ni montos inválidos)', () => {

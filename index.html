@@ -7036,14 +7036,21 @@
       }
 
       finoraCreateSnapshot('Antes de una transferencia o pago de tarjeta');
-      const result = finoraApplyTransfer({ sourceId: srcId, destType: dstType, destId, amount });
+      let result;
+      try {
+        result = finoraApplyTransfer({ sourceId: srcId, destType: dstType, destId: dstId, amount });
+      } catch (err) {
+        console.error('Error al transferir:', err);
+        if (btn) btn.disabled = false;
+        return showToast('No se pudo hacer la transferencia. Inténtalo otra vez.', 'error');
+      }
       if (!result.ok) {
         if (btn) btn.disabled = false;
         return showToast(result.error, 'error');
       }
       saveState();
       closeModal();
-      renderAll();
+      try { renderAll(); } catch (err) { console.error('Error al refrescar tras transferir:', err); }
       finoraShowTransferOverlay(result.source, result.dest, result.movement.amount, result.isCard, () => {
         const linkedNote = result.linked.length
           ? ` Pago programado de ${result.dest.name} marcado pagado, sin descontar doble.`
