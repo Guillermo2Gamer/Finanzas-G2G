@@ -106,7 +106,7 @@ const FUNCTIONS = [
   'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
   'normalizeNotifText', 'notifTitleMentionsCard', 'finoraShortDateEs', 'finoraScheduledCardPaymentsToMark', 'finoraApplyTransfer',
   'finoraAccountMovementBadge', 'finoraAccountMovementsHtml', 'finoraTransferOverlayHtml', 'finoraShowTransferOverlay', 'executeTransfer', 'toggleOccurrenceConfirmation',
-  'finoraSafeId', 'finoraSafeColor', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
+  'finoraSafeId', 'finoraSafeColor', 'finoraNeonBadgeStyle', 'renderBadgeVisual', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
   'finoraConfirmDialog', 'finoraResolveConfirm', 'toggleModalTxMsi', 'updateModalTxMsiUI', 'updateModalTxSplitUI', 'updateTxMsiPreview', 'onTxSplitAccountChange', 'finoraPayNextMsiInstallment', 'finoraMsiPlan', 'finoraMsiPayments', 'finoraMsiProgress', 'finoraCreateMsiPurchase', 'finoraRemoveMsiPurchase', 'finoraUpdateMsiPurchase', 'finoraMsiPreviewHtml', 'finoraMsiPurchasesHtml', 'finoraMsiMonthsFromForm', 'toggleFinoraMsiSection', 'toggleFinoraAccountMovementsSection', 'finoraMsiSectionAlert',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
@@ -2188,4 +2188,30 @@ test('Tutoriales cortos y simples: 1-2 frases por paso, sin perder funciones', (
   for (const topic of ['Pago dividido', 'Foto del ticket', 'MSI', 'Comisión (opcional)', 'Movimientos de cuentas',
     '¿Me alcanza?', 'Presupuesto', 'sin internet', 'campana', 'Asistente IA', 'Nube Activa', 'WhatsApp'])
     assert.ok(allText.includes(topic), `tutorial corto sin «${topic}»`);
+});
+
+test('Iconos neón rellenos: degradado vivo, icono blanco, claro y oscuro', () => {
+  const w = makeWorld();
+  // Categoría / movimiento (comida naranja) y cuenta (efectivo verde)
+  const comida = w.renderBadgeVisual({ color: '#F59E0B', icon: 'utensils' });
+  assert.match(comida, /finora-neon-badge/);
+  assert.match(comida, /background:linear-gradient\(135deg, #[0-9A-F]{6} 0%, #[0-9A-F]{6} 55%, #[0-9A-F]{6} 100%\)/);
+  assert.match(comida, /color:#FFFFFF/);
+  assert.match(comida, /box-shadow:0 4px 14px #[0-9A-F]{6}66/);
+  assert.doesNotMatch(comida, /#F59E0B22|color:#F59E0B;/);
+  const efectivo = w.renderBadgeVisual({ color: '#22C55E', icon: 'banknote' });
+  assert.match(efectivo, /#22C55E 55%/);
+  // Amarillo muy claro se oscurece para que el blanco se lea
+  const amarillo = w.finoraNeonBadgeStyle('#FACC15');
+  assert.doesNotMatch(amarillo, /#FACC15 55%/);
+  assert.match(amarillo, /color:#FFFFFF/);
+  // Color inválido cae al azul neón seguro, sin inyectar estilo
+  assert.match(w.finoraNeonBadgeStyle('red;evil'), /#2B7FFF 55%/);
+  // Emoji también relleno; imagen propia intacta
+  assert.match(w.renderBadgeVisual({ color: '#A855F7', customEmoji: '🎁' }), /finora-neon-badge[\s\S]*linear-gradient/);
+  assert.match(w.renderBadgeVisual({ color: '#A855F7', customImage: 'data:image/png;base64,AAA' }), /<img/);
+  // CSS: trazo blanco en ambos temas (sin regla solo-oscura)
+  assert.match(html, /\.finora-neon-badge \{ color: #FFFFFF !important; \}/);
+  assert.match(html, /\.finora-neon-badge svg \{ stroke: #FFFFFF; stroke-width: 2\.4; \}/);
+  assert.doesNotMatch(html, /background:\$\{color\}22/);
 });
