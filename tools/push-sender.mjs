@@ -429,7 +429,7 @@ async function main() {
       }
 
       if (!testMode && delivered > 0) {
-        for (const alert of dueAlerts) sentMap[pushKeyForAlert(alert)] = todayStr;
+        for (const alert of dueAlerts.slice(0, 5)) sentMap[pushKeyForAlert(alert)] = todayStr; // solo los visibles; el resto llega en la siguiente corrida
         await db.collection('pushState').doc(uid).set(
           { sent: sentMap, updatedAt: new Date().toISOString() }, { merge: true });
       }

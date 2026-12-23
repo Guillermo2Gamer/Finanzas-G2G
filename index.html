@@ -2072,8 +2072,9 @@
     }
     function finoraSanitizeCollections(data) {
       const num = (v, fb = 0) => Number.isFinite(Number(v)) ? Number(v) : fb;
-      const seen = new Set();
+      const seenByPrefix = {};
       const uniqId = (v, prefix, i) => {
+        const seen = seenByPrefix[prefix] || (seenByPrefix[prefix] = new Set());
         let id = finoraSafeId(v, `${prefix}-${i + 1}`);
         while (seen.has(id)) id = `${id}-x`;
         seen.add(id); return id;
@@ -2722,6 +2723,13 @@
         return;
       }
 
+      // Pago de tarjeta programado (no MSI): al confirmarlo baja débito Y
+      // deuda, igual que pagar desde Transferir. Sin esto se pagaba doble.
+      if (!tx.msiCardId && tx.type === 'expense' && tx.accountType !== 'credit' && finoraIsCardPaymentOcc(tx)) {
+        const card = [...appState.creditCards].sort((a,b)=>b.name.length-a.name.length)
+          .find(c => notifTitleMentionsCard(tx.title, c.name));
+        if (card) card.used = Math.round(((Number(card.used) || 0) - sign * amt) * 100) / 100;
+      }
       // Pago MSI: sale del débito y además baja la deuda de la tarjeta.
       // El total ya sumó al usado al crear la compra: no se suma otra vez.
       if (tx.msiCardId && tx.type === 'expense') {
@@ -3835,8 +3843,12 @@
       if (start < 0 || end <= start) return null;
       try {
         const data = JSON.parse(raw.slice(start, end + 1));
-        const amount = Math.round((parseFloat(String(data.amount ?? data.monto ?? '').replace(/[^0-9.]/g, '')) || 0) * 100) / 100;
-        const date = /^\d{4}-\d{2}-\d{2}$/.test(data.date || data.fecha || '') ? (data.date || data.fecha) : '';
+        let amtRaw = String(data.amount ?? data.monto ?? '').replace(/[^0-9.,]/g, '');
+        if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(amtRaw)) amtRaw = amtRaw.replace(/\./g, '').replace(',', '.');
+        else if (amtRaw.includes(',') && amtRaw.includes('.')) amtRaw = amtRaw.replace(/,/g, '');
+        else amtRaw = amtRaw.replace(',', '.');
+        const amount = Math.round((parseFloat(amtRaw) || 0) * 100) / 100;
+        const date = finoraSafeDate(data.date || data.fecha || '') || '';
         return {
           amount: amount > 0 ? amount : null,
           title: String(data.title || data.concepto || data.comercio || '').trim().slice(0, 60),
@@ -3981,7 +3993,7 @@
         for (let d = 1; d <= daysInMonth; d++) if (finoraWeekIndex(year, month, d) === w) weekDays.push(d);
         const weekOccs = occs.filter(o => finoraWeekIndex(year, month, o.day) === w);
         const wInc = weekOccs.filter(o => o.type === 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
-        const wExp = weekOccs.filter(o => o.type !== 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+        const wExp = weekOccs.filter(o => o.type !== 'income').reduce((sum, o) => sum + finoraExpenseForTotals(o), 0);
         const key = `${year}-${month}-${w}`;
         const isOpen = expandAll ? weekOccs.length > 0 : (finoraOpenWeeksTouched.has(`${year}-${month}`) ? finoraOpenWeeks.has(key) : w === defaultOpen);
         const range = `${weekDays[0]}–${weekDays[weekDays.length - 1]} ${MONTH_NAMES_SHORT[month].toLowerCase()}`;
@@ -3990,7 +4002,7 @@
           daysHtml = weekDays.map(d => {
             const dayOccs = weekOccs.filter(o => o.day === d);
             const dInc = dayOccs.filter(o => o.type === 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
-            const dExp = dayOccs.filter(o => o.type !== 'income').reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+            const dExp = dayOccs.filter(o => o.type !== 'income').reduce((sum, o) => sum + finoraExpenseForTotals(o), 0);
             const weekday = WEEKDAYS_FULL[new Date(year, month, d).getDay()];
             return `
               <div class="space-y-1.5">
@@ -6411,8 +6423,8 @@
       const dates = Object.keys(keys)
         .filter(k => k.startsWith(`${tx.id}::`) && keys[k])
         .map(k => k.slice(tx.id.length + 2));
-      if (!dates.length && tx.confirmed && !(`${tx.id}::${tx.date}` in keys)) dates.push(tx.date);
-      return dates;
+      if (tx.confirmed && !(`${tx.id}::${tx.date}` in keys) && !dates.includes(tx.date)) dates.push(tx.date);
+      return dates.filter(d => finoraSafeDate(d) && finoraIsRealOccurrence(tx, d));
     }
 
     function finoraIsRealOccurrence(tx, dateStr) {
@@ -6939,6 +6951,10 @@
       if (!card || !finoraMsiPlan(opts?.total, opts?.months, opts?.purchaseDate, card)) {
         return { ok: false, error: 'Revisa el total, los meses (1 a 60), la tarjeta y la fecha' };
       }
+      const progBefore = finoraMsiProgress(existing);
+      if (Number(opts.months) < progBefore.paidCount || Number(opts.total) < progBefore.paidSum) {
+        return { ok: false, error: `Ya pagaste ${progBefore.paidCount} mensualidad(es) por ${formatCurrency(progBefore.paidSum)}: el plazo y el total no pueden quedar por debajo de lo ya pagado` };
+      }
       const freed = existing.cardId === card.id ? (Number(existing.total) || 0) : 0;
       const availableAfter = Math.max(0, (Number(card.limit) || 0) - (Number(card.used) || 0) + freed);
       if (Number(card.limit) > 0 && Number(opts.total) > availableAfter) {
@@ -7117,7 +7133,7 @@
     function finoraScheduledCardPaymentsToMark(card, amount, todayStr = getTodayStr()) {
       if (!card || !(Number(amount) > 0)) return [];
       const start = parseLocalDate(todayStr); start.setDate(start.getDate() - 370);
-      const end = parseLocalDate(todayStr); end.setDate(end.getDate() + 370);
+      const end = parseLocalDate(todayStr); end.setDate(end.getDate() + 62);
       const pending = finoraOccurrencesBetween(finoraDateStrOf(start), finoraDateStrOf(end))
         // Un pago dividido no se marca solo: su delta toca dos cuentas y
         // marcarlo sin aplicarlo dejaría una parte sin descontar.
@@ -8728,6 +8744,11 @@
           date: dateInfo.dateStr, dateExplicit: dateInfo.explicit, confirmed, warnings
         };
         const dups = finoraAIDuplicateCandidates(candidate);
+        if (actions.some(a => a.kind === 'tx' && a.type === candidate.type && a.accountId === candidate.accountId
+          && a.date === candidate.date && Math.round(a.amount*100) === Math.round(candidate.amount*100)
+          && finoraNormText(a.title) === finoraNormText(candidate.title))) {
+          candidate.warnings.push('posible duplicado dentro del mismo mensaje: pediste dos veces lo mismo');
+        }
         if (dups.length) {
           candidate.warnings.push(`posible duplicado: ya tienes ${dups.slice(0, 2).map(o => `«${o.title}» ${formatCurrency(o.amount)} (${formatHumanDate(o.occurrenceDate)})`).join(', ')}`);
         }
@@ -9101,7 +9122,8 @@
           }
         }
       } else if (action.kind === 'tx' || action.kind === 'goal') {
-        const amount = finoraAIEntityAmount(norm, 'monto|cantidad|mejor|ponle|pon|cambia(?:lo)?\\s+a|que\\s+sea');
+        const isDateEdit = /\b(dia|fecha)\b/.test(norm) && !/\b(monto|cantidad|pesos)\b|\$/.test(norm);
+        const amount = isDateEdit ? null : finoraAIEntityAmount(norm, 'monto|cantidad|mejor|ponle|pon|cambia(?:lo)?\\s+a|que\\s+sea');
         if (amount && amount > 0) { action.amount = amount; changes.push(`monto ${formatCurrency(amount)}`); }
         const dateInfo = extractDateFromClause(promptText);
         if (dateInfo.explicit && dateInfo.valid && /\b(hoy|ayer|antier|manana|fecha|dia)\b/.test(norm)) {

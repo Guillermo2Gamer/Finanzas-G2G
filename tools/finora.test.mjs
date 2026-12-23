@@ -2098,3 +2098,29 @@ test('AUD100-99 fecha corta en español', () => { const w = makeWorld();
 test('AUD100-100 tutorial explica sin doble conteo y periodo', () => {
   assert.match(html, /no se suma otra vez/);
   assert.match(html, /Día, Semana, Mes Activo o Año/); });
+
+// Regresiones de la segunda pasada de auditoría
+test('AUD100b-01 confirmar pago tarjeta programado baja deuda y débito', () => { const w = makeWorld();
+  w.appState.creditCards[0].used = 1000;
+  w.applyConfirmedFinancialDelta(A100(w, { title: 'Pago tarjeta Nu', amount: 1000, categoryId: 'tarjetas' }), true);
+  assert.equal(w.appState.debitAccounts[0].balance, 0);
+  assert.equal(w.appState.creditCards[0].used, 0); });
+test('AUD100b-02 desconfirmar pago tarjeta revierte ambos', () => { const w = makeWorld();
+  w.appState.creditCards[0].used = 0; w.appState.debitAccounts[0].balance = 0;
+  w.applyConfirmedFinancialDelta(A100(w, { title: 'Pago tarjeta Nu', amount: 1000, categoryId: 'tarjetas' }), false);
+  assert.equal(w.appState.debitAccounts[0].balance, 1000);
+  assert.equal(w.appState.creditCards[0].used, 1000); });
+test('AUD100b-03 ticket monto europeo 1.250,50', () => { const w = makeWorld();
+  assert.equal(w.finoraParseTicketResponse('{"amount":"1.250,50","title":"Super"}').amount, 1250.5); });
+test('AUD100b-04 ticket fecha imposible se descarta', () => { const w = makeWorld();
+  assert.equal(w.finoraParseTicketResponse('{"amount":100,"date":"2026-02-31"}').date, ''); });
+test('AUD100b-05 editar MSI por debajo de lo pagado se bloquea', () => { const w = makeWorld();
+  w.appState.creditCards[0] = { id: 'nu', name: 'Nu', used: 0, limit: 4600, cutDay: 3, payDay: 13 };
+  const r = w.finoraCreateMsiPurchase({ title: 'TV', total: 1200, months: 12, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  w.finoraMsiPayments(r.purchase.id).slice(0,6).forEach(t => { w.appState.transactions.find(x=>x.id===t.id).confirmed = true; w.appState.confirmedOccurrences[w.getOccurrenceKey(t.id,t.date)] = true; });
+  const u = w.finoraUpdateMsiPurchase(r.purchase.id, { title: 'TV', total: 1200, months: 3, cardId: 'nu', payFromAccountId: 'mp', categoryId: 'comida', purchaseDate: '2026-12-22' });
+  assert.equal(u.ok, false); });
+test('AUD100b-06 sanear ids iguales en colecciones distintas no renombra', () => { const w = makeWorld();
+  const data = { debitAccounts: [{ id: 'x1', name: 'A', balance: 0 }], creditCards: [], categories: [{ id: 'x1', name: 'Comida', type: 'expense' }], transactions: [], goals: [] };
+  w.finoraSanitizeCollections(data);
+  assert.equal(data.categories[0].id, 'x1'); });
