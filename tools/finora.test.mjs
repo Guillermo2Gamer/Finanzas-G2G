@@ -2287,8 +2287,8 @@ test('Onboarding: términos con scroll obligatorio, ejemplo y sin cuenta guardan
   assert.ok((html.match(/\{ locked: true \}\)/g) || []).length >= 3, 'términos, bienvenida y configuración bloqueados');
   // Sin trampa de vista previa: ejemplo carga y configuración sin cuenta guarda
   assert.doesNotMatch(html, /Vista previa: nada de lo que toques aquí se guarda|el ejemplo no se cargó|openFinoraWelcome\(true\)/);
-  assert.match(html, /function finoraWelcomeDemo\(\) \{\s*loadFinoraDemoData\(\);\s*\}/);
-  assert.match(html, /function finoraWelcomeSetup\(\) \{\s*openFinoraSetup\(false\);\s*\}/);
+  assert.match(html, /function finoraWelcomeDemo\(\) \{\s*finoraWelcomeStopCarousel\(\);\s*loadFinoraDemoData\(\);\s*\}/);
+  assert.match(html, /function finoraWelcomeSetup\(\) \{\s*finoraWelcomeStopCarousel\(\);\s*openFinoraSetup\(false\);\s*\}/);
   assert.match(html, /appState = buildFinoraDemoState\(\);[\s\S]*?saveState\(true\);[\s\S]*?closeModal\(true\);/);
   assert.match(html, /finoraSaveOnboardingFlags\(\{ welcomeSeen: true, setupDone: true[\s\S]*?saveState\(\);[\s\S]*?closeModal\(true\);/);
   // Tutorial siempre al terminar, saltar bienvenida/configuración y cargar ejemplo
@@ -2541,6 +2541,16 @@ test('App Android: oculta lo no soportado y Google entra con login nativo', () =
   assert.match(html, /\n      finoraOpenCloudInBrowser,/);
 });
 
+test('Lector bancario: espera 15 s y sugiere transferencia entre cuentas propias', () => {
+  assert.match(html, /espera 15 segundos para juntar avisos y detectar transferencias entre tus cuentas/);
+  assert.match(html, /it\.type === 'transfer'/);
+  assert.match(html, /Transferencia · /);
+  assert.match(html, /Entre tus cuentas: /);
+  assert.match(html, /finoraBankDebitMatch\(it\.fromBank\)/);
+  assert.match(html, /openTransferModal\(\);\s*\n\s*finoraSetDropdownValue\('tr-source'/);
+  assert.match(html, /Revisa y confirma la transferencia/);
+});
+
 test('Zoom solo con lupa en app, pantalla completa en web y fondo bloqueado', () => {
   const w = makeWorld();
   assert.equal(w.finoraClampUiZoom(10), 80);
@@ -2652,6 +2662,10 @@ test('Cristal inmediato: cambiar de pestaña no deja tarjetas transparentes', ()
   assert.match(html, /\.glass-card \.glass-card \{[^}]*backdrop-filter: none/);
   // El fondo de la tarjeta no transiciona: pinta completo en el primer frame.
   assert.doesNotMatch(html, /\.glass-card, \.glass-pill, \.modal-sheet \{ transition: background-color/);
+  // Etiquetas de Categorías en móvil real: sin backdrop-filter por tarjeta,
+  // fondo translúcido sólido que pinta en el primer frame sobre el Bloom.
+  assert.match(html, /@media \(pointer: coarse\) \{\s*\n\s*\.finora-categories-grid \.glass-card,/);
+  assert.match(html, /\.finora-categories-grid \.glass-card,[\s\S]{0,300}backdrop-filter: none;/);
 });
 
 test('Tutoriales: foco anclado, tarjeta sin tapar y sin saltos', () => {
@@ -2671,4 +2685,18 @@ test('Tutoriales: foco anclado, tarjeta sin tapar y sin saltos', () => {
   assert.match(html, /finoraTourCounterZoom/, 'overlay compensa el zoom de la interfaz');
   assert.match(html, /lastPrep === step\.prep/, 'no reabre el mismo modal entre pasos');
   assert.doesNotMatch(html, /while \(i >= 0 && i < finoraTourState\.steps\.length\)/, 'ningun paso se salta en silencio');
+});
+
+test('Bienvenida intro: splash logo animado y carrusel sin registro obligatorio', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="finora-splash"/);
+  assert.match(html, /finora-logo-mark/);
+  assert.match(html, /finora-splash-hide/);
+  assert.match(html, /FINORA_WELCOME_SLIDES/);
+  assert.match(html, /finora-carousel-track/);
+  assert.match(html, />Comenzar</);
+  assert.match(html, /Ya tengo cuenta · Entrar con Google/);
+  assert.match(html, /Entrar sin cuenta/);
+  assert.match(html, /No necesitas registrarte/);
+  assert.match(html, /finoraWelcomeSlideTo,/);
 });
