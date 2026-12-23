@@ -2955,7 +2955,7 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.3.3';
+    const FINORA_VERSION = '2.3.4';
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '', format = 'currency') {
       const num = Number(value) || 0;
@@ -4248,7 +4248,7 @@
           if (o.type !== 'expense' || o.id === editId) return;
           if (Math.round((Number(o.amount) || 0) * 100) !== Math.round(candidate.amount * 100)) return;
           const diff = Math.abs(Math.round((parseLocalDate(o.occurrenceDate) - candDate) / 86400000));
-          if (diff > 3) return;
+          if (diff !== 0) return; // duplicado solo el mismo día
           const sameAccount = (o.accountType || 'debit') === candidate.accountType && o.accountId === candidate.accountId;
           const oTitle = finoraNormText(o.title);
           const sameTitle = Boolean(titleNorm && oTitle && (oTitle === titleNorm || oTitle.includes(titleNorm) || titleNorm.includes(oTitle)));
@@ -7033,7 +7033,7 @@
               <span class="w-9 h-9 rounded-2xl flex items-center justify-center ${danger ? 'bg-coralAccent/20 text-coralAccent' : 'bg-violet-500/20 text-violet-300'}"><i data-lucide="${danger ? 'alert-triangle' : 'credit-card'}" class="w-4.5 h-4.5"></i></span>
               <h3 class="text-sm font-extrabold text-white">${escapeHTML(title || 'FINORA')}</h3>
             </div>
-            <p class="text-xs text-zinc-300 leading-relaxed">${escapeHTML(message || '')}</p>
+            <p class="text-xs text-zinc-300 leading-relaxed whitespace-pre-line">${escapeHTML(message || '')}</p>
             <div class="flex items-center gap-2 pt-1">
               ${hideCancel ? '' : `<button type="button" onclick="finoraResolveConfirm(false)" class="flex-1 py-2.5 rounded-xl glass-pill text-xs font-bold text-zinc-200">${escapeHTML(cancelText)}</button>`}
               <button type="button" onclick="finoraResolveConfirm(true)" class="flex-1 py-2.5 rounded-xl ${danger ? 'bg-coralAccent' : 'bg-electricBlue'} text-white text-xs font-bold shadow-lg active:scale-95 transition">${escapeHTML(confirmText)}</button>
@@ -7272,7 +7272,7 @@
       }
       return null;
     }
-    function saveTransactionForm(e, editId) {
+    async function saveTransactionForm(e, editId) {
       e.preventDefault();
       const submitBtn = document.getElementById('btn-save-tx');
       if (submitBtn && submitBtn.disabled) return;
@@ -7394,7 +7394,12 @@
           const dups = finoraFindDuplicateCandidates({ type: modalTxType, title, amount, accountType, accountId, date }, editId);
           if (dups.length) {
             const detail = dups.slice(0, 3).map(o => `• ${o.title} ${formatCurrency(o.amount)} (${o.occurrenceDate})`).join('\n');
-            if (!window.confirm(`⚠ Posible duplicado: ya tienes un gasto igual cerca de esta fecha:\n${detail}\n\n¿Guardar de todos modos?`)) {
+            const okDup = await finoraConfirmDialog({
+              title: 'Posible duplicado',
+              message: `Ya tienes un gasto igual hoy:\n${detail}\n\n¿Guardar de todos modos?`,
+              confirmText: 'Sí, guardar', cancelText: 'No, cancelar', danger: true
+            });
+            if (!okDup) {
               if (submitBtn) submitBtn.disabled = false;
               return;
             }
@@ -7425,9 +7430,16 @@
       if (editId && frequency === 'once') {
         const prev0 = appState.transactions.find(t => t.id === editId);
         const prevConfirmed = prev0 ? finoraConfirmedDates(prev0) : [];
-        if (prevConfirmed.length > 1 && !window.confirm(`Esta serie tiene ${prevConfirmed.length} pagos ya confirmados. Al dejarla como «Una sola vez» se revierten los demás y queda solo uno. ¿Continuar?`)) {
-          if (submitBtn) submitBtn.disabled = false;
-          return;
+        if (prevConfirmed.length > 1) {
+          const okSerie = await finoraConfirmDialog({
+            title: 'Cambiar serie a una sola vez',
+            message: `Esta serie tiene ${prevConfirmed.length} pagos ya confirmados. Al dejarla como «Una sola vez» se revierten los demás y queda solo uno. ¿Continuar?`,
+            confirmText: 'Sí, continuar', cancelText: 'No, cancelar', danger: true
+          });
+          if (!okSerie) {
+            if (submitBtn) submitBtn.disabled = false;
+            return;
+          }
         }
       }
       if (editId) {
@@ -8471,13 +8483,13 @@
       showToast('Cuenta guardada', 'success');
     }
 
-    function deleteDebitAccount(id) {
+    async function deleteDebitAccount(id) {
       const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id || t.msiCardId === id
         || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length
         + (appState.msiPurchases || []).filter(x => x.cardId === id || x.payFromAccountId === id || x.categoryId === id).length;
       if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta cuenta. Edítalos o bórralos primero.', 'error');
       if (appState.debitAccounts.length <= 1) return showToast("Debe quedar al menos una cuenta de débito", "error");
-      if (!window.confirm('¿Eliminar esta cuenta?')) return;
+      if (!await finoraConfirmDialog({ title: '¿Eliminar esta cuenta?', message: 'Se guardará un respaldo para poder deshacer.', confirmText: 'Sí, eliminar', cancelText: 'No, cancelar', danger: true })) return;
       const snap = finoraCreateSnapshot('Antes de eliminar cuenta');
       appState.debitAccounts = appState.debitAccounts.filter(x => x.id !== id);
       
@@ -8563,13 +8575,13 @@
       showToast('Tarjeta guardada', 'success');
     }
 
-    function deleteCreditCard(id) {
+    async function deleteCreditCard(id) {
       const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id || t.msiCardId === id
         || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length
         + (appState.msiPurchases || []).filter(x => x.cardId === id || x.payFromAccountId === id || x.categoryId === id).length;
       if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta tarjeta. Edítalos o bórralos primero.', 'error');
       
-      if (!window.confirm('¿Eliminar esta tarjeta?')) return;
+      if (!await finoraConfirmDialog({ title: '¿Eliminar esta tarjeta?', message: 'Se guardará un respaldo para poder deshacer.', confirmText: 'Sí, eliminar', cancelText: 'No, cancelar', danger: true })) return;
       const snap = finoraCreateSnapshot('Antes de eliminar tarjeta');
       appState.creditCards = appState.creditCards.filter(x => x.id !== id);
       
@@ -8634,13 +8646,13 @@
       showToast('Categoría guardada', 'success');
     }
 
-    function deleteCategory(id) {
+    async function deleteCategory(id) {
       const refs = appState.transactions.filter(t => t.accountId === id || t.categoryId === id || t.msiCardId === id
         || (Array.isArray(t.splits) && t.splits.some(pt => pt.accountId === id))).length
         + (appState.msiPurchases || []).filter(x => x.cardId === id || x.payFromAccountId === id || x.categoryId === id).length;
       if (refs > 0) return showToast('No se puede eliminar: ' + refs + ' movimiento(s) usan esta categoría. Edítalos o bórralos primero.', 'error');
       
-      if (!window.confirm('¿Eliminar esta categoría?')) return;
+      if (!await finoraConfirmDialog({ title: '¿Eliminar esta categoría?', message: 'Se guardará un respaldo para poder deshacer.', confirmText: 'Sí, eliminar', cancelText: 'No, cancelar', danger: true })) return;
       const snap = finoraCreateSnapshot('Antes de eliminar categoría');
       appState.categories = appState.categories.filter(x => x.id !== id);
       if (appState.categoryBudgets) delete appState.categoryBudgets[id];
@@ -9007,11 +9019,11 @@
       showToast('Respaldo JSON descargado', 'success');
     }
 
-    function importDataJSON(e) {
+    async function importDataJSON(e) {
       const file = e.target.files?.[0];
       if (!file) return;
       if (file.size > 5 * 1024 * 1024) return showToast('El archivo es demasiado grande (máx. 5 MB)', 'error');
-      if (!window.confirm('Importar reemplaza tus datos actuales en este dispositivo y en tu nube. Se guarda un respaldo previo. ¿Continuar?')) { e.target.value = ''; return; }
+      if (!await finoraConfirmDialog({ title: 'Importar datos', message: 'Importar reemplaza tus datos actuales en este dispositivo y en tu nube. Se guarda un respaldo previo. ¿Continuar?', confirmText: 'Sí, importar', cancelText: 'No, cancelar', danger: true })) { e.target.value = ''; return; }
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
@@ -9446,7 +9458,7 @@
           if (o.type !== candidate.type) return;
           if (Math.round((Number(o.amount) || 0) * 100) !== Math.round(candidate.amount * 100)) return;
           const diff = Math.abs(Math.round((parseLocalDate(o.occurrenceDate) - candDate) / 86400000));
-          if (diff > 3) return;
+          if (diff !== 0) return; // duplicado solo el mismo día
           const sameAccount = (o.accountType || 'debit') === candidate.accountType && o.accountId === candidate.accountId;
           const oTitle = finoraNormText(o.title);
           const sameTitle = Boolean(titleNorm && oTitle && (oTitle === titleNorm || oTitle.includes(titleNorm) || titleNorm.includes(oTitle)));
