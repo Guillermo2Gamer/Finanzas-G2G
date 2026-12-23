@@ -106,7 +106,7 @@ const FUNCTIONS = [
   'finoraWeekIndex', 'finoraDefaultOpenWeek', 'toggleFinoraWeek', 'finoraListRowHtml', 'finoraWeeksListHtml',
   'normalizeNotifText', 'notifTitleMentionsCard', 'finoraShortDateEs', 'finoraScheduledCardPaymentsToMark', 'finoraApplyTransfer',
   'finoraAccountMovementBadge', 'finoraAccountMovementsHtml', 'finoraTransferOverlayHtml', 'finoraShowTransferOverlay', 'executeTransfer', 'toggleOccurrenceConfirmation',
-  'finoraSafeId', 'finoraSafeColor', 'finoraNeonBadgeStyle', 'renderBadgeVisual', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
+  'finoraSafeId', 'finoraSafeColor', 'finoraNeonColors', 'finoraNeonBadgeStyle', 'finoraNeonImageBadgeStyle', 'renderBadgeVisual', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
   'finoraConfirmDialog', 'finoraResolveConfirm', 'toggleModalTxMsi', 'updateModalTxMsiUI', 'updateModalTxSplitUI', 'updateTxMsiPreview', 'onTxSplitAccountChange', 'finoraPayNextMsiInstallment', 'finoraMsiPlan', 'finoraMsiPayments', 'finoraMsiProgress', 'finoraCreateMsiPurchase', 'finoraRemoveMsiPurchase', 'finoraUpdateMsiPurchase', 'finoraMsiPreviewHtml', 'finoraMsiPurchasesHtml', 'finoraMsiMonthsFromForm', 'toggleFinoraMsiSection', 'toggleFinoraAccountMovementsSection', 'finoraMsiSectionAlert',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
@@ -2207,9 +2207,19 @@ test('Iconos neón rellenos: degradado vivo, icono blanco, claro y oscuro', () =
   assert.match(amarillo, /color:#FFFFFF/);
   // Color inválido cae al azul neón seguro, sin inyectar estilo
   assert.match(w.finoraNeonBadgeStyle('red;evil'), /#2B7FFF 55%/);
-  // Emoji también relleno; imagen propia intacta
+  // Emoji también relleno; imagen/logo con borde neón del color asignado
   assert.match(w.renderBadgeVisual({ color: '#A855F7', customEmoji: '🎁' }), /finora-neon-badge[\s\S]*linear-gradient/);
-  assert.match(w.renderBadgeVisual({ color: '#A855F7', customImage: 'data:image/png;base64,AAA' }), /<img/);
+  const logo = w.renderBadgeVisual({ color: '#A855F7', customImage: 'data:image/png;base64,AAA' });
+  assert.match(logo, /finora-neon-image-badge/);
+  assert.match(logo, /background:linear-gradient\(135deg, #[0-9A-F]{6} 0%, #A855F7 55%, #[0-9A-F]{6} 100%\)/);
+  assert.match(logo, /padding:2px/);
+  assert.match(logo, /border:1px solid #[0-9A-F]{6}/);
+  assert.match(logo, /box-shadow:0 0 0 1px #A855F788, 0 4px 14px #A855F766, 0 0 12px #A855F755/);
+  assert.match(logo, /<img[^>]*rounded-\[9px\]/);
+  assert.doesNotMatch(logo, /border-white\/15|bg-black\/30/);
+  // Sin color asignado / color inválido: marco azul neón seguro
+  assert.match(w.finoraNeonImageBadgeStyle('red;evil'), /#2B7FFF 55%/);
+  assert.match(w.renderBadgeVisual({ customImage: 'data:image/png;base64,AAA' }), /#2B7FFF 55%/);
   // CSS: trazo blanco en ambos temas (sin regla solo-oscura)
   assert.match(html, /\.finora-neon-badge \{ color: #FFFFFF !important; \}/);
   assert.match(html, /\.finora-neon-badge svg \{ stroke: #FFFFFF; stroke-width: 2\.4; \}/);
