@@ -278,7 +278,7 @@ test('integral 5: sin scripts Bard, clave Gemini por header, SW acotado, push po
   assert.doesNotMatch(html, /data-bard-client-injected|__initial_auth_token|bard-frontend/);
   assert.doesNotMatch(html, /generateContent\?key=/, 'clave Gemini no va en URL');
   assert.match(html, /x-goog-api-key/);
-  assert.match(sw, /url\.origin !== self\.location\.origin/);
+  assert.match(sw, /isCacheableCdn\(url\)/); // solo CDN de codigo/fuente, nunca datos
   assert.match(sw, /if \(res\.ok\)/);
   assert.match(sender, /Usuario omitido por error/, 'try/catch por usuario en push');
   assert.doesNotMatch(html, /user-scalable=no/, 'zoom permitido');

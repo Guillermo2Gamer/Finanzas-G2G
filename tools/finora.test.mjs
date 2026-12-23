@@ -1252,3 +1252,22 @@ test('AUD60-57 modo claro overrides presentes', () => { assert.match(html,/html\
 test('AUD60-58 WhatsApp botón y Google presentes', () => { assert.match(html,/wa\.me\/hatch\/link/); assert.match(html,/signInWithGoogle\(\)/); });
 test('AUD60-59 foto ticket cámara y galería', () => { assert.match(html,/capture="environment"/); assert.match(html,/Elegir imagen/); });
 test('AUD60-60 sin registro rápido alcanzable en UI', () => { assert.doesNotMatch(html,/onclick="openQuick/); assert.doesNotMatch(html,/data-quick-add/); });
+
+test('offline: SW precachea CDN de arranque y nunca datos de APIs', () => {
+  const sw = readFileSync(join(here, '..', 'sw.js'), 'utf8');
+  for (const u of ['https://cdn.tailwindcss.com',
+    'firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js',
+    'fonts.googleapis.com/css2?family=Inter']) assert.ok(sw.includes(u), u);
+  assert.match(sw, /precacheCdn\(\)/);
+  assert.match(sw, /fonts\.gstatic\.com/);
+  assert.match(sw, /woff2|fontUrls/);
+  // Allowlist estricta: nada de firestore/auth/gemini APIs en caché
+  assert.doesNotMatch(sw, /firestore\.googleapis|identitytoolkit|generativelanguage/);
+  assert.match(sw, /if \(!isCacheableCdn\(url\)\) return;/);
+  assert.match(sw, /k !== CDN_CACHE_NAME/);
+  const w = makeWorld();
+  const t = w.FINORA_TUTORIALS.flatMap(x => x.steps.map(s2 => `${s2.title} ${s2.text}`)).join(' ');
+  assert.match(t, /FINORA sin internet/);
+  assert.match(t, /caché del navegador de este celular o computadora/);
+  assert.match(t, /se sincronizan solos cuando vuelva la conexión/);
+});
