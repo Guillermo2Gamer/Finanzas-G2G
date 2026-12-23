@@ -1,4 +1,4 @@
-// FINORA IA — Emisor de Web Push (GitHub Actions).
+// FINORA IA — Emisor de avisos (GitHub Actions): Web Push + FCM Android.
 // Lee el estado de cada usuario en Firestore (usuarios/{uid}.state),
 // calcula los mismos avisos que la campana de FINORA y manda push a las
 // suscripciones guardadas en pushSubscriptions/{uid}, aunque FINORA esté cerrada.
@@ -305,6 +305,27 @@ export function buildPushPayload(dueAlerts) {
 }
 
 
+// ---------- Tokens FCM (app Android) ----------
+// La app guarda su token en pushSubscriptions/{uid}.fcmTokens.{id} = {token,...}.
+// Se manda como mensaje data (title/body/tag) para que el servicio de la app
+// lo muestre igual con FINORA cerrada o en segundo plano.
+export function getFcmTokenEntries(data) {
+  const map = (data && data.fcmTokens && typeof data.fcmTokens === 'object') ? data.fcmTokens : {};
+  return Object.entries(map).filter(([, v]) => v && typeof v.token === 'string' && v.token.length >= 20);
+}
+export function buildFcmMessage(payload, tokens) {
+  return {
+    tokens,
+    data: { title: String(payload.title || 'FINORA IA — Avisos'), body: String(payload.body || ''), tag: String(payload.tag || 'finora-push-alerts') },
+    android: { priority: 'high', ttl: 60 * 60 * 12 * 1000 }
+  };
+}
+export function isDeadFcmErrorCode(code) {
+  return code === 'messaging/registration-token-not-registered'
+    || code === 'messaging/invalid-registration-token'
+    || code === 'messaging/invalid-argument';
+}
+
 // ---------- Claves VAPID (generadas por el emisor, sin secreto en GitHub) ----------
 // La privada vive solo en pushState/_vapid (reglas: cerrado a clientes; el
 // Admin SDK las ignora). La pública se publica en pushConfig/public para que
@@ -390,7 +411,8 @@ async function main() {
       const uid = subDoc.id;
       const subsMap = (subDoc.data() || {}).subscriptions || {};
       const entries = Object.entries(subsMap).filter(([, s]) => s && s.endpoint && s.keys);
-      if (entries.length === 0) continue;
+      const fcmEntries = getFcmTokenEntries(subDoc.data() || {});
+      if (entries.length === 0 && fcmEntries.length === 0) continue;
       users++;
 
       let payload = null;
@@ -425,6 +447,25 @@ async function main() {
             await subDoc.ref.update({ [`subscriptions.${subId}`]: admin.firestore.FieldValue.delete() }).catch(() => {});
             removedSubs++;
           }
+        }
+      }
+
+      // FCM Android: mismo aviso, aunque FINORA esté cerrada.
+      if (fcmEntries.length > 0) {
+        try {
+          const resp = await admin.messaging().sendEachForMulticast(
+            buildFcmMessage(payload, fcmEntries.map(([, v]) => v.token)));
+          delivered += resp.successCount;
+          sentPushes += resp.successCount;
+          for (let i = 0; i < resp.responses.length; i++) {
+            const r = resp.responses[i];
+            if (!r.success && isDeadFcmErrorCode(r.error && r.error.code)) {
+              await subDoc.ref.update({ [`fcmTokens.${fcmEntries[i][0]}`]: admin.firestore.FieldValue.delete() }).catch(() => {});
+              removedSubs++;
+            }
+          }
+        } catch (err) {
+          console.error('FCM omitido para un usuario:', err && err.message ? err.message : 'desconocido');
         }
       }
 

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  getNotificationAlerts, selectDuePushAlerts, pushKeyForAlert, pruneSentMap
+  getNotificationAlerts, selectDuePushAlerts, pushKeyForAlert, pruneSentMap,
+  getFcmTokenEntries, buildFcmMessage, isDeadFcmErrorCode
 } from './push-sender.mjs';
 
 const NOW = new Date(2026, 11, 21, 10, 0, 0); // 21 dic 2026, 10:00 hora México
@@ -186,4 +187,19 @@ test('VAPID: override por secreto publica su clave pública', async () => {
   assert.equal(result.source, 'secreto');
   assert.equal(db.store.get('pushConfig/public').vapidPublicKey, 'PUB-SEC');
   assert.equal(db.store.has('pushState/_vapid'), false);
+});
+
+test('FCM: tokens Android válidos, mensaje data y limpieza de muertos', () => {
+  const entries = getFcmTokenEntries({ fcmTokens: {
+    a: { token: 'x'.repeat(40), platform: 'android' },
+    b: { token: 'corto' }, c: null, d: { platform: 'android' }
+  }});
+  assert.deepEqual(entries.map(([id]) => id), ['a']);
+  assert.deepEqual(getFcmTokenEntries(null), []);
+  const msg = buildFcmMessage({ title: 'FINORA IA — Avisos', body: 'Hoy toca pagar: Nu ($100)', tag: 'finora-push-alerts' }, ['tok']);
+  assert.deepEqual(msg.tokens, ['tok']);
+  assert.equal(msg.data.body, 'Hoy toca pagar: Nu ($100)');
+  assert.equal(msg.android.priority, 'high');
+  assert.equal(isDeadFcmErrorCode('messaging/registration-token-not-registered'), true);
+  assert.equal(isDeadFcmErrorCode('messaging/internal-error'), false);
 });

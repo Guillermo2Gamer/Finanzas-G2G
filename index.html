@@ -2578,6 +2578,7 @@
         if (user && db && !finoraAccountDeleting) {
           finoraAttachCloudListener(user);
         }
+        if (user) finoraRefreshNativePushToken();
         renderAll();
       });
     }
@@ -5591,7 +5592,7 @@
             </label>
           </div>
 
-          ${nativeApp ? '' : `<div id="push-closed-section">${pushClosedSectionHtml('loading')}</div>`}
+          ${nativeApp ? `<div id="native-push-section">${nativePushSectionHtml()}</div><div id="bank-suggestions-section">${bankSuggestionsSectionHtml()}</div>` : `<div id="push-closed-section">${pushClosedSectionHtml('loading')}</div>`}
 
           ${totalAlerts === 0
             ? `<div class="glass-pill rounded-2xl p-3 text-center text-xs text-zinc-400">No tienes cobros ni pagos pendientes en los próximos ${advanceDays} ${advanceDays === 1 ? 'día' : 'días'}.</div>`
@@ -5626,6 +5627,201 @@
         </div>
       `);
       if (!nativeApp) refreshPushClosedSection();
+    }
+
+    // ---------- Avisos aunque esté cerrada en la app Android (FCM) ----------
+    const FINORA_NATIVE_PUSH_KEY = 'finora_native_push_enabled_v1';
+    let finoraNativePushPending = false;
+    function finoraNativePushEnabled() {
+      try { return localStorage.getItem(FINORA_NATIVE_PUSH_KEY) === '1'; } catch (_) { return false; }
+    }
+    function finoraNativePermission() {
+      try { return window.FinoraNative?.notificationPermission?.() || 'default'; } catch (_) { return 'default'; }
+    }
+    function nativePushSectionHtml() {
+      const permission = finoraNativePermission();
+      const enabled = finoraNativePushEnabled() && permission === 'granted';
+      const text = !currentUser
+        ? 'Inicia sesión con Google para activar los avisos con FINORA cerrada.'
+        : enabled
+          ? 'Activos en este celular: te avisará aunque FINORA esté cerrada o en segundo plano.'
+          : permission === 'granted'
+            ? 'Permiso dado. Toca Activar para recibir avisos aunque FINORA esté cerrada.'
+            : 'Sin activar. Android te pedirá permiso y te avisará aunque FINORA esté cerrada.';
+      const buttons = enabled
+        ? `<button type="button" onclick="testNativeNotification()" class="px-3 py-1.5 rounded-xl bg-white/10 text-zinc-200 text-xs font-bold shrink-0">Probar</button>
+           <button type="button" onclick="disableNativePushNotifications()" class="px-3 py-1.5 rounded-xl bg-coralAccent/20 text-coralAccent text-xs font-bold shrink-0">Desactivar</button>`
+        : `<button type="button" onclick="enableNativePushNotifications()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold shrink-0">Activar</button>`;
+      return `
+        <div class="glass-pill rounded-2xl p-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-white">Avisos aunque esté cerrada</div>
+              <div class="text-[10px] text-zinc-400">${escapeHTML(text)}</div>
+            </div>
+            <div class="flex gap-1.5 shrink-0">${buttons}</div>
+          </div>
+        </div>`;
+    }
+    function refreshNativePushSection() {
+      const el = document.getElementById('native-push-section');
+      if (el) el.innerHTML = nativePushSectionHtml();
+    }
+    function enableNativePushNotifications() {
+      if (!currentUser || !db) return showToast('Inicia sesión con Google primero', 'error');
+      if (!window.FinoraNative?.requestNotificationPermission) return showToast('Actualiza la app para activar los avisos', 'error');
+      finoraNativePushPending = true;
+      try { window.FinoraNative.requestNotificationPermission(); } catch (_) { finoraNativePushPending = false; }
+    }
+    async function disableNativePushNotifications() {
+      try { localStorage.removeItem(FINORA_NATIVE_PUSH_KEY); } catch (_) {}
+      finoraNativePushPending = false;
+      // Borra el token guardado de este celular para que el emisor ya no le mande.
+      try {
+        const tokenId = localStorage.getItem('finora_native_fcm_token_id') || '';
+        if (currentUser && db && tokenId) {
+          await updateDoc(doc(db, 'pushSubscriptions', currentUser.uid), {
+            [`fcmTokens.${tokenId}`]: deleteField(), updatedAt: new Date().toISOString()
+          });
+        }
+        localStorage.removeItem('finora_native_fcm_token_id');
+      } catch (_) {}
+      refreshNativePushSection();
+      showToast('Avisos con FINORA cerrada desactivados en este celular', 'info');
+    }
+    function testNativeNotification() {
+      if (finoraNativePermission() !== 'granted') return showToast('Primero activa los avisos', 'error');
+      try { window.FinoraNative?.showTestNotification?.(); showToast('Notificación de prueba enviada', 'success'); }
+      catch (_) { showToast('No se pudo mostrar la notificación', 'error'); }
+    }
+    window.finoraNativeNotificationPermission = function(state) {
+      if (state !== 'granted') {
+        finoraNativePushPending = false;
+        refreshNativePushSection();
+        if (document.getElementById('native-push-section')) showToast('Permiso de notificaciones denegado', 'error');
+      }
+      // Si se concedió, la app pide el token y llama finoraNativeFcmToken.
+    };
+    window.finoraNativeFcmToken = async function(token) {
+      if (!token || !currentUser || !db) return;
+      if (!finoraNativePushPending && !finoraNativePushEnabled()) return;
+      try {
+        const tokenId = await pushSubscriptionId(token);
+        await setDoc(doc(db, 'pushSubscriptions', currentUser.uid), {
+          fcmTokens: { [tokenId]: { token, platform: 'android', updatedAt: new Date().toISOString() } },
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        try {
+          localStorage.setItem(FINORA_NATIVE_PUSH_KEY, '1');
+          localStorage.setItem('finora_native_fcm_token_id', tokenId);
+        } catch (_) {}
+        const wasPending = finoraNativePushPending;
+        finoraNativePushPending = false;
+        refreshNativePushSection();
+        if (wasPending) showToast('Avisos con FINORA cerrada activados en este celular', 'success');
+      } catch (err) {
+        finoraNativePushPending = false;
+        showToast(err && err.code === 'permission-denied'
+          ? 'Falta ajustar las reglas de Firestore' : 'No se pudieron activar los avisos', 'error');
+      }
+    };
+    window.finoraNativeFcmError = function(msg) {
+      finoraNativePushPending = false;
+      showToast(msg || 'No se pudieron activar los avisos', 'error');
+    };
+    // Al entrar con sesión en la app, refresca el token si los avisos ya estaban activos.
+    function finoraRefreshNativePushToken() {
+      if (!finoraIsNativeApp() || !currentUser || !finoraNativePushEnabled()) return;
+      if (finoraNativePermission() !== 'granted') return;
+      try { window.FinoraNative?.getFcmToken?.(); } catch (_) {}
+    }
+
+    // ---------- Lector de avisos bancarios (solo app Android, local) ----------
+    // Privacidad: las sugerencias viven solo en este celular; nada se sube a
+    // la nube hasta que el usuario confirma registrar el movimiento.
+    function finoraBankSuggestions() {
+      try { return JSON.parse(window.FinoraNative?.getBankSuggestions?.() || '[]'); } catch (_) { return []; }
+    }
+    function finoraBankAccountMatch(bank) {
+      const norm = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      const b = norm(bank);
+      const debit = (appState.debitAccounts || []).find(a => norm(a.name) === b || b.includes(norm(a.name)) || norm(a.name).includes(b));
+      if (debit) return { kind: 'debit', id: debit.id, name: debit.name };
+      const card = (appState.creditCards || []).find(c => norm(c.name) === b || b.includes(norm(c.name)) || norm(c.name).includes(b));
+      if (card) return { kind: 'credit', id: card.id, name: card.name };
+      return null;
+    }
+    function bankSuggestionsSectionHtml() {
+      const enabled = (() => { try { return Boolean(window.FinoraNative?.notificationListenerEnabled?.()); } catch (_) { return false; } })();
+      const items = finoraBankSuggestions();
+      const itemHtml = (it) => {
+        const match = finoraBankAccountMatch(it.bank);
+        const when = it.ts ? new Date(it.ts).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '';
+        return `
+          <div class="glass-pill rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${it.type === 'income' ? 'Ingreso' : 'Gasto'} · ${escapeHTML(it.bank)} ${when ? '· ' + escapeHTML(when) : ''}</div>
+                <div class="text-[10px] text-zinc-400 truncate">${escapeHTML(it.concept || '')}</div>
+                <div class="text-[10px] ${match ? 'text-emeraldAccent' : 'text-amber-400'}">${match ? 'Cuenta en FINORA: ' + escapeHTML(match.name) : 'Este banco no está en FINORA todavía'}</div>
+              </div>
+              <div class="text-sm font-extrabold ${it.type === 'income' ? 'text-emeraldAccent' : 'text-coralAccent'} shrink-0">${it.type === 'income' ? '+' : '−'}$${Number(it.amount || 0).toFixed(2)}</div>
+            </div>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="registerBankSuggestion('${it.id}')" class="flex-1 px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold">${match ? 'Registrar' : 'Agregar banco y registrar'}</button>
+              <button type="button" onclick="dismissBankSuggestion('${it.id}')" class="px-3 py-1.5 rounded-xl bg-white/10 text-zinc-300 text-xs font-bold">Descartar</button>
+            </div>
+          </div>`;
+      };
+      return `
+        <div class="glass-pill rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-white">Detectar gastos de tus bancos</div>
+              <div class="text-[10px] text-zinc-400">${enabled
+                ? 'Lector activo: FINORA te sugiere registrar los avisos de tus bancos. Todo se procesa solo en este celular.'
+                : 'Activa el lector y FINORA te sugiere registrar gastos e ingresos de tus bancos y Mercado Pago. Todo se procesa solo en este celular, nada se sube.'}</div>
+            </div>
+            ${enabled ? '' : `<button type="button" onclick="openBankListenerSettings()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold shrink-0">Activar</button>`}
+          </div>
+          ${items.length ? items.map(itemHtml).join('') : (enabled ? '<div class="text-[10px] text-zinc-400">Sin sugerencias por ahora. Cuando tu banco te avise un gasto, aparecerá aquí.</div>' : '')}
+        </div>`;
+    }
+    function openBankListenerSettings() {
+      try { window.FinoraNative?.openNotificationListenerSettings?.(); } catch (_) {}
+      showToast('Busca FINORA IA en la lista y actívalo', 'info');
+    }
+    function dismissBankSuggestion(id) {
+      try { window.FinoraNative?.removeBankSuggestion?.(id); } catch (_) {}
+      openNotificationsModal();
+    }
+    function registerBankSuggestion(id) {
+      const it = finoraBankSuggestions().find(x => x.id === id);
+      if (!it) return openNotificationsModal();
+      const match = finoraBankAccountMatch(it.bank);
+      if (!match) {
+        // Banco no registrado: sugiere agregarlo primero, con el nombre listo.
+        openDebitAccountModal();
+        const nameInput = document.getElementById('acc-name');
+        if (nameInput) nameInput.value = it.bank;
+        showToast('Agrega ' + it.bank + ' y luego registra la sugerencia desde la campana', 'info');
+        return;
+      }
+      openTransactionModal(null, getTodayStr());
+      setModalTxType(it.type === 'income' ? 'income' : 'expense');
+      const title = document.getElementById('tx-title');
+      const amount = document.getElementById('tx-amount');
+      const account = document.getElementById('tx-account');
+      if (title) title.value = it.concept || it.bank;
+      if (amount) amount.value = Number(it.amount || 0).toFixed(2);
+      if (account) {
+        account.value = match.kind + ':' + match.id;
+        const lbl = document.getElementById('dd-label-tx-account');
+        if (lbl) lbl.textContent = (match.kind === 'credit' ? 'TDC • ' : 'Débito • ') + match.name;
+      }
+      if (!modalTxConfirmed) toggleModalTxConfirmed();
+      try { window.FinoraNative?.removeBankSuggestion?.(id); } catch (_) {}
+      showToast('Revisa y guarda el movimiento', 'info');
     }
 
     // ---------- Avisos aunque FINORA esté cerrada (Web Push) ----------
@@ -10892,7 +11088,7 @@
         { prep: 'settingsSecurity', find: 'Seguridad y privacidad', title: 'Seguridad y privacidad', text: 'Aquí está tu sesión, privacidad y respaldos. También puedes borrar tu cuenta, con cuidado.' },
         { sel: 'button[title="Recordatorios y Avisos"]', title: 'La campana de avisos', text: 'La campana te avisa pagos y vencidos. Toca la papelera solo para quitar el aviso.' },
         { prep: 'notifications', find: 'Notificaciones del Dispositivo', title: 'Notificaciones del dispositivo', text: 'Activa avisos en este celular y pruébalos. Elige avisar 1, 3 o 7 días antes.' },
-        { prep: 'notifications', sel: '#push-closed-section', title: 'Avisos aunque esté cerrada', text: 'Actívalo para recibir avisos con FINORA cerrada. Hazlo en cada celular que uses.' },
+        { prep: 'notifications', sel: '#push-closed-section, #native-push-section', title: 'Avisos aunque esté cerrada', text: 'Actívalo para recibir avisos con FINORA cerrada. Hazlo en cada celular que uses.' },
         { prep: 'notifications', find: 'Recordatorios y Avisos', title: 'Avisos por sección', text: 'Hoy muestra solo el primer aviso; toca la flechita para ver más. Amarillo es pronto y rojo es mañana.' },
         { prep: 'notifications', find: 'Nuevo Recordatorio', title: 'Recordatorios propios', text: 'Crea tus propios recordatorios con fecha y hora. Márcalos Completar cuando termines.' }
       ]},
@@ -11396,6 +11592,12 @@
       completeReminder,
       dismissOverdueNotification,
       enablePushClosedNotifications,
+      enableNativePushNotifications,
+      openBankListenerSettings,
+      dismissBankSuggestion,
+      registerBankSuggestion,
+      disableNativePushNotifications,
+      testNativeNotification,
       disablePushClosedNotifications,
       openAIModal,
       sendAIChatMessage,

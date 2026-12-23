@@ -2527,7 +2527,16 @@ test('App Android: oculta lo no soportado y Google entra con login nativo', () =
   assert.match(html, /finoraNativeGoogleToken/);
   assert.match(html, /signInWithCredential\(auth, GoogleAuthProvider\.credential\(idToken\)\)/);
   assert.match(html, /finoraOpenCloudInBrowser/);
-  assert.match(html, /nativeApp \? '' : `<div id="push-closed-section">/);
+  assert.match(html, /nativeApp \? `<div id="native-push-section">/);
+  assert.match(html, /enableNativePushNotifications/);
+  assert.match(html, /FinoraNative\?\.requestNotificationPermission/);
+  assert.match(html, /fcmTokens/);
+  assert.match(html, /finoraNativeFcmToken/);
+  assert.match(html, /bank-suggestions-section/);
+  assert.match(html, /Detectar gastos de tus bancos/);
+  assert.match(html, /registerBankSuggestion/);
+  assert.match(html, /Este banco no está en FINORA todavía/);
+  assert.match(html, /Todo se procesa solo en este celular/);
   assert.match(html, /body\.finora-native button\[onclick="promptInstallPWA\(\)"\]/);
   assert.match(html, /\n      finoraOpenCloudInBrowser,/);
 });
