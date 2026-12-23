@@ -4732,6 +4732,8 @@
             ? `${formatCurrency(o.amount)}`
             : `${formatCurrency(o.amount)} · ${notifShortDate(occDate)}`,
           type: o.type,
+          alertKind: isIncome ? 'income' : 'payment',
+          diffDays: diff,
           dismissKey,
           dateStr: o.occurrenceDate,
           sortKey: o.occurrenceDate
@@ -4765,6 +4767,8 @@
                 : `Fecha límite de pago TDC ${cc.name}`,
               subtitle: `Usado: ${formatCurrency(cc.used)}`,
               type: 'expense',
+              alertKind: kind === 'pay' ? 'card-payment' : 'card-cut',
+              diffDays: offset,
               dismissKey,
               dateStr,
               sortKey: dateStr
@@ -4786,7 +4790,7 @@
           id: dismissKey, section: 'today', when: 'Este mes', urgent: b.level === 'over',
           title: b.level === 'over' ? `Presupuesto excedido: ${cat.name}` : `Presupuesto casi al límite: ${cat.name}`,
           subtitle: `${formatCurrency(b.spent)} de ${formatCurrency(b.limit)} (${b.pct}%)`,
-          type: 'expense', dismissKey, dateStr: notifDateStr(today), sortKey: notifDateStr(today)
+          type: 'expense', alertKind: 'budget', diffDays: 0, dismissKey, dateStr: notifDateStr(today), sortKey: notifDateStr(today)
         });
       });
 
@@ -4819,6 +4823,8 @@
           title: r.title,
           subtitle: 'Recordatorio personalizado',
           type: 'reminder',
+          alertKind: 'reminder',
+          diffDays: diff,
           dismissKey,
           customId: r.id,
           dateStr: r.date,
@@ -4880,6 +4886,30 @@
       }
     }
 
+    // Solo pagos futuros llevan «!»: rojo si vence mañana (inminente) y
+    // amarillo si vence después. Cortes, presupuesto, ingresos y
+    // recordatorios nunca llevan el signo.
+    function notificationPaymentAlertLevel(alert) {
+      if (!alert || (alert.section !== 'tomorrow' && alert.section !== 'upcoming')) return '';
+      if (alert.alertKind !== 'payment' && alert.alertKind !== 'card-payment') return '';
+      return Number(alert.diffDays) <= 1 ? 'red' : 'yellow';
+    }
+
+    function toggleNotificationSection(button) {
+      const section = button && button.closest ? button.closest('[data-notif-section]') : null;
+      if (!section) return;
+      const body = section.querySelector('[data-notif-collapsible]');
+      if (!body) return;
+      const expanded = button.getAttribute('aria-expanded') === 'true';
+      const nextExpanded = !expanded;
+      button.setAttribute('aria-expanded', String(nextExpanded));
+      body.classList.toggle('hidden', !nextExpanded);
+      const chevron = button.querySelector('[data-notif-chevron]');
+      if (chevron) chevron.classList.toggle('rotate-180', nextExpanded);
+      const hint = button.querySelector('[data-notif-hint]');
+      if (hint) hint.textContent = nextExpanded ? hint.dataset.expandedLabel : hint.dataset.collapsedLabel;
+    }
+
     function openNotificationsModal() {
       const alerts = getNotificationAlerts();
       const advanceDays = alerts.advanceDays;
@@ -4899,10 +4929,18 @@
             : permission === 'granted'
               ? 'Desactivadas en este dispositivo.'
               : 'Sin activar en este dispositivo. Avisan mientras FINORA esté abierta.';
-      const alertItemHtml = (a, isOverdueSection = false) => `
+      const alertItemHtml = (a, isOverdueSection = false) => {
+        const paymentLevel = notificationPaymentAlertLevel(a);
+        const paymentSign = paymentLevel
+          ? `<span data-payment-alert="${paymentLevel}" title="${paymentLevel === 'red' ? 'Pago inminente: vence mañana' : 'Próximo pago'}" aria-label="${paymentLevel === 'red' ? 'Pago inminente: vence mañana' : 'Próximo pago'}" class="inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-black shrink-0 ${paymentLevel === 'red' ? 'bg-coralAccent/20 text-coralAccent' : 'bg-amber-400/20 text-amber-400'}">!</span>`
+          : '';
+        return `
         <div class="glass-pill rounded-2xl p-3 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${a.urgent ? 'bg-coralAccent/20 text-coralAccent' : 'bg-electricBlue/20 text-electricBlue'}">${escapeHTML(a.when)}</span>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              ${paymentSign}
+              <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${a.urgent ? 'bg-coralAccent/20 text-coralAccent' : 'bg-electricBlue/20 text-electricBlue'}">${escapeHTML(a.when)}</span>
+            </div>
             <div class="text-xs font-bold text-white mt-1 truncate">${escapeHTML(a.title)}</div>
             <div class="text-[10px] text-zinc-400">${escapeHTML(a.subtitle)}</div>
           </div>
@@ -4910,15 +4948,33 @@
             ? `<button type="button" onclick="dismissOverdueNotification(decodeURIComponent('${encodeURIComponent(a.dismissKey).replace(/'/g, '%27')}'))" title="Borrar notificación vencida" aria-label="Borrar notificación vencida" class="p-2 rounded-xl bg-coralAccent/20 text-coralAccent shrink-0 active:scale-95 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
             : a.customId ? `<button type="button" onclick="completeReminder('${a.customId}')" class="px-2.5 py-1.5 rounded-xl bg-emeraldAccent/20 text-emeraldAccent text-[11px] font-bold shrink-0">Listo</button>` : ''}
         </div>`;
-      const sectionHtml = (label, list, isOverdueSection = false) => {
+      };
+      const sectionHtml = (key, label, list, isOverdueSection = false) => {
         if (list.length === 0) return '';
         const visible = list.slice(0, NOTIF_SECTION_CAP);
         const hidden = list.length - visible.length;
+        const isToday = key === 'today';
+        const firstHtml = isToday ? alertItemHtml(visible[0], isOverdueSection) : '';
+        const collapsibleList = isToday ? visible.slice(1) : visible;
+        const hasCollapsible = collapsibleList.length > 0 || hidden > 0;
+        const collapsedHint = isToday ? `Ver ${list.length - 1} más` : 'Ver';
+        const header = hasCollapsible
+          ? `<button type="button" onclick="toggleNotificationSection(this)" aria-expanded="false" aria-label="Desplegar avisos de ${label}" class="w-full flex items-center justify-between gap-2 py-1 text-left active:scale-[0.99] transition">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">${label} (${list.length})</span>
+              <span class="flex items-center gap-1 text-[10px] font-bold text-zinc-400">
+                <span data-notif-hint data-collapsed-label="${collapsedHint}" data-expanded-label="Ver menos">${collapsedHint}</span>
+                <i data-lucide="chevron-down" data-notif-chevron class="w-4 h-4 transition-transform"></i>
+              </span>
+            </button>`
+          : `<div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 py-1">${label} (${list.length})</div>`;
         return `
-          <div class="space-y-2">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">${label} (${list.length})</div>
-            ${visible.map(a => alertItemHtml(a, isOverdueSection)).join('')}
-            ${hidden > 0 ? `<div class="text-[10px] text-zinc-400 text-center">Y ${hidden} más…</div>` : ''}
+          <div class="space-y-2" data-notif-section="${key}">
+            ${header}
+            ${firstHtml}
+            ${hasCollapsible ? `<div data-notif-collapsible class="hidden space-y-2">
+              ${collapsibleList.map(a => alertItemHtml(a, isOverdueSection)).join('')}
+              ${hidden > 0 ? `<div class="text-[10px] text-zinc-400 text-center">Y ${hidden} más…</div>` : ''}
+            </div>` : ''}
           </div>`;
       };
       const totalAlerts = alerts.overdue.length + alerts.today.length + alerts.tomorrow.length + alerts.upcoming.length;
@@ -4960,10 +5016,10 @@
           ${totalAlerts === 0
             ? `<div class="glass-pill rounded-2xl p-3 text-center text-xs text-zinc-400">No tienes cobros ni pagos pendientes en los próximos ${advanceDays} ${advanceDays === 1 ? 'día' : 'días'}.</div>`
             : [
-                sectionHtml('Vencidos', alerts.overdue, true),
-                sectionHtml('Hoy', alerts.today),
-                sectionHtml('Mañana', alerts.tomorrow),
-                sectionHtml('Próximos', alerts.upcoming)
+                sectionHtml('overdue', 'Vencidos', alerts.overdue, true),
+                sectionHtml('today', 'Hoy', alerts.today),
+                sectionHtml('tomorrow', 'Mañana', alerts.tomorrow),
+                sectionHtml('upcoming', 'Próximos', alerts.upcoming)
               ].join('')}
 
           <form onsubmit="addCustomReminder(event)" class="glass-pill rounded-2xl p-3 space-y-2.5 border border-white/10">
@@ -9273,6 +9329,7 @@
         { sel: 'button[title="Recordatorios y Avisos"]', title: 'La campana de avisos', text: 'La campana abre Recordatorios y Avisos: vencidos, hoy, mañana y próximos, con el número de urgentes en rojo. Los avisos vencidos se pueden borrar con su papelera sin borrar el movimiento.' },
         { prep: 'notifications', find: 'Notificaciones del Dispositivo', title: 'Notificaciones del dispositivo', text: 'Activa aquí los avisos de este celular o computadora, pruébalos con Probar y elige con cuánta anticipación quieres que te avise: 1, 3 o 7 días. El permiso es por dispositivo, no por cuenta.' },
         { prep: 'notifications', sel: '#push-closed-section', title: 'Avisos aunque esté cerrada', text: 'Esta sección activa las notificaciones push: FINORA te avisa de pagos y cortes aunque la app esté cerrada. Actívala en cada dispositivo donde quieras recibirlas.' },
+        { prep: 'notifications', find: 'Recordatorios y Avisos', title: 'Avisos por sección', text: 'Vencidos, Hoy, Mañana y Próximos se despliegan con la flechita de cada sección. Hoy muestra solo el primer aviso y con la flecha ves el resto; las demás secciones empiezan cerradas. Solo los próximos pagos llevan signo de admiración: amarillo si vencen después y rojo si el pago vence mañana. Los cortes y presupuestos no llevan ese signo.' },
         { prep: 'notifications', find: 'Nuevo Recordatorio', title: 'Recordatorios propios', text: 'Crea recordatorios libres con texto, fecha y hora, por ejemplo «revisar estado de cuenta». Abajo ves todos tus pendientes y los marcas Completar cuando los hagas. Los movimientos próximos se avisan solos, sin crear recordatorio.' },
         { sel: 'button[title="Configuración"]', title: 'Ajustes en resumen', text: 'Apariencia, instalación, respaldos y Seguridad y privacidad en el engrane; avisos y recordatorios en la campana. Haz un respaldo JSON de vez en cuando y tus datos estarán seguros.' }
       ]},

@@ -108,7 +108,7 @@ const FUNCTIONS = [
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
   'confirmPendingAIAction', 'cancelPendingAIAction', 'finoraAIPendingPreviewReply', 'finoraAIEditPendingPreview', 'finoraAICasualReply', 'parseAndCreateLocalAITransaction', 'finoraGeminiGenerate', 'finoraGeminiText',
-  'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate',
+  'finoraAICurrentMonthInfo', 'renderAIChatMessagesHTML', 'refreshAIChatBox', 'scrollAIChatToBottom', 'formatHumanDate', 'notificationPaymentAlertLevel', 'toggleNotificationSection',
 ];
 
 function makeWorld() {
@@ -1112,4 +1112,56 @@ test('IA: meta «llamada viaje Vallarta» nombre limpio y corrección entre comi
   assert.ok(allText.includes('ambas acciones en una sola vista previa'), 'tutorial acciones combinadas');
   assert.ok(allText.includes('corregirlo entre comillas'), 'tutorial nombre entre comillas');
   assert.doesNotMatch(allText, /Vallarta|BBVA|suegra|ponle el día 15/i, 'tutorial sin ejemplos personales');
+});
+
+test('notificaciones: secciones desplegables y signo solo en próximos pagos', () => {
+  const w = makeWorld();
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'tomorrow', alertKind: 'payment', diffDays: 1 }), 'red');
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'tomorrow', alertKind: 'card-payment', diffDays: 1 }), 'red');
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'upcoming', alertKind: 'payment', diffDays: 2 }), 'yellow');
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'upcoming', alertKind: 'card-payment', diffDays: 7 }), 'yellow');
+  for (const alertKind of ['card-cut', 'budget', 'income', 'reminder']) {
+    assert.equal(w.notificationPaymentAlertLevel({ section: 'upcoming', alertKind, diffDays: 2 }), '', alertKind);
+    assert.equal(w.notificationPaymentAlertLevel({ section: 'tomorrow', alertKind, diffDays: 1 }), '', alertKind);
+  }
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'today', alertKind: 'payment', diffDays: 0 }), '');
+  assert.equal(w.notificationPaymentAlertLevel({ section: 'overdue', alertKind: 'payment', diffDays: -1 }), '');
+  // Flechita: despliega y vuelve a colapsar sin rerender.
+  const classes = new Set(['hidden']);
+  const body = { classList: { toggle: (name, force) => force ? classes.add(name) : classes.delete(name) } };
+  const chevronClasses = new Set();
+  const chevron = { classList: { toggle: (name, force) => force ? chevronClasses.add(name) : chevronClasses.delete(name) } };
+  const hint = { textContent: 'Ver 2 más', dataset: { collapsedLabel: 'Ver 2 más', expandedLabel: 'Ver menos' } };
+  const section = { querySelector: (sel) => sel.includes('collapsible') ? body : null };
+  const attrs = { 'aria-expanded': 'false' };
+  const button = {
+    closest: () => section,
+    getAttribute: (name) => attrs[name],
+    setAttribute: (name, value) => { attrs[name] = value; },
+    querySelector: (sel) => sel.includes('chevron') ? chevron : hint,
+  };
+  w.toggleNotificationSection(button);
+  assert.equal(attrs['aria-expanded'], 'true');
+  assert.equal(classes.has('hidden'), false);
+  assert.equal(chevronClasses.has('rotate-180'), true);
+  assert.equal(hint.textContent, 'Ver menos');
+  w.toggleNotificationSection(button);
+  assert.equal(attrs['aria-expanded'], 'false');
+  assert.equal(classes.has('hidden'), true);
+  assert.equal(hint.textContent, 'Ver 2 más');
+  // Hoy solo primero visible; demás secciones colapsadas con flecha.
+  assert.match(html, /const firstHtml = isToday \? alertItemHtml\(visible\[0\]/);
+  assert.match(html, /const collapsibleList = isToday \? visible\.slice\(1\) : visible/);
+  assert.match(html, /data-notif-collapsible class="hidden/);
+  assert.match(html, /onclick="toggleNotificationSection\(this\)" aria-expanded="false"/);
+  assert.match(html, /data-lucide="chevron-down" data-notif-chevron/);
+  for (const key of ['overdue', 'today', 'tomorrow', 'upcoming']) {
+    assert.match(html, new RegExp(`sectionHtml\\('${key}'`));
+  }
+  assert.match(html, /data-payment-alert="\$\{paymentLevel\}"/);
+  assert.match(html, /bg-amber-400\/20 text-amber-400/);
+  const allText = w.FINORA_TUTORIALS.flatMap(t => t.steps.map(x => `${x.title} ${x.text}`)).join(' ');
+  assert.ok(allText.includes('Hoy muestra solo el primer aviso'));
+  assert.ok(allText.includes('amarillo si vencen después y rojo si el pago vence mañana'));
+  assert.ok(allText.includes('Los cortes y presupuestos no llevan ese signo'));
 });
