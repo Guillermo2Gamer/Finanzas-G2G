@@ -107,7 +107,7 @@ const FUNCTIONS = [
   'normalizeNotifText', 'notifTitleMentionsCard', 'finoraShortDateEs', 'finoraScheduledCardPaymentsToMark', 'finoraApplyTransfer',
   'finoraAccountMovementBadge', 'finoraAccountMovementsHtml', 'finoraTransferOverlayHtml', 'finoraShowTransferOverlay', 'executeTransfer', 'toggleOccurrenceConfirmation',
   'finoraSafeId', 'finoraSafeColor', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSanitizeCollections',
-  'finoraMsiPlan', 'finoraMsiPayments', 'finoraMsiProgress', 'finoraCreateMsiPurchase', 'finoraRemoveMsiPurchase', 'finoraUpdateMsiPurchase', 'finoraMsiPreviewHtml', 'finoraMsiPurchasesHtml', 'finoraMsiMonthsFromForm',
+  'finoraConfirmDialog', 'finoraResolveConfirm', 'toggleModalTxMsi', 'updateModalTxMsiUI', 'updateModalTxSplitUI', 'updateTxMsiPreview', 'onTxSplitAccountChange', 'finoraPayNextMsiInstallment', 'finoraMsiPlan', 'finoraMsiPayments', 'finoraMsiProgress', 'finoraCreateMsiPurchase', 'finoraRemoveMsiPurchase', 'finoraUpdateMsiPurchase', 'finoraMsiPreviewHtml', 'finoraMsiPurchasesHtml', 'finoraMsiMonthsFromForm',
   'formatDateYMD', 'extractDateFromClause', 'splitPromptIntoClauses', 'finoraAIAmounts',
   'finoraAIMatchAccount', 'finoraAIMatchCategory', 'finoraAITitleCase', 'cleanConceptText', 'finoraAIDuplicateCandidates',
   'finoraAIEntityAmount', 'finoraAIEntityName', 'finoraAIParseCreateEntity', 'finoraAIParseActions', 'finoraAIParseCombined', 'finoraAIActionSummary', 'finoraAIApplyActions',
@@ -118,7 +118,7 @@ const FUNCTIONS = [
 function makeWorld() {
   const fields = new Map();
   const field = (id) => {
-    if (!fields.has(id)) fields.set(id, { id, value: '', disabled: false, textContent: '', remove() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+    if (!fields.has(id)) fields.set(id, { id, value: '', disabled: false, textContent: '', dataset: {}, remove() {}, classList: { add() {}, remove() {}, toggle(cls, force) { if (cls === 'hidden') this.__hidden = Boolean(force); }, contains: () => false } });
     return fields.get(id);
   };
   const toasts = [];
@@ -1430,6 +1430,7 @@ test('tutorial Cuentas explica movimientos de cuentas y pago sin doble', () => {
 // --- Compras MSI automáticas dentro de Gasto ---
 function msiWorld() {
   const w = makeWorld();
+  w.appState.creditCards[0].limit = 20000;
   w.appState.creditCards[0].cutDay = 3;
   w.appState.creditCards[0].payDay = 13;
   w.appState.msiPurchases = [];
@@ -1567,4 +1568,63 @@ test('MSI saneado al importar/sincronizar y tutorial MSI', () => {
   assert.match(text, /sin contar doble/);
   assert.match(html, /toggleModalTxMsi,/);
   assert.match(html, /openMsiPurchaseModal,/);
+});
+
+
+test('MSI: fecha de compra hoy al activar, sin Frecuencia ni Pago dividido', () => {
+  const w = msiWorld();
+  setForm(w, { ...baseForm, 'tx-start-date': '2027-01-23', 'tx-account': 'credit:nu',
+    'tx-amount': '1200', 'tx-msi-months': '6', 'tx-msi-months-custom': '', 'tx-msi-pay-from': 'mp' });
+  w.toggleModalTxMsi();
+  assert.equal(w.fields.get('tx-start-date').value, '2026-12-22'); // hoy, no el mes seleccionado
+  assert.equal(w.fields.get('tx-frequency-wrap').classList.__hidden, true);
+  assert.equal(w.fields.get('tx-split-wrap').classList.__hidden, true);
+  assert.equal(w.fields.get('tx-date-label').textContent, 'Fecha de compra');
+  assert.equal(w.fields.get('tx-date-help').classList.__hidden, false);
+  assert.match(html, /Fecha de compra: sirve para saber a qué corte/);
+});
+
+test('MSI imposible: supera disponible se bloquea con diálogo propio, sin alert', () => {
+  const w = msiWorld();
+  const mpc = w.appState.creditCards[1];
+  mpc.used = 3000; mpc.limit = 3000; mpc.cutDay = 24; mpc.payDay = 1;
+  w.sandbox.modalTxMsiEnabled = true;
+  setForm(w, { ...baseForm, 'tx-title': 'Terminal MELI', 'tx-amount': '1',
+    'tx-account': 'credit:mpc', 'tx-start-date': '2026-12-23',
+    'tx-msi-months': '6', 'tx-msi-months-custom': '', 'tx-msi-pay-from': 'mp' });
+  w.saveTransactionForm(ev, null);
+  assert.equal(w.appState.msiPurchases.length, 0);
+  assert.equal(mpc.used, 3000); // no suma el peso imposible
+  const overlay = w.sandbox.__appended.find(el => el.id === 'finora-confirm-overlay');
+  assert.ok(overlay);
+  assert.match(overlay.innerHTML, /No alcanza el crédito/);
+  assert.match(overlay.innerHTML, /No se creó nada/);
+  assert.doesNotMatch(html, /supera tu crédito disponible[\s\S]{0,80}window\.confirm/);
+  const preview = w.finoraMsiPreviewHtml(1, 6, '2026-12-23', mpc);
+  assert.match(preview, /no se podrá crear/);
+  assert.match(preview, /Cuentas → Compras a meses \(MSI\)/);
+  assert.match(preview, /Calendario en su fecha de pago/);
+  const direct = w.finoraCreateMsiPurchase({ title: 'X', total: 1, months: 6,
+    cardId: 'mpc', categoryId: 'comida', purchaseDate: '2026-12-23', payFromAccountId: 'mp' });
+  assert.equal(direct.ok, false);
+});
+
+test('MSI mensualidades visibles en Calendario y botón pagar mensualidad', async () => {
+  const w = msiWorld();
+  w.appState.debitAccounts[0].balance = 5000;
+  const r = w.finoraCreateMsiPurchase({ title: 'Terminal MELI', total: 600, months: 6,
+    cardId: 'nu', categoryId: 'comida', purchaseDate: '2026-12-22', payFromAccountId: 'mp' });
+  assert.equal(r.ok, true);
+  const jan = w.getMonthOccurrences(2027, 0).filter(o => o.msiPurchaseId === r.purchase.id);
+  assert.equal(jan.length, 1);
+  assert.equal(jan[0].occurrenceDate, '2027-01-13');
+  assert.match(w.finoraMsiPurchasesHtml(), /Pagar mensualidad/);
+  assert.match(w.finoraMsiPurchasesHtml(), /Toca la compra para editar o cancelarla/);
+  w.finoraPayNextMsiInstallment(r.purchase.id, { stopPropagation() {} });
+  const overlay = w.sandbox.__appended.find(el => el.id === 'finora-confirm-overlay');
+  assert.match(overlay.innerHTML, /Pagar mensualidad MSI/);
+  w.finoraResolveConfirm(true);
+  await Promise.resolve();
+  assert.equal(w.finoraMsiProgress(r.purchase).paidCount, 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 4900);
 });

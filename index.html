@@ -6026,7 +6026,7 @@
             ${renderCustomDropdown('tx-category', catOptions, defaultCatId)}
           </div>
 
-          <div>
+          <div id="tx-frequency-wrap">
             <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Frecuencia</label>
             ${renderCustomDropdown('tx-frequency', freqOptions, initialFreq, 'onTxFrequencyChange()')}
           </div>
@@ -6054,6 +6054,7 @@
           <div>
             <label id="tx-date-label" class="text-[11px] text-zinc-400 font-semibold block mb-1">${initialFreq === 'monthly_weekday' ? 'A partir de (Fecha inicio)' : 'Fecha'}</label>
             ${renderCustomDateInput('tx-start-date', initialDateStr)}
+            <p id="tx-date-help" class="hidden text-[10px] text-zinc-500 mt-1">Fecha de compra: sirve para saber a qué corte de tu tarjeta entra y cuándo vence la primera mensualidad. Por defecto es hoy.</p>
           </div>
 
           <div class="flex items-center gap-2 pt-2">
@@ -6064,6 +6065,38 @@
           </div>
         </form>
       `);
+    }
+
+    let finoraConfirmResolve = null;
+    function finoraConfirmDialog(opts) {
+      const { title, message, confirmText = 'Aceptar', cancelText = 'Cancelar', danger = false, hideCancel = false } = opts || {};
+      return new Promise(resolve => {
+        finoraConfirmResolve = resolve;
+        document.getElementById('finora-confirm-overlay')?.remove();
+        const overlay = document.createElement('div');
+        overlay.id = 'finora-confirm-overlay';
+        overlay.className = 'fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-4';
+        overlay.innerHTML = `
+          <div role="alertdialog" aria-modal="true" class="glass-card rounded-3xl p-5 w-full max-w-sm space-y-3 border ${danger ? 'border-coralAccent/40' : 'border-violet-400/40'} shadow-2xl">
+            <div class="flex items-center gap-2.5">
+              <span class="w-9 h-9 rounded-2xl flex items-center justify-center ${danger ? 'bg-coralAccent/20 text-coralAccent' : 'bg-violet-500/20 text-violet-300'}"><i data-lucide="${danger ? 'alert-triangle' : 'credit-card'}" class="w-4.5 h-4.5"></i></span>
+              <h3 class="text-sm font-extrabold text-white">${escapeHTML(title || 'FINORA')}</h3>
+            </div>
+            <p class="text-xs text-zinc-300 leading-relaxed">${escapeHTML(message || '')}</p>
+            <div class="flex items-center gap-2 pt-1">
+              ${hideCancel ? '' : `<button type="button" onclick="finoraResolveConfirm(false)" class="flex-1 py-2.5 rounded-xl glass-pill text-xs font-bold text-zinc-200">${escapeHTML(cancelText)}</button>`}
+              <button type="button" onclick="finoraResolveConfirm(true)" class="flex-1 py-2.5 rounded-xl ${danger ? 'bg-coralAccent' : 'bg-electricBlue'} text-white text-xs font-bold shadow-lg active:scale-95 transition">${escapeHTML(confirmText)}</button>
+            </div>
+          </div>`;
+        document.body.appendChild(overlay);
+        window.lucide?.createIcons({ nodes: [overlay] });
+      });
+    }
+    function finoraResolveConfirm(value) {
+      document.getElementById('finora-confirm-overlay')?.remove();
+      const resolve = finoraConfirmResolve;
+      finoraConfirmResolve = null;
+      if (resolve) resolve(Boolean(value));
     }
 
     function toggleModalTxConfirmed() {
@@ -6109,8 +6142,8 @@
       const fields = document.getElementById('tx-split-fields');
       const btn = document.getElementById('btn-tx-split');
       const icon = document.getElementById('tx-split-box-icon');
-      if (wrap) wrap.classList.toggle('hidden', modalTxType !== 'expense');
-      if (fields) fields.classList.toggle('hidden', !modalTxSplitEnabled);
+      if (wrap) wrap.classList.toggle('hidden', modalTxType !== 'expense' || modalTxMsiEnabled);
+      if (fields) fields.classList.toggle('hidden', !modalTxSplitEnabled || modalTxMsiEnabled);
       if (btn) btn.className = `w-full py-2.5 px-3.5 rounded-2xl border flex items-center justify-between transition ${modalTxSplitEnabled ? 'bg-electricBlue/15 border-electricBlue/45 text-electricBlue' : 'glass-pill text-zinc-300'}`;
       if (icon) {
         icon.className = `w-6 h-6 rounded-lg flex items-center justify-center ${modalTxSplitEnabled ? 'bg-electricBlue text-white' : 'bg-white/10 text-zinc-400'}`;
@@ -6130,6 +6163,12 @@
         modalTxSplitEnabled = false;
         updateModalTxSplitUI();
         // Automático: si la cuenta elegida no es tarjeta, pasa a la primera TDC.
+        const dateInput = document.getElementById('tx-start-date');
+        if (dateInput) {
+          dateInput.value = getTodayStr();
+          const dateLbl = document.getElementById('dp-label-tx-start-date');
+          if (dateLbl) dateLbl.textContent = formatHumanDate(dateInput.value);
+        }
         const accInput = document.getElementById('tx-account');
         if (accInput && !String(accInput.value).startsWith('credit:') && appState.creditCards.length) {
           const card = appState.creditCards[0];
@@ -6153,6 +6192,15 @@
         icon.innerHTML = `<i data-lucide="${modalTxMsiEnabled ? 'check' : 'square'}" class="w-4 h-4"></i>`;
         window.lucide?.createIcons({ nodes: [icon] });
       }
+      document.getElementById('tx-frequency-wrap')?.classList.toggle('hidden', modalTxMsiEnabled);
+      if (modalTxMsiEnabled) {
+        document.getElementById('tx-recurrence-limit-box')?.classList.add('hidden');
+        document.getElementById('tx-monthly-weekday-box')?.classList.add('hidden');
+      }
+      document.getElementById('tx-split-wrap')?.classList.toggle('hidden', modalTxType !== 'expense' || modalTxMsiEnabled);
+      const dateLbl2 = document.getElementById('tx-date-label');
+      if (dateLbl2) dateLbl2.textContent = modalTxMsiEnabled ? 'Fecha de compra' : 'Fecha';
+      document.getElementById('tx-date-help')?.classList.toggle('hidden', !modalTxMsiEnabled);
       const saveBtn = document.getElementById('btn-save-tx');
       if (saveBtn && !document.getElementById('tx-msi-wrap')?.dataset.editing) {
         saveBtn.textContent = modalTxMsiEnabled ? 'Crear compra MSI' : 'Crear Movimiento';
@@ -6318,31 +6366,45 @@
         const msiMonths = finoraMsiMonthsFromForm('tx-msi-months', 'tx-msi-months-custom');
         const payFromId = document.getElementById('tx-msi-pay-from')?.value || '';
         const card = appState.creditCards.find(c => c.id === accountId);
+        const available = Math.max(0, (Number(card?.limit) || 0) - (Number(card?.used) || 0));
+        if (card && Number(card.limit) > 0 && amount > available) {
+          if (submitBtn) submitBtn.disabled = false;
+          finoraConfirmDialog({
+            title: 'No alcanza el crédito',
+            message: `Esta compra de ${formatCurrency(amount)} supera tu crédito disponible en ${card.name} (${formatCurrency(available)}). No se creó nada: elige otra tarjeta o espera a liberar crédito.`,
+            confirmText: 'Entendido', hideCancel: true, danger: true
+          });
+          return;
+        }
+        const createMsi = () => {
+          finoraCreateSnapshot('Antes de crear una compra MSI');
+          const result = finoraCreateMsiPurchase({
+            title, total: amount, months: msiMonths, cardId: accountId,
+            categoryId, purchaseDate: date, payFromAccountId: payFromId
+          });
+          if (!result.ok) {
+            if (submitBtn) submitBtn.disabled = false;
+            return showToast(result.error, 'error');
+          }
+          saveState();
+          closeModal();
+          renderAll();
+          showToast(`Compra MSI creada en Cuentas · ${result.plan.months} mensualidades en Calendario desde el ${finoraShortDateEs(result.plan.dates[0])}`, 'success');
+        };
         const dup = (appState.msiPurchases || []).some(x => x.cardId === accountId && x.total === amount
           && x.purchaseDate === date && x.title.toLowerCase() === title.toLowerCase());
-        if (dup && !window.confirm('Ya tienes una compra MSI igual en esa tarjeta y fecha. ¿Crear otra de todos modos?')) {
-          if (submitBtn) submitBtn.disabled = false;
+        if (dup) {
+          finoraConfirmDialog({
+            title: 'Compra MSI repetida',
+            message: 'Ya tienes una compra MSI igual en esa tarjeta y fecha. ¿Crear otra de todos modos?',
+            confirmText: 'Sí, crear otra', cancelText: 'No, cancelar'
+          }).then(ok => {
+            if (ok) createMsi();
+            else if (submitBtn) submitBtn.disabled = false;
+          });
           return;
         }
-        const available = Math.max(0, (Number(card?.limit) || 0) - (Number(card?.used) || 0));
-        if (card && Number(card.limit) > 0 && amount > available
-          && !window.confirm(`El total ${formatCurrency(amount)} supera tu crédito disponible en ${card.name} (${formatCurrency(available)}). ¿Guardar de todos modos?`)) {
-          if (submitBtn) submitBtn.disabled = false;
-          return;
-        }
-        finoraCreateSnapshot('Antes de crear una compra MSI');
-        const result = finoraCreateMsiPurchase({
-          title, total: amount, months: msiMonths, cardId: accountId,
-          categoryId, purchaseDate: date, payFromAccountId: payFromId
-        });
-        if (!result.ok) {
-          if (submitBtn) submitBtn.disabled = false;
-          return showToast(result.error, 'error');
-        }
-        saveState();
-        closeModal();
-        renderAll();
-        showToast(`Compra MSI creada: ${result.plan.months} pagos de ${formatCurrency(result.plan.monthly)} en ${card.name}`, 'success');
+        createMsi();
         return;
       }
 
@@ -6533,8 +6595,10 @@
           <div>
             <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Fecha de compra</label>
             ${renderCustomDateInput('msi-purchase-date', purchase.purchaseDate)}
+            <p class="text-[10px] text-zinc-500 mt-1">Sirve para saber a qué corte entra y cuándo vence la primera mensualidad.</p>
           </div>
           <p id="msi-edit-preview" class="text-[11px] text-zinc-300"></p>
+          ${prog.next ? `<button type="button" onclick="finoraPayNextMsiInstallment('${purchase.id}', event)" class="w-full py-2.5 rounded-xl bg-electricBlue text-white text-xs font-bold active:scale-95 transition">Pagar próxima mensualidad ${formatCurrency(prog.next.amount)} (${finoraShortDateEs(prog.next.date)})</button>` : ''}
           <div class="flex items-center gap-2 pt-2">
             <button type="button" onclick="deleteMsiPurchase('${purchase.id}')" class="px-4 py-2.5 rounded-xl bg-coralAccent/20 text-coralAccent text-xs font-bold">Cancelar compra</button>
             <button type="submit" id="btn-save-msi" class="flex-1 py-2.5 rounded-xl bg-electricBlue text-white text-xs font-bold shadow-lg shadow-electricBlue/25 active:scale-95 transition">Guardar Cambios</button>
@@ -6584,7 +6648,13 @@
     function deleteMsiPurchase(purchaseId) {
       const purchase = (appState.msiPurchases || []).find(x => x.id === purchaseId);
       if (!purchase) return;
-      if (!window.confirm(`¿Cancelar la compra MSI «${purchase.title}» de ${formatCurrency(purchase.total)}? Se quitan sus mensualidades y se revierte el total del usado de la tarjeta y lo ya pagado.`)) return;
+      finoraConfirmDialog({
+        title: 'Cancelar compra MSI',
+        message: `¿Cancelar «${purchase.title}» de ${formatCurrency(purchase.total)}? Se quitan sus mensualidades y se revierte el total del usado de la tarjeta y lo ya pagado.`,
+        confirmText: 'Sí, cancelar compra', cancelText: 'No, conservar', danger: true
+      }).then(ok => { if (ok) finoraCancelMsiPurchaseNow(purchaseId); });
+    }
+    function finoraCancelMsiPurchaseNow(purchaseId) {
       const snap = finoraCreateSnapshot('Antes de cancelar una compra MSI');
       const result = finoraRemoveMsiPurchase(purchaseId);
       if (!result.ok) return showToast(result.error, 'error');
@@ -6695,6 +6765,10 @@
       if (!payFrom) return { ok: false, error: 'Necesitas una cuenta de débito desde donde pagar las mensualidades' };
       const plan = finoraMsiPlan(total, months, purchaseDate, card);
       if (!plan) return { ok: false, error: 'Revisa el total, los meses (1 a 60) y la fecha de compra' };
+      const available = Math.max(0, (Number(card.limit) || 0) - (Number(card.used) || 0));
+      if (Number(card.limit) > 0 && plan.total > available) {
+        return { ok: false, error: `No alcanza el crédito disponible en ${card.name} (${formatCurrency(available)}) para esta compra de ${formatCurrency(plan.total)}` };
+      }
       if (!String(title || '').trim()) return { ok: false, error: 'Escribe el concepto de la compra' };
       const purchase = {
         id: opts.id || `msi-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -6752,6 +6826,11 @@
       if (!card || !finoraMsiPlan(opts?.total, opts?.months, opts?.purchaseDate, card)) {
         return { ok: false, error: 'Revisa el total, los meses (1 a 60), la tarjeta y la fecha' };
       }
+      const freed = existing.cardId === card.id ? (Number(existing.total) || 0) : 0;
+      const availableAfter = Math.max(0, (Number(card.limit) || 0) - (Number(card.used) || 0) + freed);
+      if (Number(card.limit) > 0 && Number(opts.total) > availableAfter) {
+        return { ok: false, error: `No alcanza el crédito disponible en ${card.name} (${formatCurrency(availableAfter)}) para esta compra` };
+      }
       const removed = finoraRemoveMsiPurchase(id);
       const created = finoraCreateMsiPurchase({
         ...opts, id, createdAt: existing.createdAt, preservePaidCount: removed.paidCount
@@ -6771,9 +6850,35 @@
       if (!card) return '<span class="text-amber-400">Elige una tarjeta de crédito arriba para ver la vista previa MSI.</span>';
       if (!plan) return '<span class="text-amber-400">Escribe el total y los meses para ver cuánto pagarás cada mes.</span>';
       const lastNote = plan.last !== plan.monthly ? ` y el último de ${formatCurrency(plan.last)}` : '';
+      const available = Math.max(0, (Number(card.limit) || 0) - (Number(card.used) || 0));
+      const over = Number(card.limit) > 0 && plan.total > available
+        ? ` <span class="text-coralAccent font-bold">Supera tu crédito disponible (${formatCurrency(available)}): no se podrá crear.</span>` : '';
       return `Vista previa: <b>${plan.months} pagos de ${formatCurrency(plan.monthly)}</b>${lastNote} en ${escapeHTML(card.name)}. ` +
         `Primero el <b>${finoraShortDateEs(plan.dates[0])}</b>, último el <b>${finoraShortDateEs(plan.dates[plan.dates.length - 1])}</b> ` +
-        `(corte día ${plan.cutDay}, pago día ${plan.payDay}). El total ${formatCurrency(plan.total)} suma una sola vez al usado de la tarjeta.`;
+        `(corte día ${plan.cutDay}, pago día ${plan.payDay}). El total ${formatCurrency(plan.total)} suma una sola vez al usado de la tarjeta. ` +
+        `La compra se ve en Cuentas → Compras a meses (MSI) y cada mensualidad en el Calendario en su fecha de pago, donde la marcas pagada con el círculo.${over}`;
+    }
+    function finoraPayNextMsiInstallment(purchaseId, event) {
+      if (event) event.stopPropagation();
+      const purchase = (appState.msiPurchases || []).find(x => x.id === purchaseId);
+      if (!purchase) return showToast('Compra MSI no encontrada', 'error');
+      const prog = finoraMsiProgress(purchase);
+      if (!prog.next) return showToast('Esta compra MSI ya está pagada', 'info');
+      const payFrom = appState.debitAccounts.find(a => a.id === purchase.payFromAccountId);
+      if (payFrom && (Number(payFrom.balance) || 0) < prog.next.amount) {
+        return showToast(`Saldo insuficiente en ${payFrom.name} para la mensualidad de ${formatCurrency(prog.next.amount)}`, 'error');
+      }
+      finoraConfirmDialog({
+        title: 'Pagar mensualidad MSI',
+        message: `¿Marcar pagada la mensualidad ${prog.paidCount + 1} de ${prog.months} de «${purchase.title}» por ${formatCurrency(prog.next.amount)} desde ${payFrom?.name || 'tu débito'}? Baja tu débito y la deuda de la tarjeta.`,
+        confirmText: 'Sí, pagar', cancelText: 'Todavía no'
+      }).then(ok => {
+        if (!ok) return;
+        toggleOccurrenceConfirmation(prog.next.id, prog.next.date);
+        closeModal();
+        renderAll();
+        showToast(`Mensualidad MSI pagada: ${formatCurrency(prog.next.amount)}`, 'success');
+      });
     }
     function finoraMsiPurchasesHtml() {
       const list = Array.isArray(appState.msiPurchases) ? appState.msiPurchases : [];
@@ -6796,7 +6901,8 @@
             <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div data-finora-progress class="h-full rounded-full bg-electricBlue" style="width:${prog.pct}%"></div>
             </div>
-            <div class="text-[10px] text-zinc-400">Pagadas ${prog.paidCount} de ${prog.months} mensualidades${prog.next ? ` • Próximo pago ${formatCurrency(prog.next.amount)} el ${finoraShortDateEs(prog.next.date)}` : ''} • Toca para editar o cancelar</div>
+            <div class="text-[10px] text-zinc-400">Pagadas ${prog.paidCount} de ${prog.months} mensualidades${prog.next ? ` • Próximo pago ${formatCurrency(prog.next.amount)} el ${finoraShortDateEs(prog.next.date)} en Calendario` : ''} • Toca la compra para editar o cancelarla</div>
+            ${prog.next ? `<button type="button" onclick="finoraPayNextMsiInstallment('${purchase.id}', event)" class="w-full py-2 rounded-xl bg-electricBlue text-white text-[11px] font-bold active:scale-95 transition">Pagar mensualidad ${formatCurrency(prog.next.amount)}</button>` : ''}
           </div>`;
       }).join('');
       return `
@@ -10154,7 +10260,7 @@
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-ticket', title: 'Foto del ticket', text: 'Toca Tomar foto para usar la cámara o Elegir imagen para escoger una foto ya guardada en tu galería: con tu clave Gemini en Ajustes, FINORA lee monto, comercio y fecha y rellena el formulario para que revises y guardes tú. La foto no se guarda en la nube. Sin clave, escribe el gasto a mano.' },
         { tab: 'calendar', prep: 'calendarList', onclick: "setCalendarMode('list')", title: 'Posibles duplicados', text: 'Si el mismo monto se repite el mismo día en la misma cuenta, como un cobro triplicado de vending, FINORA te avisa en una fila amarilla en Lista y Resumen. Tócala para revisar cada uno. Y al guardar un gasto igual a otro cercano, te pregunta antes.' },
         { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-split', title: 'Pago dividido', text: 'Si un gasto lo pagaste con 2 cuentas o tarjetas, activa Pago dividido: elige la segunda cuenta y cuánto salió de cada una. FINORA lo guarda como un solo movimiento, descuenta cada parte de su cuenta y en la lista verás ambas partes.' },
-        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'Compra a meses sin intereses (MSI)', text: 'Si compras a meses, por ejemplo en Mercado Libre, activa Compra a meses sin intereses (MSI) dentro de Gasto: pon el total de la compra, elige tu tarjeta de crédito y el plazo (3, 6, 9, 12, 18, 24 u otro). FINORA calcula la mensualidad sola, te muestra una vista previa con fechas según el corte y día de pago de tu tarjeta, suma el total una sola vez al usado y crea los pagos programados en el Calendario. Al marcar pagada cada mensualidad baja tu débito y la deuda, sin contar doble. En Cuentas, en Compras a meses (MSI), ves cuánto te falta y puedes editar o cancelar la compra.' },
+        { tab: 'calendar', prep: 'txNew', sel: '#btn-tx-msi', title: 'Compra a meses sin intereses (MSI)', text: 'Si compras a meses, por ejemplo en Mercado Libre, activa Compra a meses sin intereses (MSI) dentro de Gasto: pon el total de la compra, elige tu tarjeta de crédito y el plazo (3, 6, 9, 12, 18, 24 u otro). En MSI no hay Frecuencia ni Pago dividido: la Fecha de compra sale hoy por defecto y sirve para saber a qué corte entra y cuándo vence la primera mensualidad. FINORA calcula la mensualidad sola, te muestra una vista previa con fechas según el corte y día de pago de tu tarjeta, suma el total una sola vez al usado y crea los pagos programados en el Calendario en su fecha de pago, donde los marcas pagados con el círculo. Si el total supera tu crédito disponible, no te deja crear la compra. En Cuentas, en Compras a meses (MSI), ves cuánto te falta, pagas la próxima mensualidad con su botón y tocando la compra la editas o la cancelas; también puedes pagar desde Transferir o Pagar Tarjeta y se marca sola sin contar doble.' },
         { tab: 'calendar', prep: 'txNew', find: 'Frecuencia', title: 'Frecuencia y repeticiones', text: 'Una sola vez, Semanal, Quincenal, Mensual día fijo o Mensual por día de semana (ej. 1er viernes). Si se repite, puedes poner Límite de repeticiones: 5 significa que aparece 5 veces en total contando la primera; vacío es sin límite. Al final va la Fecha y Guardar.' },
         { tab: 'calendar', sel: 'button[aria-label="Nuevo movimiento"]', title: 'El botón +', text: 'Este botón flotante siempre está a la mano, en cualquier pestaña, para registrar un gasto o ingreso en segundos. Y recuerda: también puedes dictárselo a Muse por WhatsApp.' }
       ]},
@@ -10630,6 +10736,10 @@
       toggleModalTxConfirmed,
       toggleModalTxSplit,
       toggleModalTxMsi,
+      finoraConfirmDialog,
+      finoraResolveConfirm,
+      finoraPayNextMsiInstallment,
+      finoraCancelMsiPurchaseNow,
       onTxMsiChange,
       updateTxMsiPreview,
       openMsiPurchaseModal,
