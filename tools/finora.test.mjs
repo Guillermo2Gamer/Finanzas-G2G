@@ -1370,7 +1370,7 @@ test('overlay transferencia: oscurece, De X a Y, flecha animada y palomita', () 
   assert.match(doing, /Haciendo transferencia/);
   assert.match(doing, /De <b[^>]*>Mercado Pago<\/b> a <b[^>]*>Efectivo<\/b>/);
   assert.match(doing, /finora-transfer-arrow/);
-  assert.match(doing, /arrow-right/);
+  assert.match(doing, /arrow-left-right/);
   const done = w.finoraTransferOverlayHtml(src, dst, 250, false, true);
   assert.match(done, /¡Listo!/);
   assert.match(done, /finora-transfer-check/);
@@ -1422,7 +1422,7 @@ test('tutorial Cuentas explica movimientos de cuentas y pago sin doble', () => {
   const accounts = w.FINORA_TUTORIALS.find(t => t.id === 'accounts');
   const text = accounts.steps.map(s2 => `${s2.title} ${s2.text}`).join(' ');
   assert.match(text, /Haciendo transferencia de una cuenta a otra/);
-  assert.match(text, /flecha animada y una palomita/);
+  assert.match(text, /flechas de transferencia animadas y una palomita/);
   assert.match(text, /Movimientos de cuentas/);
   assert.match(text, /No aparece en el Calendario y no cuenta como gasto ni ingreso/);
   assert.match(text, /lo marca pagado automáticamente, sin descontar doble/);
@@ -2142,4 +2142,33 @@ test('Tarjetas transparentes y fondo vivo sin perder legibilidad', () => {
   assert.match(html, /\.glass-card \.glass-card \{ background: rgba\(18, 20, 29, 0\.26\); \}/);
   assert.match(html, /none: \{ filter: 'none', transform: 'scale\(1\)', opacity: '0\.60' \}/);
   assert.doesNotMatch(html, /background: rgba\(18, 20, 29, 0\.56\)/);
+});
+
+
+test('Transferencia con comisión: origen paga monto+comisión, destino recibe monto', () => { const w = makeWorld();
+  const destBefore = w.appState.debitAccounts.find(a=>a.id==='efe').balance;
+  const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 100, fee: 5.5 });
+  assert.ok(r.ok); assert.equal(w.appState.debitAccounts[0].balance, 894.5);
+  assert.equal(w.appState.debitAccounts.find(a=>a.id==='efe').balance, destBefore + 100);
+  assert.equal(r.movement.amount, 100); assert.equal(r.movement.fee, 5.5); });
+test('Pago tarjeta con comisión: deuda baja solo por el monto', () => { const w = makeWorld();
+  const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'credit', destId: 'nu', amount: 150, fee: 10 });
+  assert.ok(r.ok); assert.equal(w.appState.debitAccounts[0].balance, 840);
+  assert.equal(w.appState.creditCards[0].used, 50); assert.equal(r.movement.fee, 10); });
+test('Comisión sin saldo para el total no mueve nada', () => { const w = makeWorld();
+  w.appState.debitAccounts[0].balance = 104;
+  const r = w.finoraApplyTransfer({ sourceId: 'mp', destType: 'debit', destId: 'efe', amount: 100, fee: 5 });
+  assert.equal(r.ok, false); assert.match(r.error, /con la comisión/);
+  assert.equal(w.appState.debitAccounts[0].balance, 104);
+  assert.equal(w.appState.accountMovements.length, 0); });
+test('Comisión opcional, flechas transferencia y tutorial', () => {
+  assert.match(html, /Comisión \(opcional, MXN\)/);
+  assert.match(html, /id="tr-fee"[^>]*oninput="finoraUpdateTransferTotal\(\)"/);
+  assert.doesNotMatch(html, /data-lucide="arrow-right"/);
+  assert.match(html, /finora-transfer-arrow[\s\S]{0,120}data-lucide="arrow-left-right"/);
+  assert.match(html, /Comisión \$\{formatCurrency\(fee\)\} · Salió/);
+  assert.match(html, /fee: Math\.max\(0, Math\.round\(num\(x\.fee\)/);
+  const ex = html.match(/Object\.assign\(window, \{([\s\S]*?)\n {4}\}\);/)?.[1] || '';
+  assert.match(ex, /finoraUpdateTransferTotal/);
+  assert.match(html, /si te cobran comisión, ponla en Comisión \(opcional\)/);
 });
