@@ -2178,3 +2178,19 @@ test('Comisión opcional, flechas transferencia y tutorial', () => {
   assert.match(ex, /finoraUpdateTransferTotal/);
   assert.match(html, /si te cobran comisión, ponla en Comisión \(opcional\)/);
 });
+
+test('Tutoriales cortos y simples: 1-2 frases por paso, sin perder funciones', () => {
+  const w = makeWorld();
+  assert.equal(w.FINORA_TUTORIALS.length, 7);
+  const steps = w.FINORA_TUTORIALS.flatMap(t => t.steps);
+  assert.ok(steps.length >= 93, 'no se quitaron pasos');
+  for (const step of steps) {
+    const frases = (step.text.match(/[.!?]+(?=\s|$)/g) || []).length;
+    assert.ok(frases >= 1 && frases <= 2, `«${step.title}» tiene ${frases} frases: ${step.text}`);
+    assert.ok(step.text.length <= 190, `«${step.title}» muy largo (${step.text.length})`);
+  }
+  const allText = steps.map(s => `${s.title} ${s.text}`).join(' ');
+  for (const topic of ['Pago dividido', 'Foto del ticket', 'MSI', 'Comisión (opcional)', 'Movimientos de cuentas',
+    '¿Me alcanza?', 'Presupuesto', 'sin internet', 'campana', 'Asistente IA', 'Nube Activa', 'WhatsApp'])
+    assert.ok(allText.includes(topic), `tutorial corto sin «${topic}»`);
+});
