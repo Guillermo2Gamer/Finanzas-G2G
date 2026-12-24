@@ -2955,7 +2955,7 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.3.4';
+    const FINORA_VERSION = '2.3.5';
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '', format = 'currency') {
       const num = Number(value) || 0;
@@ -2965,6 +2965,9 @@
     function finoraCountUpText(format, prefix, value) {
       return format === 'pct' ? `${prefix}${Math.round(value)}%` : `${prefix}${formatCurrency(value)}`;
     }
+    // Animaciones con requestAnimationFrame: siguen el refresco real de la
+    // pantalla, hasta 120 FPS en celulares potentes (la app Android pide el
+    // modo de pantalla de hasta 120 Hz; en web manda el navegador).
     function finoraAnimateCountUps() {
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       document.querySelectorAll('[data-finora-countup]').forEach(el => {
@@ -6076,8 +6079,17 @@
       const lbl = document.getElementById('dd-label-' + id);
       if (lbl && label) lbl.textContent = label;
     }
+    let finoraPendingBankSuggestionId = '';
+    function finoraConsumePendingBankSuggestion() {
+      if (!finoraPendingBankSuggestionId) return;
+      try { window.FinoraNative?.removeBankSuggestion?.(finoraPendingBankSuggestionId); } catch (_) {}
+      finoraPendingBankSuggestionId = '';
+    }
     function registerBankSuggestion(id) {
       const it = finoraBankSuggestions().find(x => x.id === id);
+      // La sugerencia se borra hasta GUARDAR: si el formulario se cierra o la
+      // página se recarga, sigue en la campana para reintentar sin perderla.
+      if (it) finoraPendingBankSuggestionId = id;
       if (!it) return openNotificationsModal();
       if (it.type === 'transfer') {
         // Salida + entrada del mismo monto entre cuentas propias: una sola
@@ -6098,7 +6110,6 @@
           (toMatch.kind === 'credit' ? 'Pagar TDC • ' : 'Débito • ') + toMatch.name);
         const amount = document.getElementById('tr-amount');
         if (amount) amount.value = Number(it.amount || 0).toFixed(2);
-        try { window.FinoraNative?.removeBankSuggestion?.(id); } catch (_) {}
         showToast('Revisa y confirma la transferencia', 'info');
         return;
       }
@@ -6124,7 +6135,6 @@
         if (lbl) lbl.textContent = (match.kind === 'credit' ? 'TDC • ' : 'Débito • ') + match.name;
       }
       if (!modalTxConfirmed) toggleModalTxConfirmed();
-      try { window.FinoraNative?.removeBankSuggestion?.(id); } catch (_) {}
       showToast('Revisa y guarda el movimiento', 'info');
     }
 
@@ -6545,6 +6555,7 @@
 
     let finoraModalCloseTimer = null;
     let finoraModalLocked = false;
+    let finoraModalKind = '';
     const finoraScrollLockSources = new Set();
     let finoraModalScrollY = 0;
     function finoraLockBackgroundScroll(source) {
@@ -6567,6 +6578,7 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); }); // finoraEscapeModal
     function openModal(html, opts = {}) {
       finoraModalLocked = Boolean(opts.locked);
+      finoraModalKind = opts.kind || '';
       const backdrop = document.getElementById('modal-backdrop');
       const box = document.getElementById('modal-box');
       if (!backdrop || !box) return;
@@ -6584,6 +6596,7 @@
     function closeModal(force = false) {
       if (finoraModalLocked && !force) return;
       finoraModalLocked = false;
+      finoraModalKind = '';
       const backdrop = document.getElementById('modal-backdrop');
       if (!backdrop || backdrop.classList.contains('hidden')) { finoraUnlockBackgroundScroll('modal'); return; }
       backdrop.classList.add('finora-closing');
@@ -7340,6 +7353,7 @@
             return showToast(result.error, 'error');
           }
           saveState();
+          finoraConsumePendingBankSuggestion();
           closeModal();
           renderAll();
           showToast(`Compra MSI creada en Cuentas · ${result.plan.months} mensualidades en Calendario desde el ${finoraShortDateEs(result.plan.dates[0])}`, 'success');
@@ -7477,6 +7491,7 @@
       }
 
       saveState();
+      finoraConsumePendingBankSuggestion();
       closeModal();
       renderAll();
       showToast(editId ? 'Movimiento actualizado' : 'Movimiento agregado', 'success');
@@ -8182,6 +8197,7 @@
         return showToast(result.error, 'error');
       }
       saveState();
+      finoraConsumePendingBankSuggestion();
       closeModal();
       try { renderAll(); } catch (err) { console.error('Error al refrescar tras transferir:', err); }
       finoraShowTransferOverlay(result.source, result.dest, result.movement.amount, result.isCard, () => {
@@ -10670,7 +10686,7 @@
           </div>
           <p class="text-[10px] text-center text-zinc-500">No necesitas registrarte: sin cuenta, tus datos viven solo en este dispositivo. Con Google, se guardan en tu nube privada.</p>
           <p class="text-[10px] text-center text-zinc-500">Ya aceptaste los <a href="terminos.html" target="_blank" rel="noopener" class="underline text-zinc-300">Términos</a> y la <a href="privacidad.html" target="_blank" rel="noopener" class="underline text-zinc-300">Política de privacidad</a> de FINORA.</p>
-        </div>`, { locked: true });
+        </div>`, { locked: true, kind: 'welcome' });
       finoraWelcomeStopCarousel();
       finoraWelcomeTimer = setInterval(() => { if (document.getElementById('finora-welcome-track')) finoraWelcomeNext(); else finoraWelcomeStopCarousel(); }, 3400);
       const car = document.getElementById('finora-welcome-carousel');
@@ -10711,7 +10727,9 @@
       if (finoraHasRealData()) {
         finoraPendingSetupAfterAuth = false;
         finoraSaveOnboardingFlags({ welcomeSeen: true });
-        closeModal(true);
+        // Solo cerrar la bienvenida: si entró desde una notificación bancaria,
+        // el formulario prellenado NO se cierra cuando llega la nube.
+        if (finoraModalKind === 'welcome') closeModal(true);
         return;
       }
       if (finoraPendingSetupAfterAuth && finoraIsEmptyState()) {

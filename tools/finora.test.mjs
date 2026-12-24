@@ -128,7 +128,7 @@ function makeWorld() {
     console, Date, Math, JSON, setTimeout, Uint8Array, TextEncoder, atob, URL, URLSearchParams, crypto: globalThis.crypto,
     todayObj: new Date(2026, 11, 22), navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux', maxTouchPoints: 5 },
     FINORA_ONBOARDING_KEY: 'finora_onboarding_v1', FINORA_TUTORIALS_KEY: 'finora_tutorials_v2', FINORA_DEVICE_KEY: 'finora_device_id_v1',
-    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.3.4', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
+    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.3.5', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
     FINORA_DEFAULT_CATEGORY_IDS: ['cat-nomina','cat-super','cat-comida','cat-hogar','cat-transporte','cat-tarjetas'], Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
@@ -141,7 +141,7 @@ function makeWorld() {
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
     finoraFiltersOpen: false, finoraOpenWeeks: null, finoraOpenWeeksTouched: new Set(),
     finoraAccountMovementsExpanded: false, finoraMsiSectionExpanded: false, finoraAccountMovementsSectionExpanded: false,
-    openDayDetailModal: () => {},
+    openDayDetailModal: () => {}, finoraConsumePendingBankSuggestion: () => {}, finoraModalKind: '',
     WEEKDAYS_FULL: ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],
     ORDINAL_LABELS: { '1': '1er' },
     renderBadgeVisual: () => '<span></span>',
@@ -2287,7 +2287,7 @@ test('Onboarding: términos con scroll obligatorio, ejemplo y sin cuenta guardan
   // Modal bloqueado: ni fondo ni Escape lo cierran sin aceptar/elegir
   assert.match(html, /let finoraModalLocked = false;/);
   assert.match(html, /function closeModal\(force = false\) \{\s*if \(finoraModalLocked && !force\) return;/);
-  assert.ok((html.match(/\{ locked: true \}\)/g) || []).length >= 3, 'términos, bienvenida y configuración bloqueados');
+  assert.ok((html.match(/\{ locked: true(, kind: 'welcome')? \}\)/g) || []).length >= 3, 'términos, bienvenida y configuración bloqueados');
   // Sin trampa de vista previa: ejemplo carga y configuración sin cuenta guarda
   assert.doesNotMatch(html, /Vista previa: nada de lo que toques aquí se guarda|el ejemplo no se cargó|openFinoraWelcome\(true\)/);
   assert.match(html, /function finoraWelcomeDemo\(\) \{\s*finoraWelcomeStopCarousel\(\);\s*loadFinoraDemoData\(\);\s*\}/);
@@ -2723,7 +2723,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.3\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.5';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2736,7 +2736,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.3\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.5';/);
 });
 
 
@@ -2767,7 +2767,7 @@ test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', ()
   const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
   assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
   assert.doesNotMatch(html, /finora-yield-card glass-card/);
-  assert.match(html, /const FINORA_VERSION = '2\.3\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.5';/);
 });
 
 test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categorías y Metas', () => {
@@ -2790,21 +2790,33 @@ test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categor�
   assert.match(html, /finoraCountUpHtml\('goalBalance-' \+ g\.id, calc\.currentBalance\)/);
   assert.match(html, /finoraCountUpHtml\('goalPct-' \+ g\.id, calc\.pct, '', 'pct'\)/);
   assert.match(html, /delete finoraCountUpPrev\[k\]/);
-  assert.match(html, /const FINORA_VERSION = '2\.3\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.5';/);
 });
 
 
-test('FINORA 2.3.4: sin diálogos nativos, confirmación propia FINORA', () => {
+test('FINORA 2.3.5: sin diálogos nativos, confirmación propia FINORA', () => {
   assert.doesNotMatch(html, /window\.confirm/);
   assert.doesNotMatch(html, /window\.alert/);
   assert.match(html, /title: 'Posible duplicado'/);
   assert.match(html, /confirmText: 'Sí, guardar', cancelText: 'No, cancelar', danger: true/);
   assert.match(html, /async function saveTransactionForm/);
   assert.match(html, /whitespace-pre-line/);
-  assert.match(html, /const FINORA_VERSION = '2\.3\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.3\.5';/);
 });
 
-test('FINORA 2.3.4: duplicado solo mismo día', () => {
+test('FINORA 2.3.5: duplicado solo mismo día', () => {
   assert.match(html, /if \(diff !== 0\) return; \/\/ duplicado solo el mismo día/);
   assert.doesNotMatch(html, /if \(diff > 3\) return;/);
+});
+
+test('FINORA 2.3.5: la nube no cierra el formulario de la notificación bancaria', () => {
+  assert.match(html, /kind: 'welcome'/);
+  assert.match(html, /if \(finoraModalKind === 'welcome'\) closeModal\(true\);/);
+  assert.match(html, /finoraPendingBankSuggestionId = id;/);
+  assert.match(html, /finoraConsumePendingBankSuggestion\(\);\s+closeModal\(\);/);
+  assert.doesNotMatch(html, /showToast\('Revisa y guarda el movimiento'[\s\S]{0,80}removeBankSuggestion/);
+});
+test('FINORA 2.3.5: animaciones hasta 120 FPS sin tope de 60', () => {
+  assert.match(html, /hasta 120 FPS en celulares potentes/);
+  assert.doesNotMatch(html, /1000\s*\/\s*60/);
 });

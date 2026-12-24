@@ -137,7 +137,7 @@ function makeWorld() {
     finoraIsDemoActive: () => false,
     finoraCreateSnapshot: (label) => { sandbox.__snapshots = [...(sandbox.__snapshots||[]), {label, balance: sandbox.appState.debitAccounts[0].balance, txs: sandbox.appState.transactions.length}]; },
     finoraShowUndo: () => {},
-    openDayDetailModal: () => {},
+    openDayDetailModal: () => {}, finoraConsumePendingBankSuggestion: () => {}, finoraModalKind: '',
     GoogleAuthProvider: class {},
     signInWithPopup: async () => {},
     appState: {
