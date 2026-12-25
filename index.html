@@ -3393,7 +3393,7 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.4.5';
+    const FINORA_VERSION = '2.4.6';
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '', format = 'currency') {
       const num = Number(value) || 0;
@@ -6472,19 +6472,26 @@
             </div>
           </div>`;
       };
+      const notifPermission = finoraNativePermission();
       return `
         <div class="glass-pill rounded-2xl p-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <div>
               <div class="text-xs font-bold text-white">Detectar gastos de tus bancos</div>
               <div class="text-[10px] text-zinc-400">${enabled
-                ? 'Lector activo: FINORA espera 15 segundos para juntar avisos y detectar transferencias entre tus cuentas. Todo se procesa solo en este celular.'
-                : 'Activa el lector y FINORA te sugiere registrar gastos, ingresos y transferencias entre tus cuentas. Todo se procesa solo en este celular, nada se sube.'}</div>
+                ? 'Lector activo: FINORA espera 15 segundos para juntar avisos de tus bancos y correos bancarios, y detectar transferencias entre tus cuentas. Todo se procesa solo en este celular.'
+                : 'Activa el lector y FINORA te sugiere registrar gastos, ingresos y transferencias entre tus cuentas, también desde correos de tu banco. Todo se procesa solo en este celular, nada se sube.'}</div>
+              ${enabled && notifPermission !== 'granted' ? '<div class="text-[10px] text-amber-400 font-bold mt-1">Falta el permiso de notificaciones de FINORA: sin él detecta el movimiento pero no te puede avisar. Toca Permitir.</div>' : ''}
             </div>
-            ${enabled ? '' : `<button type="button" onclick="openBankListenerSettings()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold shrink-0">Activar</button>`}
+            ${!enabled ? `<button type="button" onclick="openBankListenerSettings()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold shrink-0">Activar</button>`
+              : (notifPermission !== 'granted' ? `<button type="button" onclick="requestFinoraNotificationPermission()" class="px-3 py-1.5 rounded-xl bg-electricBlue/20 text-electricBlue text-xs font-bold shrink-0">Permitir</button>` : '')}
           </div>
           ${items.length ? items.map(itemHtml).join('') : (enabled ? '<div class="text-[10px] text-zinc-400">Sin sugerencias por ahora. Cuando tu banco te avise un gasto, aparecerá aquí.</div>' : '')}
         </div>`;
+    }
+    function requestFinoraNotificationPermission() {
+      try { window.FinoraNative?.requestNotificationPermission?.(); } catch (_) {}
+      showToast('Acepta el permiso para que FINORA te avise los movimientos', 'info');
     }
     function openBankListenerSettings() {
       try { window.FinoraNative?.openNotificationListenerSettings?.(); } catch (_) {}
@@ -12558,6 +12565,7 @@
       enablePushClosedNotifications,
       enableNativePushNotifications,
       openBankListenerSettings,
+      requestFinoraNotificationPermission,
       dismissBankSuggestion,
       registerBankSuggestion,
       disableNativePushNotifications,

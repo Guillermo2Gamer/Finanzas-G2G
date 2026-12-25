@@ -2545,7 +2545,7 @@ test('App Android: oculta lo no soportado y Google entra con login nativo', () =
 });
 
 test('Lector bancario: espera 15 s y sugiere transferencia entre cuentas propias', () => {
-  assert.match(html, /espera 15 segundos para juntar avisos y detectar transferencias entre tus cuentas/);
+  assert.match(html, /espera 15 segundos para juntar avisos de tus bancos y correos bancarios/);
   assert.match(html, /it\.type === 'transfer'/);
   assert.match(html, /Transferencia · /);
   assert.match(html, /Entre tus cuentas: /);
@@ -2723,7 +2723,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.6';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2736,7 +2736,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.6';/);
 });
 
 
@@ -2767,7 +2767,7 @@ test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', ()
   const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
   assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
   assert.doesNotMatch(html, /finora-yield-card glass-card/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.6';/);
 });
 
 test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categorías y Metas', () => {
@@ -2790,7 +2790,7 @@ test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categor�
   assert.match(html, /finoraCountUpHtml\('goalBalance-' \+ g\.id, calc\.currentBalance\)/);
   assert.match(html, /finoraCountUpHtml\('goalPct-' \+ g\.id, calc\.pct, '', 'pct'\)/);
   assert.match(html, /delete finoraCountUpPrev\[k\]/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.6';/);
 });
 
 
@@ -2801,7 +2801,7 @@ test('FINORA 2.3.5: sin diálogos nativos, confirmación propia FINORA', () => {
   assert.match(html, /confirmText: 'Sí, guardar', cancelText: 'No, cancelar', danger: true/);
   assert.match(html, /async function saveTransactionForm/);
   assert.match(html, /whitespace-pre-line/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.6';/);
 });
 
 test('FINORA 2.3.5: duplicado solo mismo día', () => {
@@ -2842,7 +2842,7 @@ test('FINORA 2.4.0: diseños temáticos por fecha y cumpleaños opcional', () =>
   assert.match(html, /Diseños temáticos/);
   assert.match(html, /previewFinoraSeasonTheme/);
   assert.match(html, /finoraSeasonBurst\(event\.clientX/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.6';/);
 });
 
 test('FINORA 2.4.3: splash estética FINORA con dibujos y gorro en el logo', () => {
@@ -2879,4 +2879,11 @@ test('FINORA 2.4.5: sin dato curioso cuando el tema temático está activo', () 
   assert.match(html, /if\(el\.dataset\.splashTheme\)\{if\(bar\)bar\.after\(skip\);else el\.appendChild\(skip\);return;\}/);
   assert.match(html, /finora-splash-fact/);
   assert.match(html, /Dato curioso/);
+});
+
+test('FINORA 2.4.6: lector avisa correos bancarios y pide permiso si falta', () => {
+  assert.match(html, /correos bancarios/);
+  assert.match(html, /Falta el permiso de notificaciones de FINORA/);
+  assert.match(html, /requestFinoraNotificationPermission/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.6';/);
 });
