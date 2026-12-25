@@ -128,7 +128,7 @@ function makeWorld() {
     console, Date, Math, JSON, setTimeout, Uint8Array, TextEncoder, atob, URL, URLSearchParams, crypto: globalThis.crypto,
     todayObj: new Date(2026, 11, 22), navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)', platform: 'Linux', maxTouchPoints: 5 },
     FINORA_ONBOARDING_KEY: 'finora_onboarding_v1', FINORA_TUTORIALS_KEY: 'finora_tutorials_v2', FINORA_DEVICE_KEY: 'finora_device_id_v1',
-    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.4.1', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
+    FINORA_TERMS_VERSION: '2026-12-21', FINORA_VERSION: '2.4.2', FINORA_UI_ZOOM_KEY: 'finora_ui_zoom_v1', finoraScrollLockSources: new Set(), finoraModalScrollY: 0, finoraProjectionPickerYear: null, STORAGE_KEY: 'finora_ia_state_v1', LEGACY_STORAGE_KEYS: ['finanzas_g2g_state_v2'],
     FINORA_DEFAULT_CATEGORY_IDS: ['cat-nomina','cat-super','cat-comida','cat-hogar','cat-transporte','cat-tarjetas'], Number, String, Boolean, Array, Object, Map, Set, RegExp, parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
     MONTH_NAMES_SHORT: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'],
     MONTH_NAMES_FULL: ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
@@ -2723,7 +2723,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.4\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.2';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2736,7 +2736,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.2';/);
 });
 
 
@@ -2767,7 +2767,7 @@ test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', ()
   const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
   assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
   assert.doesNotMatch(html, /finora-yield-card glass-card/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.2';/);
 });
 
 test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categorías y Metas', () => {
@@ -2790,7 +2790,7 @@ test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categor�
   assert.match(html, /finoraCountUpHtml\('goalBalance-' \+ g\.id, calc\.currentBalance\)/);
   assert.match(html, /finoraCountUpHtml\('goalPct-' \+ g\.id, calc\.pct, '', 'pct'\)/);
   assert.match(html, /delete finoraCountUpPrev\[k\]/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.2';/);
 });
 
 
@@ -2801,7 +2801,7 @@ test('FINORA 2.3.5: sin diálogos nativos, confirmación propia FINORA', () => {
   assert.match(html, /confirmText: 'Sí, guardar', cancelText: 'No, cancelar', danger: true/);
   assert.match(html, /async function saveTransactionForm/);
   assert.match(html, /whitespace-pre-line/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.2';/);
 });
 
 test('FINORA 2.3.5: duplicado solo mismo día', () => {
@@ -2842,15 +2842,16 @@ test('FINORA 2.4.0: diseños temáticos por fecha y cumpleaños opcional', () =>
   assert.match(html, /Diseños temáticos/);
   assert.match(html, /previewFinoraSeasonTheme/);
   assert.match(html, /finoraSeasonBurst\(event\.clientX/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.2';/);
 });
 
-test('FINORA 2.4.1: pantalla de carga temática sutil sincronizada', () => {
+test('FINORA 2.4.2: pantalla de carga con fotos reales de temporada', () => {
   assert.match(html, /finora-splash-art/);
   assert.match(html, /data-splash-theme/);
   assert.match(html, /seasonalThemesEnabled!==false/);
   assert.match(html, /¡Feliz Navidad!/);
-  assert.match(html, /splash-peek/);
-  assert.match(html, /prefers-reduced-motion:reduce\)\{\.splash-fly/);
-  assert.match(html, /toques sutiles al abrir FINORA/);
+  assert.match(html, /data:image\/webp;base64/);
+  assert.match(html, /finoraSplashPhoto/);
+  assert.doesNotMatch(html, /splash-peek/);
+  assert.match(html, /una foto bonita de la temporada al abrir FINORA/);
 });
