@@ -396,7 +396,22 @@
     #finora-confirm-overlay, #finora-transfer-overlay { overscroll-behavior: contain; touch-action: none; }
 
     /* Bienvenida / intro FINORA: splash + carrusel (sin registro obligatorio) */
-    #finora-splash{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 32%,#1B2A4A 0%,#0A0B0F 62%);transition:opacity .45s ease,visibility .45s}
+    #finora-splash{--splash-a:#5B9BF3;--splash-b:#A855F7;position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden;isolation:isolate;background:radial-gradient(circle at 50% 32%,#1B2A4A 0%,#0A0B0F 62%);transition:opacity .45s ease,visibility .45s}
+    #finora-splash[data-splash-theme]{background:radial-gradient(circle at 50% 34%,color-mix(in srgb,var(--splash-a) 26%,#16233F) 0%,#0A0B0F 64%)}
+    .finora-splash-art{position:absolute;inset:0;z-index:0;pointer-events:none}
+    .finora-splash-art svg{width:100%;height:100%;display:block}
+    .finora-splash-logo,.finora-splash-tag,.finora-splash-bar,.finora-splash-season{position:relative;z-index:2}
+    .finora-splash-season{margin-top:-8px;font-size:10px;font-weight:900;letter-spacing:.22em;text-transform:uppercase;color:var(--splash-a);text-shadow:0 0 18px color-mix(in srgb,var(--splash-a) 65%,transparent);animation:fadeUp .6s ease .38s both}
+    #finora-splash[data-splash-theme] .finora-splash-bar i{background:linear-gradient(90deg,var(--splash-a),#fff,var(--splash-b))}
+    .splash-fly{animation:splashFly 2.6s ease-in-out infinite alternate}
+    .splash-peek{animation:splashPeek 2.2s ease-in-out infinite alternate}
+    .splash-float{animation:splashFloat 3s ease-in-out infinite alternate}
+    .splash-twinkle{animation:splashTwinkle 1.4s ease-in-out infinite alternate}
+    @keyframes splashFly{from{transform:translateX(-26px) translateY(4px)}to{transform:translateX(34px) translateY(-6px)}}
+    @keyframes splashPeek{from{transform:translateY(14px) rotate(2deg)}to{transform:translateY(0) rotate(-2deg)}}
+    @keyframes splashFloat{from{transform:translateY(8px)}to{transform:translateY(-10px)}}
+    @keyframes splashTwinkle{from{opacity:.35}to{opacity:1}}
+    @media(prefers-reduced-motion:reduce){.splash-fly,.splash-peek,.splash-float,.splash-twinkle{animation:none!important}}
     #finora-splash.finora-splash-hide{opacity:0;visibility:hidden;pointer-events:none}
     .finora-logo-mark{position:relative;width:92px;height:92px;border-radius:28px;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:900;color:#fff;background:linear-gradient(135deg,#22C55E,#5B9BF3 55%,#A855F7);box-shadow:0 18px 50px rgba(91,155,243,.45);animation:finoraLogoIn .8s cubic-bezier(.22,1,.36,1) both}
     .finora-logo-mark::after{content:'';position:absolute;inset:-10px;border-radius:36px;border:2px solid rgba(91,155,243,.55);animation:finoraLogoRing 1.6s ease-out infinite}
@@ -468,6 +483,42 @@
 <script>try{var finoraZoomSaved=Math.min(130,Math.max(80,Math.round((Number(localStorage.getItem('finora_ui_zoom_v1'))||100)/5)*5));document.documentElement.style.zoom=String(finoraZoomSaved/100);}catch(e){}</script>
 <body class="pb-28 select-none">
   <div id="finora-splash" aria-hidden="true"><div class="finora-logo-full finora-splash-logo" role="img" aria-label="FINORA IA"></div><div class="finora-splash-tag">Tu dinero, claro antes de que venza</div><div class="finora-splash-bar"><i></i></div></div>
+  <script>
+  /* Pantalla de carga temática: mismo tema/fecha/interruptor que FINORA,
+     solo toques sutiles detrás del logo (siluetas famosas de la época). */
+  (function(){
+    try{
+      var themes={nochebuena:['#F5C451','#38BDF8','Nochebuena'],navidad:['#22C55E','#EF4444','¡Feliz Navidad!'],valentin:['#EC4899','#F43F5E','San Valentín'],septiembre:['#22C55E','#EF4444','¡Viva México!'],halloween:['#F97316','#A855F7','Halloween'],cumple:['#F59E0B','#EC4899','¡Feliz cumpleaños!']};
+      var preview=new URLSearchParams(location.search).get('finoraTheme')||'';
+      var st={};try{st=JSON.parse(localStorage.getItem('finora_ia_state_v1')||'{}')||{}}catch(e){}
+      var now=new Date(),md=String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+      var id=themes[preview]?preview:'';
+      if(!id&&st.seasonalThemesEnabled!==false){
+        if(st.birthdayDate&&String(st.birthdayDate).slice(5)===md)id='cumple';
+        else id={'12-24':'nochebuena','12-25':'navidad','02-14':'valentin','09-16':'septiembre','10-31':'halloween'}[md]||'';
+      }
+      if(!id)return;
+      var sil='fill="#020617" opacity=".58"',snow='<g fill="#fff" opacity=".75">'+[[40,90,3],[90,210,2],[350,120,3],[320,300,2],[60,560,2],[360,620,3],[130,60,2],[280,180,2],[30,380,2],[380,430,2]].map(function(c){return '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="'+c[2]+'"/>'}).join('')+'</g>';
+      var sleigh='<g class="splash-fly" stroke="#020617" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity=".72"><path d="M52 128q44 18 92 4l-14-24q-38 10-66-2Z" fill="#020617"/><circle cx="104" cy="92" r="13" fill="#020617"/><path d="M92 84q14-20 30-8l-8 12Z" fill="#020617"/><path d="M42 146q70 16 128-2M58 132l-8 14m76-12 10 12"/><path d="M150 116h44"/><ellipse cx="222" cy="112" rx="34" ry="17" fill="#020617" stroke="none"/><path d="M248 102l22-14m-14 22 18 4M262 88l8-20m2 22 16-14" /><circle cx="272" cy="94" r="4" fill="#EF4444" stroke="none"/><path d="M196 128l-14 20m48-22-4 22m40-30 16 16" stroke-width="6"/></g>';
+      var scenes={
+        nochebuena:'<path class="splash-twinkle" d="M330 42l7 22 23 2-18 14 6 23-18-13-18 13 6-23-18-14 23-2Z" fill="#FDE68A"/>'+sleigh+snow+'<path d="M0 760q90-54 180-18t230-8v166H0Z" '+sil+'/><g fill="#FACC15" opacity=".9"><rect x="52" y="742" width="12" height="16" rx="2"/><rect x="150" y="728" width="12" height="16" rx="2"/><rect x="300" y="738" width="12" height="16" rx="2"/></g><g opacity=".9"><rect x="24" y="650" width="22" height="52" rx="6" fill="#F8FAFC"/><path d="M35 618c10 13 10 24 0 32-10-8-10-19 0-32Z" fill="#F59E0B"/><rect x="366" y="650" width="22" height="52" rx="6" fill="#F8FAFC"/><path d="M377 618c10 13 10 24 0 32-10-8-10-19 0-32Z" fill="#F59E0B"/></g>',
+        navidad:sleigh+snow+'<path d="M32 612 74 700H54l34 72H58l30 128H-24l30-128H-24l34-72H-10Zm348 0 42 88h-20l34 72h-30l30 128h-112l30-128h-30l34-72h-20Z" fill="#052E16" opacity=".72"/><g fill="#FACC15"><circle cx="30" cy="742" r="5"/><circle cx="48" cy="790" r="5" fill="#EF4444"/><circle cx="380" cy="736" r="5"/><circle cx="398" cy="786" r="5" fill="#38BDF8"/></g><g transform="translate(0,-40)"><g class="splash-peek"><ellipse cx="382" cy="858" rx="58" ry="66" fill="#65A30D"/><path d="M330 824q52-34 104 0l-12-42q-40-24-80 0Z" fill="#DC2626"/><rect x="326" y="816" width="112" height="18" rx="9" fill="#F8FAFC"/><circle cx="360" cy="856" r="6" fill="#FDE047"/><circle cx="404" cy="856" r="6" fill="#FDE047"/><path d="M348 892q34 22 68-4" stroke="#365314" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M326 900q-24 8-34-8m146 8q24 8 34-8" stroke="#65A30D" stroke-width="12" fill="none" stroke-linecap="round"/></g></g>',
+        valentin:'<g class="splash-float" opacity=".66"><path d="M318 96q44-42 76-8-34 4-44 34-18-4-32-26Z" fill="#FDF2F8"/><circle cx="330" cy="118" r="17" fill="#020617"/><path d="M330 135q-8 42 14 66m-14-38-34 18m40-8 34-20" stroke="#020617" stroke-width="13" stroke-linecap="round" fill="none"/><path d="M296 150q44-34 88 0" stroke="#F9A8D4" stroke-width="6" fill="none"/><path d="M338 132 282 176" stroke="#FDE68A" stroke-width="5" stroke-linecap="round"/><path d="M282 176l-4-18 18 6Z" fill="#EC4899"/></g><g fill="#EC4899" opacity=".8"><path d="M56 150c-22-18-42 8-24 28l24 20 24-20c18-20-2-46-24-28Z"/><path d="M350 650c-18-15-35 7-20 23l20 17 20-17c15-16-2-38-20-23Z" opacity=".7"/><path d="M70 700c-14-12-28 6-16 19l16 13 16-13c12-13-2-31-16-19Z" opacity=".55"/></g>',
+        septiembre:'<g opacity=".92">'+[0,1,2,3,4,5].map(function(i){var c=['#22C55E','#F8FAFC','#EF4444','#FACC15','#EC4899','#38BDF8'][i];return '<g transform="translate('+(i*70)+','+(i%2?14:4)+')"><rect width="58" height="40" rx="4" fill="'+c+'"/><circle cx="29" cy="20" r="8" fill="rgba(0,0,0,.25)"/><path d="M0 40l10-10 9 10 10-10 9 10 10-10 10 10Z" fill="'+c+'"/></g>'}).join('')+'</g><g class="splash-twinkle" stroke="#FACC15" stroke-width="5" stroke-linecap="round"><path d="M70 150v-42m0 42-30-30m30 30 30-30m-30 30H28m42 0h42"/><path d="M348 190v-36m0 36-26-26m26 26 26-26" stroke="#38BDF8"/></g><g opacity=".9"><rect x="28" y="610" width="8" height="190" rx="4" fill="#92400E"/><path d="M36 622q42-16 78 0v92q-36-16-78 0Z" fill="#F8FAFC"/><path d="M36 622q20-8 38-4v92q-18-6-38 4Z" fill="#16A34A"/><path d="M84 618q16 2 30-4v92q-14 6-30 4Z" fill="#DC2626"/></g><g class="splash-float"><path d="M356 610v54" stroke="#FACC15" stroke-width="5"/><path d="M356 664l14 24 27-7-11 25 22 14-27 8 4 28-23-16-16 23-8-27-28 4 13-24-24-15 27-5-5-28 24 12Z" fill="#EC4899" opacity=".9"/><circle cx="356" cy="712" r="27" fill="#F59E0B"/></g>',
+        halloween:'<path d="M352 48a58 58 0 1 0 34 96A48 48 0 0 1 352 48Z" fill="#FDE68A" opacity=".92"/><g class="splash-fly" opacity=".8"><path d="M40 168 196 118" stroke="#020617" stroke-width="8" stroke-linecap="round"/><path d="M40 168l-26-16m26 16-30 2m30-2-22 18" stroke="#020617" stroke-width="7" stroke-linecap="round"/><path d="M118 142l22-62 26 44 34 8-40 14-16 26Z" fill="#020617"/><circle cx="150" cy="72" r="14" fill="#020617"/><path d="M128 66l34-44 8 48-18-8Z" fill="#020617"/><path d="M146 104l38 22" stroke="#020617" stroke-width="11" stroke-linecap="round"/></g><g fill="#020617" opacity=".72"><path d="M52 250q20-22 42-4 22-18 42 4-16 2-22 14-8-10-20-8-12-2-20 8-6-12-22-14Z"/><path d="M300 300q16-18 34-3 18-15 34 3-13 2-18 11-6-8-16-6-10-2-16 6-5-9-18-11Z"/></g><path d="M0 900V756l54-44 28 30 34-58 40 42 30-22v196Zm226 0V724l48-40 48 40v176Z" '+sil+'/><g><ellipse cx="66" cy="852" rx="52" ry="42" fill="#EA580C"/><path d="M38 838l18-10 4 20Zm56 0-18-10-4 20Z" fill="#451A03"/><path d="M36 866q30 20 60 0l-10 18H46Z" fill="#451A03"/><ellipse cx="356" cy="866" rx="42" ry="34" fill="#C2410C"/><circle cx="342" cy="858" r="6" fill="#FDE68A"/><circle cx="370" cy="858" r="6" fill="#FDE68A"/></g>',
+        cumple:'<g class="splash-float"><ellipse cx="58" cy="150" rx="38" ry="48" fill="#EC4899" opacity=".9"/><path d="M58 198q-14 44 6 76" stroke="#FDE68A" stroke-width="4" fill="none"/><ellipse cx="358" cy="128" rx="34" ry="44" fill="#38BDF8" opacity=".9"/><path d="M358 172q14 42-4 72" stroke="#FDE68A" stroke-width="4" fill="none"/><ellipse cx="382" cy="650" rx="30" ry="39" fill="#A855F7" opacity=".82"/></g><g stroke-linecap="round" stroke-width="7"><path d="M40 330l22 14" stroke="#38BDF8"/><path d="M348 360l-18 20" stroke="#FACC15"/><path d="M52 620l24-10" stroke="#22C55E"/><path d="M330 560l24 12" stroke="#EC4899"/></g><g opacity=".94"><rect x="142" y="792" width="128" height="64" rx="12" fill="#EC4899"/><rect x="162" y="752" width="88" height="50" rx="10" fill="#F9A8D4"/><path d="M142 808q16 16 32 0t32 0 32 0 32 0v-16H142Zm20-42q14 13 28 0t28 0 28 0v-14h-84Z" fill="#fff"/><g stroke="#38BDF8" stroke-width="7" stroke-linecap="round"><path d="M182 752v-24m24 24v-30m24 30v-24"/></g><g fill="#FACC15"><ellipse cx="182" cy="720" rx="7" ry="11"/><ellipse cx="206" cy="714" rx="7" ry="11"/><ellipse cx="230" cy="720" rx="7" ry="11"/></g></g>'
+      };
+      var el=document.getElementById('finora-splash');if(!el)return;
+      el.dataset.splashTheme=id;
+      el.style.setProperty('--splash-a',themes[id][0]);el.style.setProperty('--splash-b',themes[id][1]);
+      var art=document.createElement('div');art.className='finora-splash-art';art.setAttribute('aria-hidden','true');
+      art.innerHTML='<svg viewBox="0 0 412 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+scenes[id]+'</svg>';
+      el.insertBefore(art,el.firstChild);
+      var tag=el.querySelector('.finora-splash-tag');
+      if(tag){var lab=document.createElement('div');lab.className='finora-splash-season';lab.textContent=themes[id][2];tag.after(lab);}
+    }catch(e){}
+  })();
+  </script>
   <script>setTimeout(function(){var e=document.getElementById('finora-splash');if(e){e.classList.add('finora-splash-hide');setTimeout(function(){e.remove()},550);}},1250);</script>
 
   <!-- Capa 1: fondo personalizado del usuario -->
@@ -2915,7 +2966,7 @@
       return `<div class="glass-pill rounded-2xl p-3 space-y-2.5">
         <div class="flex items-start justify-between gap-3">
           <span class="min-w-0"><span class="block text-xs font-bold text-white">Diseños temáticos</span>
-          <span class="block text-[10px] text-zinc-400">Nochebuena, Navidad, 14 de febrero, 16 de septiembre, Halloween y tu cumpleaños. Los objetos van detrás del cristal, sin cambiar tus iconos.</span></span>
+          <span class="block text-[10px] text-zinc-400">Nochebuena, Navidad, 14 de febrero, 16 de septiembre, Halloween y tu cumpleaños. Los objetos van detrás del cristal y al abrir FINORA, sin cambiar tus iconos.</span></span>
           <button type="button" role="switch" aria-checked="${appState.seasonalThemesEnabled !== false}" aria-label="Activar diseños temáticos" onclick="toggleFinoraSeasonThemes()" class="shrink-0 w-12 h-7 rounded-full p-1 transition ${appState.seasonalThemesEnabled !== false ? 'bg-emeraldAccent' : 'bg-white/15'}"><span class="block w-5 h-5 rounded-full bg-white shadow transition-transform ${appState.seasonalThemesEnabled !== false ? 'translate-x-5' : ''}"></span></button>
         </div>
         <label class="block">
@@ -3198,7 +3249,7 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.4.0';
+    const FINORA_VERSION = '2.4.1';
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '', format = 'currency') {
       const num = Number(value) || 0;
@@ -11787,7 +11838,7 @@
         { prep: 'settings', find: 'Moneda', title: 'Tu moneda', text: 'Toca Moneda para desplegarla y elige: $, €, ¥, ¢, £ y más. FINORA cambia el símbolo en todos tus montos.' },
         { tab: 'calendar', sel: '#bottom-nav', title: 'FINORA en PC', text: 'En PC se acomoda sola: menú a la izquierda y columnas. En tu celular queda igual.' },
         { prep: 'settings', find: 'Imagen de Fondo Personalizada', title: 'Fondo personalizado', text: 'Pon una foto de fondo si quieres. Ajusta el blur para leer bien.' },
-        { prep: 'settings', find: 'Diseños temáticos', title: 'Diseños temáticos', text: 'En fechas especiales salen dibujos detrás del cristal. Pon tu cumpleaños si quieres y prueba cada diseño ahí.' },
+        { prep: 'settings', find: 'Diseños temáticos', title: 'Diseños temáticos', text: 'En fechas especiales salen dibujos detrás del cristal y toques sutiles al abrir FINORA. Pon tu cumpleaños si quieres y prueba cada diseño ahí.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'Instalar App (PWA)', text: 'Instala FINORA como app en tu celular. Sin tienda.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'FINORA sin internet', text: 'Ábrela una vez con internet. Después funciona sin internet y se sincroniza al volver.' },
         { prep: 'settingsHelp', find: 'Tutoriales de FINORA', title: 'Ayuda: tutoriales y bienvenida', text: 'Toca Ayuda para ver los 7 tutoriales. Ahí también repites la bienvenida.' },
