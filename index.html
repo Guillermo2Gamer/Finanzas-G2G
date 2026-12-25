@@ -630,10 +630,14 @@
   </script>
   <script>
   /* Dato curioso en la pantalla de carga: fechas importantes mexicanas.
-     Si hoy es una fecha importante la dice; si no, avisa la próxima. */
+     Si hoy es una fecha importante la dice; si no, avisa la próxima.
+     Con un diseño temático activo no sale: el tema ya es el protagonista. */
   (function(){
     try{
       var el=document.getElementById('finora-splash');if(!el)return;
+      var bar=el.querySelector('.finora-splash-bar');
+      var skip=document.createElement('div');skip.className='finora-splash-skip';skip.textContent='Toca para entrar';
+      if(el.dataset.splashTheme){if(bar)bar.after(skip);else el.appendChild(skip);return;}
       var facts={'01-01':'se celebra el Año Nuevo','01-06':'es el Día de Reyes en México','01-25':'es el Día del Biólogo en México','02-02':'es el Día de la Candelaria en México','02-05':'se conmemora la promulgación de la Constitución de 1917 en México','02-14':'es el Día del Amor y la Amistad en México','02-15':'es el Día de la Mujer Mexicana','02-19':'es el Día del Ejército Mexicano','02-24':'es el Día de la Bandera en México','02-29':'es día de año bisiesto, un día extra en el calendario','03-08':'es el Día Internacional de la Mujer','03-18':'se conmemora la Expropiación Petrolera de 1938 en México','03-21':'es el natalicio de Benito Juárez y el inicio de la primavera en México','04-10':'se conmemora el aniversario luctuoso de Emiliano Zapata en México','04-21':'se conmemora la Heroica Defensa de Veracruz de 1914 en México','04-22':'es el Día de la Tierra','04-30':'se celebra en México el Día del Niño','05-01':'es el Día del Trabajo en México','05-03':'es el Día de la Santa Cruz en México','05-05':'se conmemora la Batalla de Puebla en México','05-08':'es el natalicio de Miguel Hidalgo en México','05-10':'es el Día de las Madres en México','05-15':'es el Día del Maestro en México','05-23':'es el Día del Estudiante en México','06-01':'es el Día de la Marina Nacional en México','06-05':'es el Día Mundial del Medio Ambiente','06-07':'es el Día de la Libertad de Expresión en México','06-21':'es el solsticio de verano','07-01':'es el Día del Ingeniero en México','07-18':'se conmemora el aniversario luctuoso de Benito Juárez en México','07-30':'se conmemora el aniversario luctuoso de Miguel Hidalgo en México','08-08':'es el natalicio de Emiliano Zapata en México','08-09':'es el Día Internacional de los Pueblos Indígenas','08-15':'es el Día Nacional del Cine Mexicano','08-28':'es el Día de los Abuelos en México','09-13':'se conmemora la gesta heroica de los Niños Héroes en México','09-14':'se conmemora la incorporación de Chiapas a México en 1824','09-15':'se celebra el Grito de Independencia en México','09-16':'se conmemora la Independencia de México','09-21':'es el Día Internacional de la Paz','09-27':'se conmemora la Consumación de la Independencia de México en 1821','09-29':'es el Día Nacional del Maíz en México','09-30':'es el natalicio de José María Morelos en México','10-02':'se conmemora el 2 de octubre de 1968 en México','10-04':'es el Día Mundial de los Animales','10-12':'es el Día de la Nación Pluricultural en México','10-16':'es el Día Mundial de la Alimentación','10-23':'es el Día del Médico en México','10-24':'es el Día de las Naciones Unidas','10-30':'es el natalicio de Francisco I. Madero en México','10-31':'es Halloween','11-01':'es el Día de Todos los Santos en México','11-02':'es el Día de Muertos en México','11-12':'es el Día Nacional del Libro en México','11-20':'se conmemora la Revolución Mexicana','11-22':'es el Día del Músico en México','11-25':'es el Día Internacional de la Eliminación de la Violencia contra la Mujer','12-03':'es el Día Internacional de las Personas con Discapacidad','12-10':'es el Día de los Derechos Humanos','12-12':'es el Día de la Virgen de Guadalupe en México','12-16':'inician las Posadas en México','12-21':'es el solsticio de invierno','12-24':'es Nochebuena en México','12-25':'es Navidad en México','12-28':'es el Día de los Santos Inocentes en México','12-29':'es el natalicio de Venustiano Carranza en México','12-31':'es el último día del año en México'};
       var months=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
       var now=new Date();
@@ -654,9 +658,7 @@
       var fact=document.createElement('div');fact.className='finora-splash-fact';
       var bold=document.createElement('b');bold.textContent='Dato curioso · ';
       fact.appendChild(bold);fact.appendChild(document.createTextNode(texto));
-      var bar=el.querySelector('.finora-splash-bar');
       if(bar)bar.after(fact);else el.appendChild(fact);
-      var skip=document.createElement('div');skip.className='finora-splash-skip';skip.textContent='Toca para entrar';
       fact.after(skip);
     }catch(e){}
   })();
@@ -3391,7 +3393,7 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.4.4';
+    const FINORA_VERSION = '2.4.5';
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '', format = 'currency') {
       const num = Number(value) || 0;
@@ -11980,7 +11982,7 @@
         { prep: 'settings', find: 'Moneda', title: 'Tu moneda', text: 'Toca Moneda para desplegarla y elige: $, €, ¥, ¢, £ y más. FINORA cambia el símbolo en todos tus montos.' },
         { tab: 'calendar', sel: '#bottom-nav', title: 'FINORA en PC', text: 'En PC se acomoda sola: menú a la izquierda y columnas. En tu celular queda igual.' },
         { prep: 'settings', find: 'Imagen de Fondo Personalizada', title: 'Fondo personalizado', text: 'Pon una foto de fondo si quieres. Ajusta el blur para leer bien.' },
-        { prep: 'settings', find: 'Diseños temáticos', title: 'Diseños temáticos', text: 'En fechas especiales salen dibujos al abrir FINORA y detrás del cristal, y al cargar un dato curioso de fechas importantes de México. Prueba cada diseño ahí.' },
+        { prep: 'settings', find: 'Diseños temáticos', title: 'Diseños temáticos', text: 'En fechas especiales salen dibujos al abrir FINORA y detrás del cristal; en días sin diseño sale un dato curioso de México al cargar. Prueba cada diseño ahí.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'Instalar App (PWA)', text: 'Instala FINORA como app en tu celular. Sin tienda.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'FINORA sin internet', text: 'Ábrela una vez con internet. Después funciona sin internet y se sincroniza al volver.' },
         { prep: 'settingsHelp', find: 'Tutoriales de FINORA', title: 'Ayuda: tutoriales y bienvenida', text: 'Toca Ayuda para ver los 7 tutoriales. Ahí también repites la bienvenida.' },

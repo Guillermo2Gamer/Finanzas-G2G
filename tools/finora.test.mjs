@@ -2723,7 +2723,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.4\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2736,7 +2736,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
 });
 
 
@@ -2767,7 +2767,7 @@ test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', ()
   const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
   assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
   assert.doesNotMatch(html, /finora-yield-card glass-card/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
 });
 
 test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categorías y Metas', () => {
@@ -2790,7 +2790,7 @@ test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categor�
   assert.match(html, /finoraCountUpHtml\('goalBalance-' \+ g\.id, calc\.currentBalance\)/);
   assert.match(html, /finoraCountUpHtml\('goalPct-' \+ g\.id, calc\.pct, '', 'pct'\)/);
   assert.match(html, /delete finoraCountUpPrev\[k\]/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
 });
 
 
@@ -2801,7 +2801,7 @@ test('FINORA 2.3.5: sin diálogos nativos, confirmación propia FINORA', () => {
   assert.match(html, /confirmText: 'Sí, guardar', cancelText: 'No, cancelar', danger: true/);
   assert.match(html, /async function saveTransactionForm/);
   assert.match(html, /whitespace-pre-line/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
 });
 
 test('FINORA 2.3.5: duplicado solo mismo día', () => {
@@ -2842,7 +2842,7 @@ test('FINORA 2.4.0: diseños temáticos por fecha y cumpleaños opcional', () =>
   assert.match(html, /Diseños temáticos/);
   assert.match(html, /previewFinoraSeasonTheme/);
   assert.match(html, /finoraSeasonBurst\(event\.clientX/);
-  assert.match(html, /const FINORA_VERSION = '2\.4\.4';/);
+  assert.match(html, /const FINORA_VERSION = '2\.4\.5';/);
 });
 
 test('FINORA 2.4.3: splash estética FINORA con dibujos y gorro en el logo', () => {
@@ -2871,5 +2871,12 @@ test('FINORA 2.4.4: dato curioso de fechas mexicanas bajo la barra de carga', ()
   assert.match(html, /bar\.after\(fact\)/);
   assert.match(html, /setTimeout\(hide,2600\)/);
   assert.match(html, /Toca para entrar/);
-  assert.match(html, /dato curioso de fechas importantes de México/);
+  assert.match(html, /en días sin diseño sale un dato curioso de México al cargar/);
+});
+
+test('FINORA 2.4.5: sin dato curioso cuando el tema temático está activo', () => {
+  assert.match(html, /Con un diseño temático activo no sale/);
+  assert.match(html, /if\(el\.dataset\.splashTheme\)\{if\(bar\)bar\.after\(skip\);else el\.appendChild\(skip\);return;\}/);
+  assert.match(html, /finora-splash-fact/);
+  assert.match(html, /Dato curioso/);
 });
