@@ -105,7 +105,7 @@ const FUNCTIONS = [
   'renderCustomDropdown', 'finoraPreserveLocalUi', 'finoraCloudStatePayload',
   'finoraIsRealOccurrence','finoraFirstOccurrenceOnOrAfter','saveTransactionForm', 'signInWithGoogle', 'finoraParseTicketResponse',
   'finoraConfirmedDates', 'deleteTransaction', 'toggleOccurrenceConfirmation',
-  'finoraSanitizeCollections', 'mergeWithDefaults', 'createDefaultState', 'getRecurrenceLimit',
+  'finoraSanitizeCollections', 'finoraValidBirthdayDate','finoraBirthdayAge','finoraSeasonThemeForDate','mergeWithDefaults', 'createDefaultState', 'getRecurrenceLimit',
   'finoraSafeId', 'finoraSafeColor', 'finoraSafeImage', 'finoraSafeIcon', 'finoraSafeDate',
   'normalizeDismissedNotificationKeys',
 ];
