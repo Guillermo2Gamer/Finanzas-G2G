@@ -1,17 +1,17 @@
 {
   "app": "FINORA IA",
-  "version": "2.4.9",
-  "webVersion": "2.4.9",
-  "apkVersion": "2.4.9",
-  "apkVersionCode": 28,
+  "version": "2.5.0",
+  "webVersion": "2.5.0",
+  "apkVersion": "2.5.0",
+  "apkVersionCode": 29,
   "releasedAt": "2026-12-26",
   "notes": [
-    "Cuenta regresiva de Año Nuevo en la pantalla de carga.",
-    "Celebración al entrar en 2027 y tema especial el 1 de enero.",
-    "El APK descargado se borra solo después de actualizar."
+    "Animación de Año Nuevo más espectacular: cuenta 3-2-1, fuegos artificiales, globos y 2026 → 2027.",
+    "Selector de fecha de cumpleaños estilo FINORA, con año y mes fáciles de elegir.",
+    "Prueba de Año Nuevo hoy a las 7:50 a.m. y tema especial el 1 de enero."
   ],
   "apkUrl": "https://guillermo2gamer.github.io/Finanzas-G2G/FINORA-IA.apk.b64.1",
-  "apkSha256": "c15b6228de91290ba64e92e395b0a55cad9b621536a3cd699281b3d641ad6747",
+  "apkSha256": "4e9e56a78a496ceaff48b30018beae1a6adb739211c5964c4524ab081134aa3e",
   "webUrl": "https://guillermo2gamer.github.io/Finanzas-G2G/",
   "apkParts": [
     "https://guillermo2gamer.github.io/Finanzas-G2G/FINORA-IA.apk.b64.1",
