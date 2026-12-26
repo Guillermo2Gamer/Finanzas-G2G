@@ -1,16 +1,17 @@
 {
   "app": "FINORA IA",
-  "version": "2.4.8",
-  "webVersion": "2.4.8",
-  "apkVersion": "2.4.8",
-  "apkVersionCode": 27,
+  "version": "2.4.9",
+  "webVersion": "2.4.9",
+  "apkVersion": "2.4.9",
+  "apkVersionCode": 28,
   "releasedAt": "2026-12-26",
   "notes": [
-    "Fecha de cumpleaños ahora en tu Perfil.",
-    "Pon tu fecha en Perfil y FINORA calcula tu edad; el diseño de cumpleaños sigue siendo sorpresa ese día."
+    "Cuenta regresiva de Año Nuevo en la pantalla de carga.",
+    "Celebración al entrar en 2027 y tema especial el 1 de enero.",
+    "El APK descargado se borra solo después de actualizar."
   ],
   "apkUrl": "https://guillermo2gamer.github.io/Finanzas-G2G/FINORA-IA.apk.b64.1",
-  "apkSha256": "fd6a65472bbe2567eb43966004447ac304ed60580d838828d946608412e35821",
+  "apkSha256": "c15b6228de91290ba64e92e395b0a55cad9b621536a3cd699281b3d641ad6747",
   "webUrl": "https://guillermo2gamer.github.io/Finanzas-G2G/",
   "apkParts": [
     "https://guillermo2gamer.github.io/Finanzas-G2G/FINORA-IA.apk.b64.1",

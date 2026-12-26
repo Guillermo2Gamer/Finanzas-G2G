@@ -21,3 +21,7 @@ FINORA revisa `version.json` al abrir, al entrar a Ajustes y con el botón
    apkVersionCode, releasedAt, notes, apkParts y apkSha256 del APK.
 4. Publica primero las 3 partes y después index.html, sw.js, version.json.
    FINORA avisa sola en cuanto el manifiesto nuevo está en línea.
+
+Desde 2.4.9 el APK descargado en `cache/updates/FINORA-IA.apk` se borra
+solo al abrir FINORA ya actualizada; si la actualización aún no se instala,
+se conserva para reintentar sin descargar otra vez.
