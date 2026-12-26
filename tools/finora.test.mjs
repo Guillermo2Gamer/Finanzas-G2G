@@ -2975,6 +2975,18 @@ test('actualizaciones: APK en partes base64 validadas', () => {
   assert.equal(m.apkUrl, base + '.1');
 });
 
+test('actualizaciones: partes base64 alineadas decodifican por separado como Android', () => {
+  // Android decodifica cada parte con Base64InputStream por separado:
+  // cada corte debe caer en múltiplo de 4 caracteres o se corrompe el APK.
+  const apk = Buffer.alloc(100003, 7);
+  const b64 = apk.toString('base64');
+  const cut = Math.floor((b64.length / 3) / 4) * 4;
+  const parts = [b64.slice(0, cut), b64.slice(cut, cut * 2), b64.slice(cut * 2)];
+  for (const part of parts) assert.equal(part.length % 4, 0);
+  const joined = Buffer.concat(parts.map(p => Buffer.from(p, 'base64')));
+  assert.ok(joined.equals(apk));
+});
+
 
 
 test('FINORA 2.4.8 regresión: Perfil incluye Fecha de cumpleaños y Ajustes no se tocó', () => {
@@ -3024,16 +3036,16 @@ test('FINORA 2.5.0: el APK descargado se borra solo después de actualizar', () 
   }
 });
 
-test('FINORA 2.5.0 Año Nuevo espectacular: cuenta regresiva, prueba 7:50, celebración una vez y tema 1 ene', () => {
+test('FINORA 2.5.0 Año Nuevo espectacular: cuenta regresiva, prueba 8:03, celebración una vez y tema 1 ene', () => {
   const w = makeWorld();
   assert.equal(w.finoraSeasonThemeForDate(new Date(2027,0,1)), 'anonuevo');
   assert.equal(w.finoraSeasonThemeForDate(new Date(2027,0,1), '2000-01-01'), 'anonuevo');
   const before = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,13,49,0)), false, false);
   assert.equal(before.mode, 'countdown');
-  assert.equal(before.target, Date.UTC(2026,11,26,13,50,0));
-  const test = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,13,51,0)), false, false);
+  assert.equal(before.target, Date.UTC(2026,11,26,14,3,0));
+  const test = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,4,0)), false, false);
   assert.deepEqual([test.mode, test.fromYear, test.toYear, test.test], ['celebration', 2026, 2027, true]);
-  assert.notEqual(w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,0,0)), true, false).mode, 'celebration');
+  assert.notEqual(w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,5,0)), true, false).mode, 'celebration');
   const jan1 = w.finoraNewYearPlan(new Date(2028,0,1,9,0,0), false, false);
   assert.deepEqual([jan1.mode, jan1.fromYear, jan1.toYear], ['celebration', 2027, 2028]);
   assert.equal(w.finoraNewYearPlan(new Date(2028,0,1,9,0,0), false, true).mode, '');
@@ -3043,7 +3055,7 @@ test('FINORA 2.5.0 Año Nuevo espectacular: cuenta regresiva, prueba 7:50, celeb
   assert.equal(w.finoraFormatCountdown(90061000), '1d 01:01:01');
   assert.equal(w.finoraFormatCountdown(3661000), '01:01:01');
   assert.match(html, /finora-splash-countdown/);
-  assert.match(html, /finora_newyear_test_2026_0750_seen/);
+  assert.match(html, /finora_newyear_test_2026_0803_seen/);
   assert.match(html, /finora_newyear_seen_/);
   assert.match(html, /finora-newyear-old/);
   assert.match(html, /finora-newyear-new/);
@@ -3053,5 +3065,5 @@ test('FINORA 2.5.0 Año Nuevo espectacular: cuenta regresiva, prueba 7:50, celeb
   assert.match(html, /finora-newyear-canvas/);
   assert.match(html, /finora-newyear-count/);
   assert.match(html, /finoraDigitDust/);
-  assert.match(html, /Prueba de Año Nuevo · 7:50 a\.m\./);
+  assert.match(html, /Prueba de Año Nuevo · 8:03 a\.m\./);
 });

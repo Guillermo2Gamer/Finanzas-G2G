@@ -17,6 +17,12 @@ FINORA revisa `version.json` al abrir, al entrar a Ajustes y con el botón
    llave. El build sincroniza la web desde finora-src a los assets del APK.
 2. Parte el APK en base64 de 3 pedazos `FINORA-IA.apk.b64.1/.2/.3`
    (un solo archivo de ~11 MB no cabe en el push a GitHub, HTTP 413).
+   **Corta en múltiplos de 4 caracteres**: Android decodifica cada parte
+   por separado con `Base64InputStream`; si una parte no termina en
+   múltiplo de 4, el APK se corrompe en la frontera y el SHA no coincide
+   (pasó en el primer intento de 2.5.0). Antes de publicar, verifica que
+   cada parte decodifica independiente y que al concatenar los bytes el
+   SHA-256 es el del APK.
 3. Actualiza `version.json`: version, webVersion, apkVersion,
    apkVersionCode, releasedAt, notes, apkParts y apkSha256 del APK.
 4. Publica primero las 3 partes y después index.html, sw.js, version.json.
