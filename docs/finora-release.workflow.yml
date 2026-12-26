@@ -1,0 +1,73 @@
+name: FINORA Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "version.json"
+      - ".github/workflows/finora-release.yml"
+      - "docs/screenshots/*.b64"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publicar capturas del README (decodificar .b64 a .jpg)
+        run: |
+          set -euo pipefail
+          changed=0
+          for f in docs/screenshots/*.jpg.b64; do
+            [ -e "$f" ] || continue
+            out="${f%.b64}"
+            base64 -d "$f" > "$out.tmp"
+            if ! cmp -s "$out.tmp" "$out" 2>/dev/null; then
+              mv "$out.tmp" "$out"
+              changed=1
+            else
+              rm -f "$out.tmp"
+            fi
+          done
+          if [ "$changed" = "1" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/screenshots/*.jpg
+            git commit -m "FINORA: capturas del README"
+            git push
+          fi
+
+      - name: Crear Release desde version.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 -c "import json;print(json.load(open('version.json'))['version'])")
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG ya existe, nada que hacer."
+            exit 0
+          fi
+          cat FINORA-IA.apk.b64.1 FINORA-IA.apk.b64.2 FINORA-IA.apk.b64.3 | base64 -d > "FINORA-IA-$VERSION.apk"
+          SHA=$(python3 -c "import json;print(json.load(open('version.json'))['apkSha256'])")
+          echo "$SHA  FINORA-IA-$VERSION.apk" | sha256sum -c -
+          python3 - <<'PY' > /tmp/notes.md
+          import json
+          d = json.load(open('version.json'))
+          print(f"## FINORA IA {d['version']} ✨\n")
+          print("### Novedades")
+          for n in d.get('notes', []):
+              print(f"- {n}")
+          print("\n### Descargar")
+          print("- 🌐 **Web / PWA:** https://guillermo2gamer.github.io/Finanzas-G2G/")
+          print(f"- 📱 **Android:** descarga `FINORA-IA-{d['version']}.apk` de esta Release, ábrelo desde Descargas y confirma la instalación. Se instala encima de la versión anterior, sin perder tus datos.")
+          print("\nSi ya tienes FINORA, también puedes actualizar desde la app: te avisará sola o ve a Ajustes → Actualizaciones.")
+          PY
+          gh release create "$TAG" "FINORA-IA-$VERSION.apk" \
+            --title "FINORA IA $TAG" \
+            --notes-file /tmp/notes.md
+          echo "Release $TAG creada."

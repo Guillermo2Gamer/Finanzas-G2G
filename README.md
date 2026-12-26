@@ -25,16 +25,16 @@ FINORA IA es una app de **finanzas personales** hecha en México para ver tu din
 ## 📸 Capturas
 
 <p align="center">
-  <img width="300" alt="Resumen de FINORA con datos de ejemplo" src="docs/screenshots/resumen.jpg" />
+  <img width="300" alt="Resumen de FINORA con datos de ejemplo" src="docs/screenshots/resumen.svg" />
 </p>
 
 <p align="center"><em>Resumen: proyección del mes, ¿me alcanza? y balance de un vistazo. (Datos de ejemplo)</em></p>
 
 <table>
   <tr>
-    <td align="center"><img width="260" alt="Calendario de FINORA" src="docs/screenshots/calendario.jpg" /></td>
-    <td align="center"><img width="260" alt="Cuentas y tarjetas de FINORA" src="docs/screenshots/cuentas.jpg" /></td>
-    <td align="center"><img width="260" alt="Metas de ahorro de FINORA" src="docs/screenshots/metas.jpg" /></td>
+    <td align="center"><img width="260" alt="Calendario de FINORA" src="docs/screenshots/calendario.svg" /></td>
+    <td align="center"><img width="260" alt="Cuentas y tarjetas de FINORA" src="docs/screenshots/cuentas.svg" /></td>
+    <td align="center"><img width="260" alt="Metas de ahorro de FINORA" src="docs/screenshots/metas.svg" /></td>
   </tr>
   <tr>
     <td align="center"><em>Tu dinero día por día</em></td>
@@ -96,7 +96,7 @@ La app Android suma lo que la web no puede: **lector de notificaciones bancarias
 4. Las siguientes versiones llegan solas: FINORA avisa, descarga y Android te pide confirmar. El APK descargado se borra solo tras actualizar.
 
 <p align="center">
-  <img width="280" alt="Celebración de Año Nuevo en FINORA" src="docs/screenshots/ano-nuevo.jpg" />
+  <img width="280" alt="Celebración de Año Nuevo en FINORA" src="docs/screenshots/ano-nuevo.svg" />
 </p>
 
 <p align="center"><em>La primera vez que entras en el año nuevo, FINORA lo celebra contigo.</em></p>
