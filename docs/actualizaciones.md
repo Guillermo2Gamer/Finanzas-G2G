@@ -15,7 +15,10 @@ FINORA revisa `version.json` al abrir, al entrar a Ajustes y con el botón
 1. Sube `FINORA_VERSION` en `index.html`, `versionName`/`versionCode` del APK
    (build-manual.py y android/app/build.gradle) y compila el APK con la misma
    llave. El build sincroniza la web desde finora-src a los assets del APK.
-2. Parte el APK en base64 de 3 pedazos `FINORA-IA.apk.b64.1/.2/.3`
+2. Parte el APK en base64 de 3 pedazos con **nombre único por versión**,
+   ej. `FINORA-IA-2.5.1.apk.b64.1/.2/.3`. Nunca reutilices las URLs de
+   la versión anterior: GitHub Pages/el celular cachean (max-age=600) y
+   pueden mezclar partes viejas con el manifiesto nuevo (pasó en 2.5.1).
    (un solo archivo de ~11 MB no cabe en el push a GitHub, HTTP 413).
    **Corta en múltiplos de 4 caracteres**: Android decodifica cada parte
    por separado con `Base64InputStream`; si una parte no termina en

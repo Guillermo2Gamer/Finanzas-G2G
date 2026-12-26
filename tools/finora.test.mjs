@@ -2707,7 +2707,7 @@ test('Bienvenida intro: splash logo animado y carrusel sin registro obligatorio'
 test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   // Logo completo (símbolo + FINORA IA) transparente incrustado, sin F sola en splash/bienvenida.
-  assert.match(html, /\.finora-logo-full\{background-image:url\(\"data:image\/svg\+xml,/);
+  assert.match(html, /\.finora-logo-full\{background-image:url\("data:image\/webp;base64,/);
   assert.match(html, /finora-logo-full finora-splash-logo/);
   assert.match(html, /finora-logo-full finora-welcome-logo/);
   assert.doesNotMatch(html, /finora-logo-mark">F</);
@@ -2987,6 +2987,12 @@ test('actualizaciones: partes base64 alineadas decodifican por separado como And
   assert.ok(joined.equals(apk));
 });
 
+test('actualizaciones: apkParts con nombre único de la versión (anti-caché mezclada)', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.apkParts.length, 3);
+  for (const url of manifest.apkParts) assert.ok(url.includes('FINORA-IA-' + manifest.version + '.apk.b64.'), url);
+});
+
 
 
 test('FINORA 2.4.8 regresión: Perfil incluye Fecha de cumpleaños y Ajustes no se tocó', () => {
@@ -3036,16 +3042,16 @@ test('FINORA 2.5.1: el APK descargado se borra solo después de actualizar', () 
   }
 });
 
-test('FINORA 2.5.1 Año Nuevo espectacular: logo nuevo, cuenta regresiva, prueba 8:20, celebración una vez y tema 1 ene', () => {
+test('FINORA 2.5.1 Año Nuevo espectacular: logo nuevo, cuenta regresiva, prueba 8:30, celebración una vez y tema 1 ene', () => {
   const w = makeWorld();
   assert.equal(w.finoraSeasonThemeForDate(new Date(2027,0,1)), 'anonuevo');
   assert.equal(w.finoraSeasonThemeForDate(new Date(2027,0,1), '2000-01-01'), 'anonuevo');
   const before = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,13,49,0)), false, false);
   assert.equal(before.mode, 'countdown');
-  assert.equal(before.target, Date.UTC(2026,11,26,14,20,0));
-  const test = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,21,0)), false, false);
+  assert.equal(before.target, Date.UTC(2026,11,26,14,30,0));
+  const test = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,31,0)), false, false);
   assert.deepEqual([test.mode, test.fromYear, test.toYear, test.test], ['celebration', 2026, 2027, true]);
-  assert.notEqual(w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,22,0)), true, false).mode, 'celebration');
+  assert.notEqual(w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,32,0)), true, false).mode, 'celebration');
   const jan1 = w.finoraNewYearPlan(new Date(2028,0,1,9,0,0), false, false);
   assert.deepEqual([jan1.mode, jan1.fromYear, jan1.toYear], ['celebration', 2027, 2028]);
   assert.equal(w.finoraNewYearPlan(new Date(2028,0,1,9,0,0), false, true).mode, '');
@@ -3055,7 +3061,7 @@ test('FINORA 2.5.1 Año Nuevo espectacular: logo nuevo, cuenta regresiva, prueba
   assert.equal(w.finoraFormatCountdown(90061000), '1d 01:01:01');
   assert.equal(w.finoraFormatCountdown(3661000), '01:01:01');
   assert.match(html, /finora-splash-countdown/);
-  assert.match(html, /finora_newyear_test_2026_0820_seen/);
+  assert.match(html, /finora_newyear_test_2026_0830_seen/);
   assert.match(html, /finora_newyear_seen_/);
   assert.match(html, /finora-newyear-old/);
   assert.match(html, /finora-newyear-new/);
@@ -3065,7 +3071,7 @@ test('FINORA 2.5.1 Año Nuevo espectacular: logo nuevo, cuenta regresiva, prueba
   assert.match(html, /finora-newyear-canvas/);
   assert.match(html, /finora-newyear-count/);
   assert.match(html, /finoraDigitDust/);
-  assert.match(html, /Prueba de Año Nuevo · 8:20 a\.m\./);
+  assert.match(html, /Prueba de Año Nuevo · 8:30 a\.m\./);
   assert.match(html, /finora-logo-swap-old/);
   assert.match(html, /finora-logo-swap-new/);
   assert.match(html, /Que este año te traiga salud, suerte y dinero claro/);
