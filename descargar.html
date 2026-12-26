@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Descargar FINORA IA para Android</title>
+<meta name="description" content="Descarga directa y verificada del APK oficial de FINORA IA.">
+<style>
+:root{color-scheme:dark;--bg:#050914;--card:rgba(15,23,42,.78);--line:rgba(148,197,255,.22);--text:#f8fafc;--muted:#a8b3c7;--gold:#f5c451;--cyan:#22d3ee;--green:#34d399;--red:#fb7185}
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:radial-gradient(900px 600px at 50% -10%,#17315f 0,transparent 60%),radial-gradient(700px 500px at 90% 110%,#3b2a08 0,transparent 55%),var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+main{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:28px;padding:34px 28px;box-shadow:0 24px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(18px);text-align:center}
+img.logo{width:112px;height:112px;object-fit:contain;filter:drop-shadow(0 0 24px rgba(245,196,81,.35))}
+h1{margin:14px 0 6px;font-size:clamp(30px,7vw,44px);letter-spacing:-.04em}.gold{color:var(--gold)}
+p{color:var(--muted);line-height:1.55;margin:10px 0}.version{display:inline-block;margin:10px 0 4px;padding:7px 12px;border:1px solid rgba(245,196,81,.45);border-radius:999px;color:#ffe2a0;background:rgba(245,196,81,.09);font-weight:700}
+button{width:100%;margin-top:20px;border:0;border-radius:18px;padding:17px 20px;background:linear-gradient(135deg,#22c55e,#06b6d4);color:white;font-size:18px;font-weight:850;cursor:pointer;box-shadow:0 14px 34px rgba(34,197,94,.28)}button:disabled{opacity:.55;cursor:wait}
+.bar{height:12px;margin-top:22px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden;border:1px solid rgba(255,255,255,.08)}.fill{height:100%;width:0%;border-radius:inherit;background:linear-gradient(90deg,var(--cyan),var(--green),var(--gold));transition:width .25s ease}
+#status{min-height:48px;font-weight:650;color:#dbeafe}.small{font-size:13px}.ok{color:var(--green)!important}.err{color:var(--red)!important}a{color:#7dd3fc}
+.notes{text-align:left;margin:18px 0 0;padding:16px 18px;border-radius:18px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07)}.notes li{margin:7px 0;color:#cbd5e1}
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="icon-512.png" alt="Logo FINORA IA">
+  <h1>FINORA <span class="gold">IA</span></h1>
+  <div class="version" id="version">Buscando la versión más reciente…</div>
+  <p>Descarga directa del APK oficial para Android. FINORA junta las partes publicadas, verifica su huella SHA-256 y te entrega un solo archivo instalable.</p>
+  <button id="download" disabled>Preparando descarga…</button>
+  <div class="bar" aria-hidden="true"><div class="fill" id="fill"></div></div>
+  <p id="status">Leyendo la versión publicada…</p>
+  <ul class="notes" id="notes" hidden></ul>
+  <p class="small">Después de descargar, ábrelo desde <b>Descargas</b> y confirma la instalación. Android puede pedirte permitir instalar apps la primera vez.</p>
+  <p class="small"><a href="./">Abrir FINORA web</a> · <a href="https://github.com/Guillermo2Gamer/Finanzas-G2G/releases">Ver Releases en GitHub</a></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let manifest=null;
+function setProgress(pct,msg){$('fill').style.width=Math.max(0,Math.min(100,pct))+'%';if(msg)$('status').textContent=msg}
+function b64ToBytes(text){
+  const clean=text.replace(/\s+/g,'');
+  const bin=atob(clean); const bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return bytes;
+}
+async function sha256Hex(bytes){
+  if(!crypto?.subtle)return null;
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function loadManifest(){
+  const res=await fetch('version.json?ts='+Date.now(),{cache:'no-store'});
+  if(!res.ok)throw new Error('No pude leer version.json');
+  manifest=await res.json();
+  const version=manifest.apkVersion||manifest.version;
+  $('version').textContent='Versión '+version+' · Android';
+  $('download').textContent='⬇ Descargar APK v'+version;
+  $('download').disabled=false;
+  setProgress(0,'Listo. Toca el botón para descargar el APK verificado.');
+  if(Array.isArray(manifest.notes)&&manifest.notes.length){
+    $('notes').hidden=false;
+    $('notes').innerHTML='<b>Novedades</b>'+manifest.notes.map(n=>'<li></li>').join('');
+    [...$('notes').querySelectorAll('li')].forEach((li,i)=>li.textContent=manifest.notes[i]);
+  }
+  if(new URLSearchParams(location.search).has('auto'))downloadApk();
+}
+async function downloadApk(){
+  if(!manifest)return;
+  const btn=$('download'); btn.disabled=true; $('status').className='';
+  try{
+    const parts=manifest.apkParts?.length?manifest.apkParts:[manifest.apkUrl];
+    const chunks=[]; let total=0;
+    for(let i=0;i<parts.length;i++){
+      setProgress(5+((i)/parts.length)*70,`Descargando parte ${i+1} de ${parts.length}…`);
+      const res=await fetch(parts[i],{cache:'no-store'});
+      if(!res.ok)throw new Error('Falló la parte '+(i+1));
+      const bytes=b64ToBytes(await res.text());
+      chunks.push(bytes); total+=bytes.length;
+      setProgress(5+((i+1)/parts.length)*70,`Parte ${i+1} de ${parts.length} lista…`);
+    }
+    const apk=new Uint8Array(total); let offset=0;
+    for(const chunk of chunks){apk.set(chunk,offset);offset+=chunk.length}
+    if(apk[0]!==0x50||apk[1]!==0x4b)throw new Error('El archivo reconstruido no parece un APK');
+    setProgress(82,'Verificando SHA-256…');
+    const hash=await sha256Hex(apk);
+    if(hash&&manifest.apkSha256&&hash.toLowerCase()!==String(manifest.apkSha256).toLowerCase()){
+      throw new Error('La huella no coincide con la versión publicada. Intenta de nuevo en un minuto.');
+    }
+    const version=manifest.apkVersion||manifest.version;
+    const blob=new Blob([apk],{type:'application/vnd.android.package-archive'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=`FINORA-IA-${version}.apk`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    setProgress(100,`✅ APK v${version} descargado${hash?' y verificado':''}. Ábrelo desde Descargas para instalarlo.`);
+    $('status').className='ok';
+  }catch(err){
+    console.error(err);
+    setProgress(0,'❌ '+(err.message||'No pude descargar el APK. Intenta de nuevo.'));
+    $('status').className='err';
+  }finally{btn.disabled=false}
+}
+$('download').addEventListener('click',downloadApk);
+loadManifest().catch(err=>{console.error(err);$('version').textContent='No pude cargar la versión';setProgress(0,'❌ No pude leer la versión publicada. Recarga la página.');$('status').className='err'});
+</script>
+</body>
+</html>

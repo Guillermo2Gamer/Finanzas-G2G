@@ -8,9 +8,9 @@
 
 Cuentas y tarjetas · Meses sin intereses · Presupuestos y metas · Avisos a tiempo · Asistente IA opcional · Temas sorpresa
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.5.0-00c2ff?style=for-the-badge)](https://github.com/Guillermo2Gamer/Finanzas-G2G/releases)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.5.2-00c2ff?style=for-the-badge)](https://guillermo2gamer.github.io/Finanzas-G2G/descargar.html)
 [![Web](https://img.shields.io/badge/abrir-FINORA%20web-7c3aed?style=for-the-badge)](https://guillermo2gamer.github.io/Finanzas-G2G/)
-[![Android](https://img.shields.io/badge/Android-APK-22c55e?style=for-the-badge)](https://github.com/Guillermo2Gamer/Finanzas-G2G/releases/latest)
+[![Android](https://img.shields.io/badge/Android-descargar%20APK-22c55e?style=for-the-badge)](https://guillermo2gamer.github.io/Finanzas-G2G/descargar.html)
 [![PWA](https://img.shields.io/badge/PWA-instalable-f59e0b?style=for-the-badge)](https://guillermo2gamer.github.io/Finanzas-G2G/)
 [![Actualizaciones](https://img.shields.io/badge/actualizaciones-autom%C3%A1ticas-ec4899?style=for-the-badge)](#-android)
 
@@ -48,7 +48,7 @@ FINORA IA es una app de **finanzas personales** hecha en México para ver tu din
 | Plataforma | Qué obtienes |
 |---|---|
 | **Web / PWA** | [Abrir FINORA](https://guillermo2gamer.github.io/Finanzas-G2G/) en cualquier navegador; instálala en tu pantalla de inicio y úsala sin internet tras la primera visita |
-| **Android** | [APK en Releases](https://github.com/Guillermo2Gamer/Finanzas-G2G/releases/latest) con lector de notificaciones bancarias y actualizaciones automáticas |
+| **Android** | [Descargar APK v2.5.2](https://guillermo2gamer.github.io/Finanzas-G2G/descargar.html) con lector de notificaciones bancarias y actualizaciones automáticas |
 | **iPhone** | Abre la web en Safari y elige **Compartir → Agregar a pantalla de inicio** |
 
 ## ✨ Funciones
@@ -90,7 +90,7 @@ FINORA IA es una app de **finanzas personales** hecha en México para ver tu din
 
 La app Android suma lo que la web no puede: **lector de notificaciones bancarias**, avisos con la app cerrada y pantalla completa inmersiva.
 
-1. Descarga el APK desde [Releases](https://github.com/Guillermo2Gamer/Finanzas-G2G/releases/latest).
+1. Descarga el APK desde [la página oficial de descarga](https://guillermo2gamer.github.io/Finanzas-G2G/descargar.html) o desde [Releases](https://github.com/Guillermo2Gamer/Finanzas-G2G/releases/latest).
 2. Ábrelo desde Descargas y confirma la instalación (Android puede pedirte permitir instalar apps la primera vez).
 3. Entra con tu cuenta de Google para ver los mismos datos que en la web.
 4. Las siguientes versiones llegan solas: FINORA avisa, descarga y Android te pide confirmar. El APK descargado se borra solo tras actualizar.
@@ -132,7 +132,7 @@ La app Android suma lo que la web no puede: **lector de notificaciones bancarias
 
 ## 📌 Estado y licencia
 
-FINORA IA está en desarrollo activo (v2.5.0) y se actualiza seguido. Es un **proyecto personal**: el código se comparte para que lo conozcas, todos los derechos reservados por su autor. No es asesoría financiera; FINORA te ayuda a ver tus números claros, las decisiones son tuyas.
+FINORA IA está en desarrollo activo (v2.5.2) y se actualiza seguido. Es un **proyecto personal**: el código se comparte para que lo conozcas, todos los derechos reservados por su autor. No es asesoría financiera; FINORA te ayuda a ver tus números claros, las decisiones son tuyas.
 
 ---
 
