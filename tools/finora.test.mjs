@@ -2707,7 +2707,7 @@ test('Bienvenida intro: splash logo animado y carrusel sin registro obligatorio'
 test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   // Logo completo (símbolo + FINORA IA) transparente incrustado, sin F sola en splash/bienvenida.
-  assert.match(html, /\.finora-logo-full\{background-image:url\("data:image\/webp;base64,/);
+  assert.ok(html.includes('.finora-logo-full{background-image:var(--finora-logo-exacto)'));
   assert.match(html, /finora-logo-full finora-splash-logo/);
   assert.match(html, /finora-logo-full finora-welcome-logo/);
   assert.doesNotMatch(html, /finora-logo-mark">F</);
@@ -2723,7 +2723,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
   assert.match(html, /FINORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2736,7 +2736,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
 });
 
 
@@ -2767,7 +2767,7 @@ test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', ()
   const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
   assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
   assert.doesNotMatch(html, /finora-yield-card glass-card/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
 });
 
 test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categorías y Metas', () => {
@@ -2790,7 +2790,7 @@ test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categor�
   assert.match(html, /finoraCountUpHtml\('goalBalance-' \+ g\.id, calc\.currentBalance\)/);
   assert.match(html, /finoraCountUpHtml\('goalPct-' \+ g\.id, calc\.pct, '', 'pct'\)/);
   assert.match(html, /delete finoraCountUpPrev\[k\]/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
 });
 
 
@@ -2801,7 +2801,7 @@ test('FINORA 2.3.5: sin diálogos nativos, confirmación propia FINORA', () => {
   assert.match(html, /confirmText: 'Sí, guardar', cancelText: 'No, cancelar', danger: true/);
   assert.match(html, /async function saveTransactionForm/);
   assert.match(html, /whitespace-pre-line/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
 });
 
 test('FINORA 2.3.5: duplicado solo mismo día', () => {
@@ -2842,7 +2842,7 @@ test('FINORA 2.4.0: diseños temáticos por fecha y cumpleaños opcional', () =>
   assert.match(html, /Diseños temáticos/);
   assert.match(html, /previewFinoraSeasonTheme/);
   assert.match(html, /finoraSeasonBurst\(event\.clientX/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
 });
 
 test('FINORA 2.4.3: splash estética FINORA con dibujos y gorro en el logo', () => {
@@ -2885,7 +2885,7 @@ test('FINORA 2.4.6: lector avisa correos bancarios y pide permiso si falta', () 
   assert.match(html, /correos bancarios/);
   assert.match(html, /Falta el permiso de notificaciones de FINORA/);
   assert.match(html, /requestFinoraNotificationPermission/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
 });
 
 // --- Actualizaciones (2.4.7): comparador, manifiesto y decisión ---
@@ -2952,8 +2952,8 @@ test('actualizaciones: decisión web vs app Android', () => {
 });
 
 test('FINORA 2.4.8: sistema de actualización en Ajustes, banner y tutorial', () => {
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
-  assert.match(html, /const FINORA_APK_VERSION_CODE = 30;/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
+  assert.match(html, /const FINORA_APK_VERSION_CODE = 31;/);
   assert.match(html, /version\.json/);
   assert.match(html, /Buscar actualización/);
   assert.match(html, /Actualización disponible/);
@@ -3022,9 +3022,9 @@ test('FINORA 2.4.8 regresión: Perfil incluye Fecha de cumpleaños y Ajustes no 
 });
 
 
-test('FINORA 2.5.1: el APK descargado se borra solo después de actualizar', () => {
-  assert.match(html, /const FINORA_VERSION = '2\.5\.1';/);
-  assert.match(html, /const FINORA_APK_VERSION_CODE = 30;/);
+test('FINORA 2.5.2: el APK descargado se borra solo después de actualizar', () => {
+  assert.match(html, /const FINORA_VERSION = '2\.5\.2';/);
+  assert.match(html, /const FINORA_APK_VERSION_CODE = 31;/);
   assert.match(html, /setPendingUpdateVersionCode\?\.\(m\.apkVersionCode \|\| 0\)/);
   // Limpieza nativa en ambas rutas (Capacitor y manual), solo el APK de updates
   for (const rel of ['../../finora-apk/android/app/src/main/java/com/finoraia/app/MainActivity.java',
@@ -3042,16 +3042,16 @@ test('FINORA 2.5.1: el APK descargado se borra solo después de actualizar', () 
   }
 });
 
-test('FINORA 2.5.1 Año Nuevo espectacular: logo nuevo, cuenta regresiva, prueba 8:30, celebración una vez y tema 1 ene', () => {
+test('FINORA 2.5.2 Año Nuevo espectacular: logo exacto alto, cuenta regresiva, prueba 8:40, celebración una vez y tema 1 ene', () => {
   const w = makeWorld();
   assert.equal(w.finoraSeasonThemeForDate(new Date(2027,0,1)), 'anonuevo');
   assert.equal(w.finoraSeasonThemeForDate(new Date(2027,0,1), '2000-01-01'), 'anonuevo');
-  const before = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,13,49,0)), false, false);
+  const before = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,39,0)), false, false);
   assert.equal(before.mode, 'countdown');
-  assert.equal(before.target, Date.UTC(2026,11,26,14,30,0));
-  const test = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,31,0)), false, false);
+  assert.equal(before.target, Date.UTC(2026,11,26,14,40,0));
+  const test = w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,41,0)), false, false);
   assert.deepEqual([test.mode, test.fromYear, test.toYear, test.test], ['celebration', 2026, 2027, true]);
-  assert.notEqual(w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,32,0)), true, false).mode, 'celebration');
+  assert.notEqual(w.finoraNewYearPlan(new Date(Date.UTC(2026,11,26,14,42,0)), true, false).mode, 'celebration');
   const jan1 = w.finoraNewYearPlan(new Date(2028,0,1,9,0,0), false, false);
   assert.deepEqual([jan1.mode, jan1.fromYear, jan1.toYear], ['celebration', 2027, 2028]);
   assert.equal(w.finoraNewYearPlan(new Date(2028,0,1,9,0,0), false, true).mode, '');
@@ -3061,7 +3061,7 @@ test('FINORA 2.5.1 Año Nuevo espectacular: logo nuevo, cuenta regresiva, prueba
   assert.equal(w.finoraFormatCountdown(90061000), '1d 01:01:01');
   assert.equal(w.finoraFormatCountdown(3661000), '01:01:01');
   assert.match(html, /finora-splash-countdown/);
-  assert.match(html, /finora_newyear_test_2026_0830_seen/);
+  assert.match(html, /finora_newyear_test_2026_0840_seen/);
   assert.match(html, /finora_newyear_seen_/);
   assert.match(html, /finora-newyear-old/);
   assert.match(html, /finora-newyear-new/);
@@ -3071,9 +3071,12 @@ test('FINORA 2.5.1 Año Nuevo espectacular: logo nuevo, cuenta regresiva, prueba
   assert.match(html, /finora-newyear-canvas/);
   assert.match(html, /finora-newyear-count/);
   assert.match(html, /finoraDigitDust/);
-  assert.match(html, /Prueba de Año Nuevo · 8:30 a\.m\./);
+  assert.match(html, /Prueba de Año Nuevo · 8:40 a\.m\./);
   assert.match(html, /finora-logo-swap-old/);
   assert.match(html, /finora-logo-swap-new/);
+  assert.ok(html.includes('--finora-logo-exacto:url("data:image/webp;base64,'));
+  assert.match(html, /\.finora-splash-logo\{width:min\(205px,54vw\);aspect-ratio:1035\/1422;/);
+  assert.ok(html.includes('width:27px;aspect-ratio:1035/1422'));
   assert.match(html, /Que este año te traiga salud, suerte y dinero claro/);
   assert.match(html, /clover/);
   assert.match(html, /#dp-popover-prof-birthday/);
