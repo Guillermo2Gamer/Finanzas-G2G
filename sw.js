@@ -1,7 +1,7 @@
 // FINORA IA — Service Worker real (push + caché).
 // Antes el SW se creaba como Blob en tiempo de ejecución, lo que no permite
 // recibir Web Push ni instalar la PWA de forma fiable.
-const CACHE_NAME = 'finora-ia-cache-v5';
+const CACHE_NAME = 'finora-ia-cache-v6';
 // Código externo que FINORA necesita para arrancar (estilos, Firebase y
 // fuente). Se guarda en la caché del navegador de este dispositivo en la
 // primera visita con internet, para que después abra sin conexión.
@@ -63,6 +63,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
+  // Manifiesto de actualizaciones y APK: siempre de la red, nunca de caché,
+  // para que FINORA detecte la versión nueva en cuanto se publica.
+  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('.apk') || url.pathname.includes('.apk.b64')) return;
   // Código/fuente de CDN permitidos: caché primero (arranque sin internet)
   // y actualización en segundo plano cuando sí hay conexión.
   if (url.origin !== self.location.origin) {

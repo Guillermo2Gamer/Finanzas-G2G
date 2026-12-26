@@ -1,0 +1,23 @@
+# Actualizaciones de FINORA
+
+FINORA revisa `version.json` al abrir, al entrar a Ajustes y con el botón
+**Buscar actualización**. Si hay versión nueva muestra el aviso
+«Actualización disponible» y en Ajustes las novedades.
+
+- **Web:** Actualizar limpia solo las cachés de FINORA (no datos ni sesión),
+  actualiza el service worker y recarga con `?v=<versión>`.
+- **App Android:** Actualizar descarga el APK, verifica su SHA-256 y abre el
+  instalador de Android. Android siempre pide confirmar; nunca es silencioso.
+  La primera vez puede pedir permitir que FINORA instale apps.
+
+## Publicar una versión nueva
+
+1. Sube `FINORA_VERSION` en `index.html`, `versionName`/`versionCode` del APK
+   (build-manual.py y android/app/build.gradle) y compila el APK con la misma
+   llave. El build sincroniza la web desde finora-src a los assets del APK.
+2. Parte el APK en base64 de 3 pedazos `FINORA-IA.apk.b64.1/.2/.3`
+   (un solo archivo de ~11 MB no cabe en el push a GitHub, HTTP 413).
+3. Actualiza `version.json`: version, webVersion, apkVersion,
+   apkVersionCode, releasedAt, notes, apkParts y apkSha256 del APK.
+4. Publica primero las 3 partes y después index.html, sw.js, version.json.
+   FINORA avisa sola en cuanto el manifiesto nuevo está en línea.

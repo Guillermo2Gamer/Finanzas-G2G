@@ -300,6 +300,9 @@
     .finora-transfer-dot { animation: finoraTransferDot .9s ease-in-out infinite; }
     .finora-transfer-check { animation: finoraTransferCheck 260ms var(--finora-ease) both; }
     #toast-container > div { will-change: transform, opacity; }
+    #finora-update-banner { animation: finoraSheetIn var(--finora-med) var(--finora-ease) both; }
+    html.light-theme #finora-update-banner .finora-update-title { color: #0f172a !important; }
+    html.light-theme #finora-update-banner .finora-update-note { color: #475569 !important; }
     html.light-theme { color-scheme: light; }
     #bottom-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
     @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
@@ -3393,7 +3396,289 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.4.6';
+    const FINORA_VERSION = '2.4.7';
+    const FINORA_APK_VERSION_CODE = 26;
+
+    // ===== Actualizaciones de FINORA =====
+    // Manifiesto público version.json en el repo. Al publicar una versión
+    // nueva solo se sube ese archivo (y el APK) y FINORA avisa sola:
+    // en web recarga sin caché vieja y en la app Android descarga el APK
+    // nuevo y abre el instalador (Android pide confirmar, nunca silencioso).
+    const FINORA_UPDATE_MANIFEST_URL = 'https://guillermo2gamer.github.io/Finanzas-G2G/version.json';
+    const FINORA_UPDATE_APK_PREFIX = 'https://guillermo2gamer.github.io/Finanzas-G2G/';
+    let finoraUpdateState = { status: 'idle', manifest: null, available: false, checkedAt: 0 };
+
+    function finoraCompareVersions(a, b) {
+      const pa = String(a || '0').split('.').map(n => parseInt(n, 10) || 0);
+      const pb = String(b || '0').split('.').map(n => parseInt(n, 10) || 0);
+      const len = Math.max(pa.length, pb.length);
+      for (let i = 0; i < len; i++) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if (d !== 0) return d > 0 ? 1 : -1;
+      }
+      return 0;
+    }
+
+    function finoraParseUpdateManifest(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const ver = v => (typeof v === 'string' && /^\d+(\.\d+){1,3}$/.test(v.trim())) ? v.trim() : '';
+      const version = ver(raw.version) || ver(raw.webVersion) || ver(raw.apkVersion);
+      if (!version) return null;
+      const apkUrl = typeof raw.apkUrl === 'string' ? raw.apkUrl.trim() : '';
+      const apkOk = apkUrl.startsWith(FINORA_UPDATE_APK_PREFIX) && /\.apk(\.b64(\.\d+)?)?$/.test(apkUrl);
+      const apkParts = Array.isArray(raw.apkParts)
+        ? raw.apkParts.filter(u => typeof u === 'string' && u.trim().startsWith(FINORA_UPDATE_APK_PREFIX) && /\.apk\.b64\.\d+$/.test(u.trim())).map(u => u.trim()).slice(0, 8)
+        : [];
+      const notes = Array.isArray(raw.notes)
+        ? raw.notes.filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 160)).slice(0, 6)
+        : [];
+      const sha = typeof raw.apkSha256 === 'string' && /^[a-f0-9]{64}$/i.test(raw.apkSha256.trim())
+        ? raw.apkSha256.trim().toLowerCase() : '';
+      return {
+        version,
+        webVersion: ver(raw.webVersion) || version,
+        apkVersion: ver(raw.apkVersion) || version,
+        apkVersionCode: Math.max(0, parseInt(raw.apkVersionCode, 10) || 0),
+        releasedAt: typeof raw.releasedAt === 'string' ? raw.releasedAt.slice(0, 10) : '',
+        notes,
+        apkUrl: apkParts.length ? apkParts[0] : (apkOk ? apkUrl : ''),
+        apkParts,
+        apkSha256: sha
+      };
+    }
+
+    function finoraIsUpdateAvailable(manifest, currentVersion, currentCode, isNative) {
+      if (!manifest) return false;
+      if (isNative) {
+        if (manifest.apkVersionCode > 0 && currentCode > 0) return manifest.apkVersionCode > currentCode;
+        return finoraCompareVersions(manifest.apkVersion, currentVersion) > 0;
+      }
+      return finoraCompareVersions(manifest.webVersion, currentVersion) > 0;
+    }
+
+    function finoraCurrentApkVersionCode() {
+      try {
+        const code = Number(window.FinoraNative?.appVersionCode?.());
+        if (Number.isFinite(code) && code > 0) return code;
+      } catch (_) {}
+      return FINORA_APK_VERSION_CODE;
+    }
+
+    function finoraUpdateManifestUrl() {
+      // Solo para pruebas locales: permite apuntar a un manifiesto de
+      // localhost o del mismo sitio publicado, nunca a un tercero.
+      try {
+        const override = localStorage.getItem('finora_update_manifest_url') || '';
+        if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(override)) return override;
+        if (override.startsWith(FINORA_UPDATE_APK_PREFIX)) return override;
+      } catch (_) {}
+      return FINORA_UPDATE_MANIFEST_URL;
+    }
+
+    function finoraUpdateStatusText() {
+      const m = finoraUpdateState.manifest;
+      if (finoraUpdateState.status === 'checking') return 'Buscando actualización…';
+      if (finoraUpdateState.status === 'downloading') return finoraUpdateState.downloadText || 'Descargando actualización…';
+      if (finoraUpdateState.status === 'error') return 'No pude buscar. Revisa tu internet e inténtalo otra vez.';
+      if (finoraUpdateState.available && m) {
+        return finoraIsNativeApp()
+          ? `Actualización disponible: versión ${m.apkVersion}. Android te pedirá confirmar la instalación.`
+          : `Actualización disponible: versión ${m.webVersion}. Toca Actualizar y FINORA recarga ya actualizada.`;
+      }
+      if (finoraUpdateState.status === 'current') return 'Ya tienes la versión más reciente.';
+      return 'FINORA avisa sola cuando salga una versión nueva. También puedes buscarla aquí.';
+    }
+
+    function finoraUpdateNotesHtml() {
+      const m = finoraUpdateState.manifest;
+      if (!m || !m.notes.length) return '';
+      const items = m.notes.map(n => `<li class="flex gap-1.5"><span class="text-electricBlue shrink-0">•</span><span>${escapeHTML(n)}</span></li>`).join('');
+      return `<div class="text-[11px] text-zinc-300 space-y-1"><div class="font-bold text-white">Novedades de la versión ${escapeHTML(m.version)}${m.releasedAt ? ` · ${escapeHTML(m.releasedAt)}` : ''}</div><ul class="space-y-0.5">${items}</ul></div>`;
+    }
+
+    function finoraUpdateSettingsHtml() {
+      const m = finoraUpdateState.manifest;
+      const available = finoraUpdateState.available && m;
+      const target = available ? (finoraIsNativeApp() ? m.apkVersion : m.webVersion) : '';
+      return `
+          <div id="finora-update-box" class="glass-pill rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white">Actualizaciones</div>
+                <div class="text-[10px] text-zinc-400">Versión actual ${FINORA_VERSION}${finoraIsNativeApp() ? ' · App Android' : ' · Web'}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-black shrink-0 ${available ? 'bg-electricBlue text-white' : 'bg-white/5 text-zinc-300 border border-white/10'}">${available ? `Nueva v${escapeHTML(target)}` : `v${FINORA_VERSION}`}</span>
+            </div>
+            <div id="finora-update-status" class="text-[11px] text-zinc-300">${escapeHTML(finoraUpdateStatusText())}</div>
+            ${finoraUpdateNotesHtml()}
+            <div class="flex gap-2">
+              <button type="button" onclick="finoraCheckForUpdates({ manual: true })" class="flex-1 py-2 px-3 rounded-xl bg-white/10 text-xs font-bold text-white flex items-center justify-center gap-1.5 active:scale-95 transition">
+                <i data-lucide="search" class="w-4 h-4 text-electricBlue"></i> Buscar actualización
+              </button>
+              ${available ? `<button type="button" id="finora-update-apply" onclick="finoraApplyUpdate()" class="flex-1 py-2 px-3 rounded-xl bg-electricBlue text-xs font-black text-white flex items-center justify-center gap-1.5 active:scale-95 transition">
+                <i data-lucide="file-down" class="w-4 h-4"></i> Actualizar a v${escapeHTML(target)}
+              </button>` : ''}
+            </div>
+          </div>`;
+    }
+
+    function finoraRefreshUpdateSettings() {
+      const box = document.getElementById('finora-update-box');
+      if (!box) return;
+      const wrap = document.createElement('div');
+      wrap.innerHTML = finoraUpdateSettingsHtml();
+      box.replaceWith(wrap.firstElementChild);
+      window.lucide?.createIcons?.();
+    }
+
+    function finoraShowUpdateBanner() {
+      const m = finoraUpdateState.manifest;
+      if (!finoraUpdateState.available || !m) return;
+      try {
+        if (localStorage.getItem('finora_update_dismissed') === m.version) return;
+      } catch (_) {}
+      document.getElementById('finora-update-banner')?.remove();
+      const target = finoraIsNativeApp() ? m.apkVersion : m.webVersion;
+      const note = m.notes[0] || 'Hay una versión nueva de FINORA lista para instalar.';
+      const banner = document.createElement('div');
+      banner.id = 'finora-update-banner';
+      banner.setAttribute('role', 'status');
+      banner.className = 'fixed left-3 right-3 z-[45] max-w-md mx-auto glass-card border border-electricBlue/40 rounded-2xl p-3 shadow-2xl';
+      banner.style.cssText = 'position:fixed;left:12px;right:12px;z-index:45;max-width:448px;margin:0 auto;bottom:calc(140px + env(safe-area-inset-bottom, 0px))';
+      banner.innerHTML = `
+        <div class="flex items-start gap-2.5">
+          <span class="p-2 rounded-xl bg-electricBlue/20 shrink-0"><i data-lucide="file-down" class="w-4 h-4 text-electricBlue"></i></span>
+          <div class="min-w-0 flex-1">
+            <div class="finora-update-title text-xs font-black text-white">Actualización disponible · v${escapeHTML(target)}</div>
+            <div class="finora-update-note text-[11px] text-zinc-300 mt-0.5">${escapeHTML(note)}</div>
+            <div class="flex gap-2 mt-2">
+              <button type="button" id="finora-update-banner-apply" onclick="finoraApplyUpdate()" class="flex-1 py-2 px-3 rounded-xl bg-electricBlue text-xs font-black text-white active:scale-95 transition">Actualizar</button>
+              <button type="button" onclick="finoraDismissUpdateBanner()" class="py-2 px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-200 active:scale-95 transition">Ahora no</button>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(banner);
+      window.lucide?.createIcons?.({ nodes: [banner] });
+    }
+
+    function finoraDismissUpdateBanner() {
+      try {
+        if (finoraUpdateState.manifest) localStorage.setItem('finora_update_dismissed', finoraUpdateState.manifest.version);
+      } catch (_) {}
+      document.getElementById('finora-update-banner')?.remove();
+    }
+
+    async function finoraCheckForUpdates(opts = {}) {
+      const manual = Boolean(opts && opts.manual);
+      if (finoraUpdateState.status === 'checking' || finoraUpdateState.status === 'downloading') return finoraUpdateState;
+      finoraUpdateState = { ...finoraUpdateState, status: 'checking' };
+      finoraRefreshUpdateSettings();
+      try {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+        const res = await fetch(finoraUpdateManifestUrl(), {
+          cache: 'no-store',
+          headers: { 'Accept': 'application/json' },
+          signal: controller ? controller.signal : undefined
+        });
+        if (timer) clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const manifest = finoraParseUpdateManifest(await res.json());
+        if (!manifest) throw new Error('Manifiesto inválido');
+        const available = finoraIsUpdateAvailable(manifest, FINORA_VERSION, finoraCurrentApkVersionCode(), finoraIsNativeApp());
+        finoraUpdateState = { status: available ? 'available' : 'current', manifest, available, checkedAt: Date.now() };
+        try {
+          localStorage.setItem('finora_update_last_check', String(Date.now()));
+          localStorage.setItem('finora_update_manifest', JSON.stringify(manifest));
+          if (!available) localStorage.removeItem('finora_update_dismissed');
+        } catch (_) {}
+        finoraRefreshUpdateSettings();
+        if (available) {
+          if (manual) showToast(`Actualización disponible: versión ${finoraIsNativeApp() ? manifest.apkVersion : manifest.webVersion}`, 'success');
+          else finoraShowUpdateBanner();
+        } else if (manual) {
+          showToast(`Ya tienes la versión más reciente (v${FINORA_VERSION})`, 'success');
+        }
+      } catch (e) {
+        finoraUpdateState = { ...finoraUpdateState, status: 'error', checkedAt: Date.now() };
+        finoraRefreshUpdateSettings();
+        if (manual) showToast('No pude buscar actualizaciones. Revisa tu internet.', 'error');
+      }
+      return finoraUpdateState;
+    }
+
+    async function finoraApplyUpdate() {
+      const m = finoraUpdateState.manifest;
+      if (!m || !finoraUpdateState.available) return finoraCheckForUpdates({ manual: true });
+      if (finoraIsNativeApp()) {
+        if (!m.apkUrl) return showToast('La actualización aún no tiene descarga lista', 'error');
+        if (window.FinoraNative && typeof window.FinoraNative.downloadAndInstallUpdate === 'function') {
+          finoraUpdateState = { ...finoraUpdateState, status: 'downloading', downloadText: 'Descargando actualización…' };
+          finoraRefreshUpdateSettings();
+          const btn = document.getElementById('finora-update-banner-apply');
+          if (btn) { btn.disabled = true; btn.textContent = 'Descargando…'; }
+          try { window.FinoraNative.downloadAndInstallUpdate((m.apkParts && m.apkParts.length ? m.apkParts.join('|') : m.apkUrl), m.apkSha256 || ''); }
+          catch (_) {
+            finoraUpdateState = { ...finoraUpdateState, status: 'available' };
+            finoraRefreshUpdateSettings();
+            showToast('No pude iniciar la descarga de la actualización', 'error');
+          }
+          return;
+        }
+        return showToast('Esta versión de la app no puede actualizarse sola. Pide el APK nuevo.', 'error');
+      }
+      // Web: actualizar el service worker y limpiar solo las cachés de
+      // FINORA (nunca datos locales ni sesión) y recargar con cache-bust.
+      if (!navigator.onLine) return showToast('Necesitas internet para actualizar FINORA', 'error');
+      showToast('Actualizando FINORA…', 'info');
+      try {
+        const regs = await navigator.serviceWorker?.getRegistrations?.();
+        if (regs) await Promise.allSettled(regs.map(r => r.update()));
+      } catch (_) {}
+      try {
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.allSettled(keys.filter(k => k.startsWith('finora-')).map(k => caches.delete(k)));
+        }
+      } catch (_) {}
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('v', `${m.webVersion}-${Date.now()}`);
+        url.hash = '';
+        window.location.replace(url.toString());
+      } catch (_) {
+        window.location.reload();
+      }
+    }
+
+    // Avisos desde la app Android durante la descarga/instalación.
+    window.finoraUpdateDownloadProgress = (pct) => {
+      const n = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+      finoraUpdateState = { ...finoraUpdateState, status: 'downloading', downloadText: `Descargando actualización… ${n}%` };
+      const status = document.getElementById('finora-update-status');
+      if (status) status.textContent = finoraUpdateState.downloadText;
+      const btn = document.getElementById('finora-update-banner-apply');
+      if (btn) btn.textContent = `Descargando ${n}%`;
+    };
+    window.finoraUpdateReady = () => {
+      finoraUpdateState = { ...finoraUpdateState, status: 'downloading', downloadText: 'Abriendo el instalador de Android…' };
+      finoraRefreshUpdateSettings();
+      showToast('Confirma la instalación en Android para terminar de actualizar', 'info');
+    };
+    window.finoraUpdateInstallPermissionNeeded = () => {
+      finoraUpdateState = { ...finoraUpdateState, status: 'available' };
+      finoraRefreshUpdateSettings();
+      const btn = document.getElementById('finora-update-banner-apply');
+      if (btn) { btn.disabled = false; btn.textContent = 'Actualizar'; }
+      showToast('Permite que FINORA instale apps y toca Actualizar otra vez', 'info');
+    };
+    window.finoraUpdateError = (msg) => {
+      finoraUpdateState = { ...finoraUpdateState, status: 'available' };
+      finoraRefreshUpdateSettings();
+      const btn = document.getElementById('finora-update-banner-apply');
+      if (btn) { btn.disabled = false; btn.textContent = 'Actualizar'; }
+      showToast(typeof msg === 'string' && msg ? msg : 'No pude descargar la actualización', 'error');
+    };
     const finoraCountUpPrev = {};
     function finoraCountUpHtml(key, value, prefix = '', format = 'currency') {
       const num = Number(value) || 0;
@@ -9352,6 +9637,7 @@
     }
 
     function openSettingsModal() {
+      setTimeout(() => finoraCheckForUpdates(), 350);
       openModal(`
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-base font-extrabold text-white">Configuración</h3>
@@ -9420,6 +9706,8 @@
           <button type="button" onclick="promptInstallPWA()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-electricBlue/25 to-violetAccent/25 border border-electricBlue/40 text-xs font-bold text-white flex items-center justify-center gap-2 active:scale-95 transition">
             <i data-lucide="smartphone" class="w-4 h-4 text-electricBlue"></i> Instalar App en Dispositivo (PWA)
           </button>
+
+          ${finoraUpdateSettingsHtml()}
 
           ${finoraHelpSettingsHtml()}
 
@@ -11991,6 +12279,7 @@
         { prep: 'settings', find: 'Imagen de Fondo Personalizada', title: 'Fondo personalizado', text: 'Pon una foto de fondo si quieres. Ajusta el blur para leer bien.' },
         { prep: 'settings', find: 'Diseños temáticos', title: 'Diseños temáticos', text: 'En fechas especiales salen dibujos al abrir FINORA y detrás del cristal; en días sin diseño sale un dato curioso de México al cargar. Prueba cada diseño ahí.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'Instalar App (PWA)', text: 'Instala FINORA como app en tu celular. Sin tienda.' },
+        { prep: 'settings', find: 'Actualizaciones', title: 'Actualizaciones', text: 'FINORA avisa sola si hay versión nueva. En Ajustes tocas Buscar actualización y luego Actualizar.' },
         { prep: 'settings', onclick: 'promptInstallPWA()', title: 'FINORA sin internet', text: 'Ábrela una vez con internet. Después funciona sin internet y se sincroniza al volver.' },
         { prep: 'settingsHelp', find: 'Tutoriales de FINORA', title: 'Ayuda: tutoriales y bienvenida', text: 'Toca Ayuda para ver los 7 tutoriales. Ahí también repites la bienvenida.' },
         { prep: 'settings', sel: '#cfg-gemini-key', title: 'API Key de Gemini (opcional)', text: 'Es opcional, para la IA con tu clave de Gemini. Nunca compartas tu clave.' },
@@ -12566,6 +12855,9 @@
       enableNativePushNotifications,
       openBankListenerSettings,
       requestFinoraNotificationPermission,
+      finoraCheckForUpdates,
+      finoraApplyUpdate,
+      finoraDismissUpdateBanner,
       dismissBankSuggestion,
       registerBankSuggestion,
       disableNativePushNotifications,
@@ -12620,6 +12912,7 @@
       setTimeout(openFinoraConflictModal, 2500);
     }
     startNotificationWatcher();
+    setTimeout(() => finoraCheckForUpdates(), 4000);
     if (!finoraHandleContactFallback()) setTimeout(() => maybeStartFinoraOnboarding(), 1800);
   </script>
 

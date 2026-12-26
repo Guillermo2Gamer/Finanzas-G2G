@@ -1,0 +1,21 @@
+{
+  "app": "FINORA IA",
+  "version": "2.4.7",
+  "webVersion": "2.4.7",
+  "apkVersion": "2.4.7",
+  "apkVersionCode": 26,
+  "releasedAt": "2026-12-26",
+  "notes": [
+    "FINORA avisa sola cuando salga una versión nueva.",
+    "En Ajustes: Buscar actualización, versión actual y novedades.",
+    "En la app, Actualizar descarga la versión nueva y Android pide confirmar la instalación."
+  ],
+  "apkUrl": "https://guillermo2gamer.github.io/Finanzas-G2G/FINORA-IA.apk.b64.1",
+  "apkSha256": "c00525987b0b43c764d91d385b2ec2aa642bfd464f877a87df46215a0ca0d710",
+  "webUrl": "https://guillermo2gamer.github.io/Finanzas-G2G/",
+  "apkParts": [
+    "https://guillermo2gamer.github.io/Finanzas-G2G/FINORA-IA.apk.b64.1",
+    "https://guillermo2gamer.github.io/Finanzas-G2G/FINORA-IA.apk.b64.2",
+    "https://guillermo2gamer.github.io/Finanzas-G2G/FINORA-IA.apk.b64.3"
+  ]
+}
