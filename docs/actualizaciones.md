@@ -34,3 +34,7 @@ FINORA revisa `version.json` al abrir, al entrar a Ajustes y con el botón
 Desde 2.4.9 el APK descargado en `cache/updates/FINORA-IA.apk` se borra
 solo al abrir FINORA ya actualizada; si la actualización aún no se instala,
 se conserva para reintentar sin descargar otra vez.
+
+Desde 2.5.2 el logo exacto blanco/dorado se usa en toda FINORA y el icono
+launcher Android cambia al logo nuevo tras la celebración de Año Nuevo
+(activity-alias, sin perder datos).
