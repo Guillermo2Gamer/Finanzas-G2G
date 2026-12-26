@@ -3396,8 +3396,8 @@
 
     // Dinero incrementando: al abrir FINORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.4.7';
-    const FINORA_APK_VERSION_CODE = 26;
+    const FINORA_VERSION = '2.4.8';
+    const FINORA_APK_VERSION_CODE = 27;
 
     // ===== Actualizaciones de FINORA =====
     // Manifiesto público version.json en el repo. Al publicar una versión
@@ -9600,6 +9600,13 @@
             <span>Cambiar foto de perfil</span>
             <input type="file" accept="image/*" onchange="handleProfileAvatarUpload(event)" class="hidden" />
           </label>
+          <div>
+            <label class="text-[11px] text-zinc-400 font-semibold block mb-1" for="prof-birthday">Fecha de cumpleaños (opcional)${finoraBirthdayAge(appState.birthdayDate) !== null ? ` · ${finoraBirthdayAge(appState.birthdayDate)} años` : ''}</label>
+            <div class="flex gap-2">
+              <input type="date" id="prof-birthday" value="${escapeHTML(appState.birthdayDate || '')}" max="${getTodayStr()}" class="glass-input flex-1 min-w-0 px-3.5 py-2.5 rounded-xl text-xs font-bold" />
+              ${appState.birthdayDate ? '<button type="button" onclick="clearProfileBirthday()" class="px-3 py-2.5 rounded-xl bg-coralAccent/20 text-coralAccent text-xs font-bold shrink-0">Borrar</button>' : ''}
+            </div>
+          </div>
           <button type="button" onclick="saveProfileName()" class="w-full py-2.5 rounded-xl bg-electricBlue text-white text-xs font-bold">Guardar Perfil</button>
           <div class="glass-pill rounded-2xl p-3 space-y-2">
             <div class="text-xs font-bold text-white">Cuenta y sincronización</div>
@@ -9628,12 +9635,23 @@
 
     function saveProfileName() {
       const val = document.getElementById('prof-name')?.value.trim();
-      if (val) {
-        appState.profileName = val;
-        saveState();
-        renderHeader();
-      }
+      const birthdayInput = document.getElementById('prof-birthday');
+      const birthdayValue = finoraValidBirthdayDate(birthdayInput?.value || '');
+      if (birthdayInput?.value && !birthdayValue) return showToast('Pon una fecha de cumpleaños válida o déjala vacía', 'error');
+      if (val) appState.profileName = val;
+      appState.birthdayDate = birthdayValue;
+      applyTheme();
+      saveState();
+      renderHeader();
       closeModal();
+      showToast('Perfil guardado', 'success');
+    }
+    function clearProfileBirthday() {
+      appState.birthdayDate = '';
+      applyTheme();
+      saveState();
+      openProfileModal();
+      showToast('Fecha de cumpleaños borrada', 'success');
     }
 
     function openSettingsModal() {
@@ -12296,7 +12314,8 @@
         { sel: 'button[onclick="openProfileModal()"]', title: 'Nombre y estado de sincronización', text: 'Nube Activa es que tus datos se guardan en tu cuenta. Modo Local es solo en este celular.' },
         { prep: 'profile', sel: '#prof-name', title: 'Nombre del perfil', text: 'Aquí cambias el nombre que se ve arriba. No cambia tu cuenta de Google.' },
         { prep: 'profile', find: 'Cambiar foto de perfil', title: 'Foto de perfil', text: 'Toca para poner tu foto. Sin foto, salen tus iniciales.' },
-        { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Toca Guardar Perfil para guardar tu nombre. La foto se pone al subirla.' },
+        { prep: 'profile', sel: '#prof-birthday', title: 'Fecha de cumpleaños', text: 'Pon tu fecha si quieres. FINORA calcula tu edad y ese día sale el diseño de cumpleaños.' },
+        { prep: 'profile', find: 'Guardar Perfil', title: 'Guardar tu perfil', text: 'Toca Guardar Perfil para guardar tu nombre y cumpleaños. La foto se pone al subirla.' },
         { sel: 'button[title*="Google"]', title: 'Sesión de Google', text: 'Con Google guardas tus datos en la nube. Así los ves en otro celular.' },
         { sel: 'a[href*="wa.me/hatch"]', title: 'WhatsApp con Muse', text: 'El botón verde abre WhatsApp con Muse.' },
         { sel: 'button[title="Asistente IA"]', title: 'Asistente IA de FINORA', text: 'La estrella abre la IA. Pregúntale, corrígela y pídele movimientos, transferencias o lo que necesites dentro de FINORA.' },
@@ -12807,6 +12826,7 @@
       openProfileModal,
       handleProfileAvatarUpload,
       saveProfileName,
+      clearProfileBirthday,
       openSettingsModal,
       startFinoraTour,
       startFinoraTutorial,
