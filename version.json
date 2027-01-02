@@ -1,20 +1,20 @@
 {
   "app": "FENORA IA",
-  "version": "2.5.13",
-  "webVersion": "2.5.13",
-  "apkVersion": "2.5.13",
-  "apkVersionCode": 42,
+  "version": "2.5.14",
+  "webVersion": "2.5.14",
+  "apkVersion": "2.5.14",
+  "apkVersionCode": 43,
   "releasedAt": "2027-01-02",
   "notes": [
     "Calendario de metas: elige mes y año tocándolos.",
-    "Modo horizontal en Android mejorado."
+    "Modo horizontal y pantalla pequeña tipo Z Flip mejorados."
   ],
-  "apkUrl": "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.13.apk.b64.1",
-  "apkSha256": "7bea49f27c26200a99497fec5d10caf9ac8db1e1362ff0a558cce7a9450a035f",
+  "apkUrl": "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.14.apk.b64.1",
+  "apkSha256": "44e7b324880199e1d208272f380a9c5306f0e7e9e54612953eb5199d9477a2f5",
   "webUrl": "https://guillermo2gamer.github.io/FENORA_IA-G2G/",
   "apkParts": [
-    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.13.apk.b64.1",
-    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.13.apk.b64.2",
-    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.13.apk.b64.3"
+    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.14.apk.b64.1",
+    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.14.apk.b64.2",
+    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.14.apk.b64.3"
   ]
 }

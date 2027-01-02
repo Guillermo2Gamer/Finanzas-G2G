@@ -408,6 +408,19 @@
       #main-content .finora-goals-list > * { margin-top: 0 !important; min-width: 0; }
     }
 
+
+    /* Pantalla pequeña / plegable tipo Z Flip: compacto sin encimes */
+    @media (max-width: 380px) {
+      #app-header, #main-content { padding-left: 10px; padding-right: 10px; }
+      #modal-box { padding: 14px; border-radius: 22px; }
+      .finora-dp-popover { width: calc(100vw - 20px); }
+      #bottom-nav { padding-left: 4px; padding-right: 4px; }
+      #bottom-nav .finora-nav-label { font-size: 8px; }
+    }
+    body.finora-small-screen #app-header, body.finora-small-screen #main-content { padding-left: 10px; padding-right: 10px; }
+    body.finora-small-screen #modal-box { padding: 14px; max-height: calc(100dvh - 10px); }
+    body.finora-zflip #bottom-nav .nav-btn { min-height: 46px; }
+    body.finora-zflip .finora-dp-popover { width: min(340px, calc(100vw - 20px)); max-height: calc(100dvh - 16px); }
     /* Android horizontal: aprovechar ancho, nav lateral y modal usable */
     @media (orientation: landscape) and (max-height: 600px) and (pointer: coarse) {
       body { padding-bottom: 1rem !important; }
@@ -3652,7 +3665,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
 
     // Dinero incrementando: al abrir FENORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.5.13';
+    const FINORA_VERSION = '2.5.14';
     const FINORA_APK_VERSION_CODE = 39;
 
     // ===== Actualizaciones de FENORA =====
@@ -13561,6 +13574,20 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
     }, true);
     document.addEventListener('visibilitychange', () => document.body.classList.toggle('finora-season-paused', document.hidden));
     if (finoraIsNativeApp()) document.body.classList.add('finora-native');
+    function finoraDetectSmallScreen() {
+      try {
+        const ua = navigator.userAgent || '';
+        const isZFlip = /SM-F73|SM-F71|SM-F70|Galaxy Z Flip|Z Flip/i.test(ua);
+        const w = Math.min(window.innerWidth || 9999, window.screen?.width || 9999);
+        const h = Math.min(window.innerHeight || 9999, window.screen?.height || 9999);
+        document.body.classList.toggle('finora-zflip', isZFlip);
+        document.body.classList.toggle('finora-small-screen', isZFlip || w <= 380 || (w > h && h <= 420));
+      } catch (_) {}
+    }
+    finoraDetectSmallScreen();
+    window.addEventListener('resize', finoraDetectSmallScreen);
+    window.addEventListener('orientationchange', finoraDetectSmallScreen);
+
     finoraApplyUiZoom(finoraUiZoom());
     initPWASupport();
     applyTheme();
