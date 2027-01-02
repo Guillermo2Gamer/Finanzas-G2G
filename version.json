@@ -1,19 +1,20 @@
 {
   "app": "FENORA IA",
-  "version": "2.5.11",
-  "webVersion": "2.5.11",
-  "apkVersion": "2.5.11",
-  "apkVersionCode": 40,
-  "releasedAt": "2026-12-27",
+  "version": "2.5.12",
+  "webVersion": "2.5.12",
+  "apkVersion": "2.5.12",
+  "apkVersionCode": 41,
+  "releasedAt": "2027-01-02",
   "notes": [
-    "Corrección de bugs y mejora de interfaz."
+    "Calendario de metas arreglado: se ve completo y se puede mover.",
+    "Abono automático en metas: elige monto, frecuencia y cuenta. Si la cuenta no alcanza, no se abona nada."
   ],
-  "apkUrl": "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.11.apk.b64.1",
-  "apkSha256": "c49f6c68aa946ebb891ac4cea6d2bcf5e21b0b0557943631ee9eac73eff0084c",
+  "apkUrl": "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.12.apk.b64.1",
+  "apkSha256": "53bed85a02b35ab1c3b1be6d7ad9f206eeb4753a6718659dee9f0617d4b6bf3c",
   "webUrl": "https://guillermo2gamer.github.io/FENORA_IA-G2G/",
   "apkParts": [
-    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.11.apk.b64.1",
-    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.11.apk.b64.2",
-    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.11.apk.b64.3"
+    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.12.apk.b64.1",
+    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.12.apk.b64.2",
+    "https://guillermo2gamer.github.io/FENORA_IA-G2G/FENORA-IA-2.5.12.apk.b64.3"
   ]
 }

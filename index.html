@@ -518,6 +518,12 @@
     
     #dp-popover-prof-birthday{width:100%;max-width:100%;max-height:min(58vh,520px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
     #dp-wrap-prof-birthday{width:100%;min-width:0}
+    /* Calendario flotante: ancho completo aunque el campo viva en media columna
+       (ej. Fecha objetivo de una meta). Antes quedaba apretado en media pantalla,
+       estiraba todo el modal y no se podía mover ni desplazar. */
+    .finora-dp-popover{position:absolute;top:calc(100% + 8px);right:0;z-index:95;width:min(340px,calc(100vw - 40px));max-height:min(62dvh,520px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;box-sizing:border-box;background:#10131C}
+    html.light-theme .finora-dp-popover{background:#FFFFFF;border-color:rgba(15,23,42,0.15)!important;box-shadow:0 18px 44px rgba(15,23,42,0.22)!important}
+    #dp-popover-prof-birthday{position:static;width:100%}
     #modal-box{max-height:calc(100dvh - 24px);overflow-y:auto}
     .finora-splash-logo{width:min(205px,54vw);aspect-ratio:1035/1422;animation:finoraLogoIn .8s cubic-bezier(.22,1,.36,1) both;filter:drop-shadow(0 18px 44px rgba(91,155,243,.35))}
     .finora-welcome-logo{width:96px;aspect-ratio:1035/1422;margin:0 auto;animation:finoraLogoIn .7s cubic-bezier(.22,1,.36,1) both}
@@ -3127,6 +3133,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
             finoraCloudReady = true;
             finoraLocalDirty = false; try { localStorage.removeItem('finora_local_dirty_v1'); } catch (_) {}
             applyTheme();
+            finoraProcessGoalAutoDeposits();
             renderAll();
             checkDeviceNotifications();
             finoraOnAuthState(user);
@@ -3628,7 +3635,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
 
     // Dinero incrementando: al abrir FENORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.5.11';
+    const FINORA_VERSION = '2.5.12';
     const FINORA_APK_VERSION_CODE = 39;
 
     // ===== Actualizaciones de FENORA =====
@@ -4295,6 +4302,86 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
         hasTargetDate,
         pct
       };
+    }
+
+    // ===== Abono automático de metas: monto + frecuencia + cuenta =====
+    // Al abrir FENORA (y al aplicar la nube) se ejecutan los abonos vencidos:
+    // descuenta de la cuenta elegida y suma a la meta, avanzando nextDate en el
+    // mismo guardado para no duplicar. Si la cuenta no alcanza, NO se abona
+    // nada (ni parcial) y queda pendiente para el siguiente intento.
+    const FINORA_GOAL_AUTO_FREQS = [
+      { value: 'daily', label: 'Diario' },
+      { value: 'weekly', label: 'Semanal (cada 7 días)' },
+      { value: 'biweekly', label: 'Quincenal (cada 14 días)' },
+      { value: 'monthly', label: 'Mensual (día fijo del mes)' }
+    ];
+    function finoraGoalAutoFreqLabel(freq) {
+      return (FINORA_GOAL_AUTO_FREQS.find(f => f.value === freq) || FINORA_GOAL_AUTO_FREQS[1]).label;
+    }
+    function finoraDateToStr(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function finoraAdvanceGoalAutoDate(dateStr, freq, anchorDay) {
+      const d = parseLocalDate(dateStr);
+      if (freq === 'daily') d.setDate(d.getDate() + 1);
+      else if (freq === 'biweekly') d.setDate(d.getDate() + 14);
+      else if (freq === 'monthly') {
+        const day = Math.max(1, Math.min(31, Number(anchorDay) || d.getDate()));
+        const next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+        const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+        next.setDate(Math.min(day, lastDay));
+        return finoraDateToStr(next);
+      } else d.setDate(d.getDate() + 7);
+      return finoraDateToStr(d);
+    }
+    let finoraGoalAutoRunning = false;
+    function finoraProcessGoalAutoDeposits() {
+      if (finoraGoalAutoRunning || !Array.isArray(appState.goals)) return { done: 0, blocked: [] };
+      finoraGoalAutoRunning = true;
+      let done = 0, total = 0;
+      const blocked = [];
+      try {
+        for (const g of appState.goals) {
+          const auto = g.autoDeposit;
+          if (!auto || !auto.enabled) continue;
+          const amount = Math.round((Number(auto.amount) || 0) * 100) / 100;
+          if (!(amount > 0)) continue;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(auto.nextDate || '')) continue;
+          const acc = appState.debitAccounts.find(a => a.id === auto.accountId);
+          if (!acc) continue;
+          let guard = 0;
+          while (auto.nextDate <= TODAY_STR && guard++ < 400) {
+            const calc = calculateGoalDailyCompounding(g);
+            const remaining = Math.round((calc.target - calc.currentBalance) * 100) / 100;
+            if (remaining <= 0) { auto.enabled = false; break; }
+            const deposit = Math.min(amount, remaining);
+            // Sin dinero suficiente en la cuenta: no se abona nada.
+            if (Math.round((Number(acc.balance) || 0) * 100) / 100 < deposit) {
+              blocked.push({ goal: g.name, account: acc.name, amount: deposit });
+              break;
+            }
+            acc.balance = Math.round(((Number(acc.balance) || 0) - deposit) * 100) / 100;
+            g.earnedBase = Math.round(calc.earnedToDate * 100) / 100;
+            g.saved = Math.round((calc.currentBalance + deposit) * 100) / 100;
+            g.createdDate = TODAY_STR;
+            auto.lastDate = auto.nextDate;
+            auto.nextDate = finoraAdvanceGoalAutoDate(auto.nextDate, auto.frequency, auto.anchorDay);
+            done++; total = Math.round((total + deposit) * 100) / 100;
+            if (deposit >= remaining) { auto.enabled = false; break; }
+          }
+        }
+      } finally { finoraGoalAutoRunning = false; }
+      if (done > 0) {
+        saveState();
+        showToast(done === 1
+          ? `Abono automático de ${formatCurrency(total)} a tu meta`
+          : `${done} abonos automáticos por ${formatCurrency(total)} a tus metas`, 'success');
+      }
+      if (blocked.length) {
+        const b = blocked[0];
+        showToast(`Abono automático de ${b.goal} pendiente: ${b.account} no alcanza para ${formatCurrency(b.amount)}`, 'error');
+      }
+      return { done, blocked };
     }
 
     function calculateAccumulatedUntil(targetYear, targetMonth) {
@@ -5969,6 +6056,15 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
                   </div>
                 ` : ''}
 
+                ${g.autoDeposit?.enabled ? `
+                  <div class="flex items-center justify-between text-[10px] px-1">
+                    <span class="text-zinc-400 flex items-center gap-1">
+                      <i data-lucide="repeat" class="w-3 h-3 text-emeraldAccent"></i>
+                      Abono automático: <b class="text-zinc-200">${formatCurrency(g.autoDeposit.amount)}</b> ${finoraGoalAutoFreqLabel(g.autoDeposit.frequency).split(' (')[0].toLowerCase()} desde ${escapeHTML(appState.debitAccounts.find(a => a.id === g.autoDeposit.accountId)?.name || 'cuenta')}
+                    </span>
+                    <span class="font-bold text-emeraldAccent shrink-0">Próximo: ${g.autoDeposit.nextDate ? formatHumanDate(g.autoDeposit.nextDate) : '—'}</span>
+                  </div>
+                ` : ''}
                 ${calc.hasTargetDate ? `
                   <div class="flex items-center justify-between text-[10px] px-1">
                     <span class="text-zinc-400 flex items-center gap-1">
@@ -7739,7 +7835,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
             </span>
             <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 shrink-0"></i>
           </button>
-          <div id="dp-popover-${id}" class="hidden mt-2 rounded-2xl glass-card border border-white/15 p-3 space-y-2.5 shadow-2xl"></div>
+          <div id="dp-popover-${id}" class="finora-dp-popover hidden rounded-2xl glass-card border border-white/15 p-3 space-y-2.5 shadow-2xl"></div>
         </div>
       `;
     }
@@ -7764,6 +7860,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       customDatePickerViewMonth = parsed.getMonth();
       renderCustomDatePickerGrid();
       pop.classList.remove('hidden');
+      requestAnimationFrame(() => pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     }
 
     function shiftCustomDatePickerMonth(delta) {
@@ -7878,7 +7975,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
         const isFuture = isBirthday && dStr > TODAY_STR;
         gridHtml += `
           <button type="button" ${isFuture ? 'disabled' : ''} onclick="selectCustomDatePickerDay('${dStr}')"
-            class="h-8 rounded-lg text-[11px] font-bold transition ${isFuture ? 'text-zinc-700 cursor-not-allowed' : isSelected ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/30 ring-2 ring-cyan-300/50' : isToday ? 'border border-electricBlue/60 text-electricBlue' : 'text-zinc-300 hover:bg-white/10'}">
+            class="h-9 rounded-lg text-[11px] font-bold transition ${isFuture ? 'text-zinc-700 cursor-not-allowed' : isSelected ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/30 ring-2 ring-cyan-300/50' : isToday ? 'border border-electricBlue/60 text-electricBlue' : 'text-zinc-300 hover:bg-white/10'}">
             ${d}
           </button>
         `;
@@ -7895,7 +7992,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
         : '';
       pop.innerHTML = `
         <div class="flex items-center justify-between gap-2">
-          <button type="button" onclick="shiftCustomDatePickerMonth(-1)" class="p-1.5 rounded-lg bg-white/5 text-zinc-300 hover:text-white">
+          <button type="button" onclick="shiftCustomDatePickerMonth(-1)" aria-label="Mes anterior" class="p-2.5 rounded-lg bg-white/5 text-zinc-300 hover:text-white">
             <i data-lucide="chevron-left" class="w-4 h-4"></i>
           </button>
           ${isBirthday ? `
@@ -7903,7 +8000,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
               <button type="button" onclick="setCustomDatePickerMode('months')" class="px-3 py-1.5 rounded-xl bg-electricBlue/15 border border-electricBlue/40 text-xs font-extrabold capitalize text-white">${MONTH_NAMES_FULL[customDatePickerViewMonth]}</button>
               <button type="button" onclick="setCustomDatePickerMode('years')" class="px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-400/40 text-xs font-extrabold text-white">${customDatePickerViewYear}</button>
             </div>` : `<span class="text-xs font-extrabold text-white">${MONTH_NAMES_FULL[customDatePickerViewMonth]} ${customDatePickerViewYear}</span>`}
-          <button type="button" onclick="shiftCustomDatePickerMonth(1)" class="p-1.5 rounded-lg bg-white/5 text-zinc-300 hover:text-white">
+          <button type="button" onclick="shiftCustomDatePickerMonth(1)" aria-label="Mes siguiente" class="p-2.5 rounded-lg bg-white/5 text-zinc-300 hover:text-white">
             <i data-lucide="chevron-right" class="w-4 h-4"></i>
           </button>
         </div>
@@ -9486,6 +9583,15 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       const box = document.getElementById('picker-live-preview');
       if (!box) return;
       box.innerHTML = renderBadgeVisual({
+        autoDeposit: autoEnabled ? {
+          enabled: true,
+          amount: autoAmount,
+          frequency: autoFrequency,
+          accountId: autoAccountId,
+          anchorDay: parseLocalDate(existing?.autoDeposit?.nextDate || TODAY_STR).getDate(),
+          nextDate: existing?.autoDeposit?.enabled && existing.autoDeposit.nextDate ? existing.autoDeposit.nextDate : TODAY_STR,
+          lastDate: existing?.autoDeposit?.lastDate || ''
+        } : { enabled: false, amount: autoAmount, frequency: autoFrequency, accountId: autoAccountId, nextDate: '', lastDate: existing?.autoDeposit?.lastDate || '' },
         color: pickerState.color,
         icon: pickerState.icon,
         customEmoji: pickerState.mode === 'emoji' ? pickerState.emoji : '',
@@ -9870,6 +9976,9 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
     function openGoalModal(editId = null) {
       const g = editId ? appState.goals.find(item => item.id === editId) : null;
       const defaultTargetDate = g?.targetDate || `${todayObj.getFullYear() + 1}-${String(todayObj.getMonth() + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
+      const auto = g?.autoDeposit || {};
+      const autoAccountOpts = appState.debitAccounts.map(a => ({ value: a.id, label: `${a.name} (${formatCurrency(a.balance)})` }));
+      const autoDefaultAcc = autoAccountOpts.some(o => o.value === auto.accountId) ? auto.accountId : (autoAccountOpts[0]?.value || '');
       openModal(`
         <div class="flex items-center justify-between mb-4">
           <h3 class="text-base font-extrabold text-white">${g ? 'Editar Meta de Ahorro' : 'Nueva Meta de Ahorro'}</h3>
@@ -9906,6 +10015,30 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
 
           <div id="goal-compound-preview" class="glass-pill rounded-2xl p-2.5 text-[11px] text-zinc-300 space-y-1"></div>
 
+          <div class="glass-pill rounded-2xl p-3 space-y-2.5">
+            <label class="flex items-center justify-between gap-2 cursor-pointer">
+              <span class="text-xs font-extrabold text-white">Abono automático</span>
+              <input type="checkbox" id="goal-auto-enabled" ${auto.enabled ? 'checked' : ''} onchange="toggleGoalAutoDepositFields()" class="w-5 h-5 shrink-0 accent-emerald-500" />
+            </label>
+            <div id="goal-auto-fields" class="${auto.enabled ? '' : 'hidden'} space-y-2.5">
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Monto del abono</label>
+                  <input type="number" id="goal-auto-amount" step="0.01" min="0.01" value="${auto.amount || ''}" placeholder="Ej. 500" class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs font-bold" />
+                </div>
+                <div>
+                  <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Frecuencia</label>
+                  ${renderCustomDropdown('goal-auto-frequency', FINORA_GOAL_AUTO_FREQS, auto.frequency || 'weekly')}
+                </div>
+              </div>
+              <div>
+                <label class="text-[11px] text-zinc-400 font-semibold block mb-1">Descontar de cuenta</label>
+                ${renderCustomDropdown('goal-auto-account', autoAccountOpts, autoDefaultAcc)}
+              </div>
+              <p class="text-[10px] text-zinc-400 leading-relaxed">${auto.enabled && auto.nextDate ? `Próximo abono: <b class="text-zinc-200">${formatHumanDate(auto.nextDate)}</b>. ` : 'El primer abono se hace al guardar. '}Si la cuenta no tiene dinero suficiente, no se abona nada y queda pendiente.</p>
+            </div>
+          </div>
+
           ${renderAppearanceAndColorPicker(g)}
           <div class="flex items-center gap-2 pt-2">
             ${g ? `<button type="button" onclick="deleteGoal('${g.id}')" class="px-4 py-2.5 rounded-xl bg-coralAccent/20 text-coralAccent text-xs font-bold">Eliminar</button>` : ''}
@@ -9914,6 +10047,11 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
         </form>
       `);
       updateGoalModalPreview();
+    }
+
+    function toggleGoalAutoDepositFields() {
+      const on = document.getElementById('goal-auto-enabled')?.checked;
+      document.getElementById('goal-auto-fields')?.classList.toggle('hidden', !on);
     }
 
     function updateGoalModalPreview() {
@@ -9959,6 +10097,12 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       const annualYield = Math.min(100, Math.max(0, parseFloat(document.getElementById('goal-yield')?.value) || 0));
       const targetDate = document.getElementById('goal-target-date')?.value || '';
       if (!name || target <= 0) return;
+      const autoEnabled = Boolean(document.getElementById('goal-auto-enabled')?.checked);
+      const autoAmount = Math.round((parseFloat(document.getElementById('goal-auto-amount')?.value) || 0) * 100) / 100;
+      const autoFrequency = document.getElementById('goal-auto-frequency')?.value || 'weekly';
+      const autoAccountId = document.getElementById('goal-auto-account')?.value || '';
+      if (autoEnabled && !(autoAmount > 0)) return showToast('Pon el monto del abono automático', 'error');
+      if (autoEnabled && !appState.debitAccounts.some(a => a.id === autoAccountId)) return showToast('Elige la cuenta del abono automático', 'error');
 
       const existing = editId ? appState.goals.find(g => g.id === editId) : null;
 
@@ -9985,8 +10129,9 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       }
       saveState();
       closeModal();
+      const autoResult = finoraProcessGoalAutoDeposits();
       renderAll();
-      showToast('Meta guardada con interés compuesto diario', 'success');
+      if (!autoResult.done && !autoResult.blocked.length) showToast('Meta guardada', 'success');
     }
 
     function deleteGoal(id) {
@@ -13287,6 +13432,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       openGoalModal,
       updateGoalModalPreview,
       saveGoal,
+      toggleGoalAutoDepositFields,
       deleteGoal,
       openDepositGoalModal,
       depositToGoal,
@@ -13392,6 +13538,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
     finoraApplyUiZoom(finoraUiZoom());
     initPWASupport();
     applyTheme();
+    finoraProcessGoalAutoDeposits();
     renderAll();
     finoraMaybeDailySnapshot();
     if (finoraStoredConflict()) {
