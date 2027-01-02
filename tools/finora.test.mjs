@@ -96,7 +96,7 @@ const FUNCTIONS = [
   'finoraValidSplits', 'finoraSplitAccountName', 'finoraTxAccountLabel',
   'finoraNormText', 'finoraAccountKind', 'finoraIsValesAccount',
   'finoraDateStrOf', 'finoraOccurrencesBetween', 'finoraIsCardPaymentOcc',
-  'finoraMoneyBreakdown', 'finoraNextMainIncome', 'finoraMeAlcanza', 'finoraExpenseForTotals', 'finoraCardPaymentInfo', 'calculateGoalDailyCompounding', 'getMonthOccurrences',
+  'finoraMoneyBreakdown', 'finoraNextMainIncome', 'finoraMeAlcanza', 'finoraExpenseForTotals', 'finoraCardPaymentInfo', 'calculateGoalDailyCompounding', 'finoraGoalAutoFreqLabel', 'finoraDateToStr', 'finoraAdvanceGoalAutoDate', 'finoraProcessGoalAutoDeposits', 'getMonthOccurrences',
   'finoraAffordExpenseAmount', 'applyConfirmedFinancialDelta',
   'normalizeCategoryBudgets', 'finoraCategoryBudget', 'finoraCategorySpent',
   'finoraBudgetStatus', 'finoraFiltersActive', 'finoraTxMatchesFilters',
@@ -140,7 +140,7 @@ function makeWorld() {
     modalTxType: 'expense', modalTxConfirmed: true, modalTxSplitEnabled: false, modalTxMsiEnabled: false,
     finoraTxFilters: { account: '', category: '', min: '', max: '', month: '' },
     finoraFiltersOpen: false, finoraOpenWeeks: null, finoraOpenWeeksTouched: new Set(),
-    finoraAccountMovementsExpanded: false, finoraMsiSectionExpanded: false, finoraAccountMovementsSectionExpanded: false,
+    finoraAccountMovementsExpanded: false, finoraGoalAutoRunning: false, finoraMsiSectionExpanded: false, finoraAccountMovementsSectionExpanded: false,
     openDayDetailModal: () => {}, finoraConsumePendingBankSuggestion: () => {}, finoraModalKind: '',
     WEEKDAYS_FULL: ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],
     ORDINAL_LABELS: { '1': '1er' },
@@ -194,7 +194,7 @@ function makeWorld() {
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_CURRENCIES') + '\n' + extractConst('FINORA_GEMINI_MODELS') + '\n' + extractConst('FINORA_TUTORIALS') +
+  const code = FUNCTIONS.map(extractFunction).join('\n') + '\n' + extractConst('FINORA_CURRENCIES') + '\n' + extractConst('FINORA_GEMINI_MODELS') + '\n' + extractConst('FINORA_TUTORIALS') + '\n' + extractConst('FINORA_GOAL_AUTO_FREQS') +
     '\n;globalThis.__api = { ' + FUNCTIONS.join(', ') + ', FINORA_TUTORIALS };';
   vm.runInContext(code, sandbox);
   return { ...sandbox.__api, sandbox, appState: sandbox.appState, fields, toasts };
@@ -2723,7 +2723,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
   assert.match(html, /FENORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2736,7 +2736,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
 });
 
 
@@ -2767,7 +2767,7 @@ test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', ()
   const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
   assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
   assert.doesNotMatch(html, /finora-yield-card glass-card/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
 });
 
 test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categorías y Metas', () => {
@@ -2790,7 +2790,7 @@ test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categor�
   assert.match(html, /finoraCountUpHtml\('goalBalance-' \+ g\.id, calc\.currentBalance\)/);
   assert.match(html, /finoraCountUpHtml\('goalPct-' \+ g\.id, calc\.pct, '', 'pct'\)/);
   assert.match(html, /delete finoraCountUpPrev\[k\]/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
 });
 
 
@@ -2801,7 +2801,7 @@ test('FINORA 2.3.5: sin diálogos nativos, confirmación propia FINORA', () => {
   assert.match(html, /confirmText: 'Sí, guardar', cancelText: 'No, cancelar', danger: true/);
   assert.match(html, /async function saveTransactionForm/);
   assert.match(html, /whitespace-pre-line/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
 });
 
 test('FINORA 2.3.5: duplicado solo mismo día', () => {
@@ -2842,7 +2842,7 @@ test('FINORA 2.4.0: diseños temáticos por fecha y cumpleaños opcional', () =>
   assert.match(html, /Diseños temáticos/);
   assert.match(html, /previewFinoraSeasonTheme/);
   assert.match(html, /finoraSeasonBurst\(event\.clientX/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
 });
 
 test('FINORA 2.4.3: splash estética FINORA con dibujos y gorro en el logo', () => {
@@ -2885,7 +2885,7 @@ test('FINORA 2.4.6: lector avisa correos bancarios y pide permiso si falta', () 
   assert.match(html, /correos bancarios/);
   assert.match(html, /Falta el permiso de notificaciones de FENORA/);
   assert.match(html, /requestFinoraNotificationPermission/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
 });
 
 // --- Actualizaciones (2.4.7): comparador, manifiesto y decisión ---
@@ -2952,7 +2952,7 @@ test('actualizaciones: decisión web vs app Android', () => {
 });
 
 test('FINORA 2.4.8: sistema de actualización en Ajustes, banner y tutorial', () => {
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
   assert.match(html, /const FINORA_APK_VERSION_CODE = 39;/);
   assert.match(html, /version\.json/);
   assert.match(html, /Buscar actualización/);
@@ -2990,7 +2990,7 @@ test('actualizaciones: partes base64 alineadas decodifican por separado como And
 test('actualizaciones: apkParts con nombre único de la versión (anti-caché mezclada)', () => {
   const manifest = JSON.parse(readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
   assert.equal(manifest.apkParts.length, 3);
-  for (const url of manifest.apkParts) assert.ok(url.includes('FENORA-IA-' + manifest.version + '.apk.b64.'), url);
+  for (const url of manifest.apkParts) { assert.ok(url.includes('FENORA-IA-' + manifest.version), url); assert.match(url, /\.apk\.b64\.[123]$/); }
 });
 
 
@@ -3023,7 +3023,7 @@ test('FINORA 2.4.8 regresión: Perfil incluye Fecha de cumpleaños y Ajustes no 
 
 
 test('FINORA 2.5.2: el APK descargado se borra solo después de actualizar', () => {
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
   assert.match(html, /const FINORA_APK_VERSION_CODE = 39;/);
   assert.match(html, /setPendingUpdateVersionCode\?\.\(m\.apkVersionCode \|\| 0\)/);
   // Limpieza nativa en ambas rutas (Capacitor y manual), solo el APK de updates
@@ -3170,25 +3170,25 @@ test('FINORA 2.5.8 lector: devolución no es gasto y se empareja', () => {
   }
   const html2 = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html2, /neto cero, no se registró nada/);
-  assert.match(html2, /FINORA_VERSION = '2\.5\.11'/);
+  assert.match(html2, /FINORA_VERSION = '2\.5\.12'/);
 });
 
 test('FENORA 2.5.10: nombre visible nuevo sin cambiar claves ni package', () => {
   assert.match(html, /<title>FENORA IA/);
   assert.match(html, /FENORA IA · Versión \$\{FINORA_VERSION\}/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
   assert.match(html, /soporte\.finora\.ia@gmail\.com/);
   assert.equal((html.match(/(?<![A-Z0-9_-])FINORA(?![A-Z0-9_-])/g) || []).length, 1, 'solo queda FINORA IA como nombre por defecto heredado');
 });
 
 test('FENORA 2.5.10: canal de actualización tras renombre del repo', () => {
-  assert.match(html, /const FINORA_VERSION = '2\.5\.11';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
   assert.match(html, /FINORA_UPDATE_MANIFEST_URL = 'https:\/\/guillermo2gamer\.github\.io\/FENORA_IA-G2G\/version\.json'/);
   assert.match(html, /FINORA_UPDATE_APK_PREFIX = 'https:\/\/guillermo2gamer\.github\.io\/FENORA_IA-G2G\/'/);
   assert.ok(!html.includes('guillermo2gamer.github.io/Finanzas-G2G'));
   const manifest = JSON.parse(readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.version, '2.5.11');
-  assert.equal(manifest.apkVersionCode, 40);
+  assert.equal(manifest.version, '2.5.12');
+  assert.equal(manifest.apkVersionCode, 41);
   for (const url of manifest.apkParts) assert.ok(url.startsWith('https://guillermo2gamer.github.io/FENORA_IA-G2G/'), url);
 });
 
@@ -3216,4 +3216,64 @@ test('FENORA 2.5.11: duplicado solo dentro de 3 horas, similar sí, sin hora no'
   assert.equal(w.finoraDuplicateGroups(2026, 11).length, 0, 'después de 3h no');
   delete w.appState.transactions[0].createdAt; delete w.appState.transactions[1].createdAt;
   assert.equal(w.finoraDuplicateGroups(2026, 11).length, 0, 'sin hora confiable no');
+});
+
+
+test('FENORA 2.5.12: calendario de meta flotante ancho completo', () => {
+  assert.match(html, /\.finora-dp-popover\{position:absolute/);
+  assert.match(html, /width:min\(340px,calc\(100vw - 40px\)\)/);
+  assert.match(html, /class="finora-dp-popover hidden/);
+});
+
+test('FENORA 2.5.12: abono automático descuenta de la cuenta y suma a la meta sin duplicar', () => {
+  const w = makeWorld();
+  w.appState.goals = [{ id: 'g1', name: 'Playa', target: 18000, saved: 0, annualYield: 0, createdDate: '2026-12-22',
+    autoDeposit: { enabled: true, amount: 500, frequency: 'weekly', accountId: 'mp', anchorDay: 22, nextDate: '2026-12-22', lastDate: '' } }];
+  const r = w.finoraProcessGoalAutoDeposits();
+  assert.equal(r.done, 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 500);
+  assert.equal(w.appState.goals[0].saved, 500);
+  assert.equal(w.appState.goals[0].autoDeposit.nextDate, '2026-12-29');
+  assert.equal(w.finoraProcessGoalAutoDeposits().done, 0, 'segunda corrida no duplica');
+  assert.equal(w.appState.goals[0].saved, 500);
+});
+
+test('FENORA 2.5.12: abono automático sin dinero suficiente no abona nada', () => {
+  const w = makeWorld();
+  w.appState.debitAccounts[0].balance = 300;
+  w.appState.goals = [{ id: 'g1', name: 'Playa', target: 18000, saved: 0, annualYield: 0, createdDate: '2026-12-22',
+    autoDeposit: { enabled: true, amount: 500, frequency: 'weekly', accountId: 'mp', anchorDay: 22, nextDate: '2026-12-22', lastDate: '' } }];
+  const r = w.finoraProcessGoalAutoDeposits();
+  assert.equal(r.done, 0);
+  assert.equal(r.blocked.length, 1);
+  assert.equal(w.appState.debitAccounts[0].balance, 300, 'cuenta intacta');
+  assert.equal(w.appState.goals[0].saved, 0, 'meta intacta, ni parcial');
+  assert.equal(w.appState.goals[0].autoDeposit.nextDate, '2026-12-22', 'queda pendiente');
+});
+
+test('FENORA 2.5.12: abono automático no se pasa del objetivo y se apaga al llegar', () => {
+  const w = makeWorld();
+  w.appState.goals = [{ id: 'g1', name: 'Playa', target: 1200, saved: 1000, annualYield: 0, createdDate: '2026-12-22',
+    autoDeposit: { enabled: true, amount: 500, frequency: 'daily', accountId: 'mp', anchorDay: 22, nextDate: '2026-12-22', lastDate: '' } }];
+  w.finoraProcessGoalAutoDeposits();
+  assert.equal(w.appState.goals[0].saved, 1200);
+  assert.equal(w.appState.debitAccounts[0].balance, 800);
+  assert.equal(w.appState.goals[0].autoDeposit.enabled, false);
+});
+
+test('FENORA 2.5.12: frecuencias del abono automático avanzan bien', () => {
+  const w = makeWorld();
+  assert.equal(w.finoraAdvanceGoalAutoDate('2026-12-22', 'daily', 22), '2026-12-23');
+  assert.equal(w.finoraAdvanceGoalAutoDate('2026-12-22', 'weekly', 22), '2026-12-29');
+  assert.equal(w.finoraAdvanceGoalAutoDate('2026-12-22', 'biweekly', 22), '2027-01-05');
+  assert.equal(w.finoraAdvanceGoalAutoDate('2027-01-31', 'monthly', 31), '2027-02-28');
+  assert.equal(w.finoraAdvanceGoalAutoDate('2027-02-28', 'monthly', 31), '2027-03-31');
+});
+
+
+test('categorias: separadas por ingreso/gasto segun seleccionado y lista visible', () => {
+  assert.match(html, /dd-wrap-tx-category/);
+  assert.match(html, /typeCats = appState\.categories\.filter\(c => c\.type === type\)/);
+  assert.match(html, /activeCategoryTypeTab = type;/);
+  assert.match(html, /\.finora-dd-menu \{[^}]*overflow-y:auto/);
 });

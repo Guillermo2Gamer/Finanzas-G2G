@@ -67,17 +67,17 @@ async function downloadApk(){
   const btn=$('download'); btn.disabled=true; $('status').className='';
   try{
     const parts=manifest.apkParts?.length?manifest.apkParts:[manifest.apkUrl];
-    const chunks=[]; let total=0;
+    const texts=[];
     for(let i=0;i<parts.length;i++){
       setProgress(5+((i)/parts.length)*70,`Descargando parte ${i+1} de ${parts.length}…`);
       const res=await fetch(parts[i],{cache:'no-store'});
       if(!res.ok)throw new Error('Falló la parte '+(i+1));
-      const bytes=b64ToBytes(await res.text());
-      chunks.push(bytes); total+=bytes.length;
+      texts.push(await res.text());
       setProgress(5+((i+1)/parts.length)*70,`Parte ${i+1} de ${parts.length} lista…`);
     }
-    const apk=new Uint8Array(total); let offset=0;
-    for(const chunk of chunks){apk.set(chunk,offset);offset+=chunk.length}
+    // Un solo flujo base64 continuo: decodificar por parte pierde el
+    // sobrante de cada frontera si el largo no es multiplo de 4.
+    const apk=b64ToBytes(texts.join(''));
     if(apk[0]!==0x50||apk[1]!==0x4b)throw new Error('El archivo reconstruido no parece un APK');
     setProgress(82,'Verificando SHA-256…');
     const hash=await sha256Hex(apk);

@@ -246,7 +246,7 @@
     /* Fondo personalizado: misma opacidad en claro y oscuro (la fija el Bloom);
        la legibilidad la dan las tarjetas claras más sólidas y la sombra del encabezado */
     html.light-theme #app-header { text-shadow: 0 1px 8px rgba(255,255,255,0.85), 0 0 2px rgba(255,255,255,0.9); }
-    .finora-dd-menu { background: #10131C; }
+    .finora-dd-menu { background: #10131C; position:absolute; left:0; right:0; top:100%; margin-top:6px; max-height:min(46dvh,280px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; z-index:90; }
     html.light-theme .finora-dd-menu { background: #FFFFFF; border-color: rgba(15,23,42,0.15) !important; box-shadow: 0 18px 44px rgba(15,23,42,0.22) !important; }
     html.light-theme .finora-afford-ok { color: #047857 !important; }
     html.light-theme .finora-afford-warn { color: #B45309 !important; }
@@ -4740,7 +4740,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       if(!Number.isFinite(parsed.amount)||parsed.amount<=0)return showToast('No encontré el monto. Ejemplo: gasté 200 comida','error');
       const accountOptions=[...appState.debitAccounts.map(a=>`<option value="debit:${a.id}" ${parsed.accountType==='debit'&&parsed.accountId===a.id?'selected':''}>Débito • ${escapeHTML(a.name)}</option>`),
         ...appState.creditCards.map(c=>`<option value="credit:${c.id}" ${parsed.accountType==='credit'&&parsed.accountId===c.id?'selected':''}>TDC • ${escapeHTML(c.name)}</option>`)].join('');
-      const catOptions=appState.categories.map(c=>`<option value="${c.id}" ${parsed.categoryId===c.id?'selected':''}>${escapeHTML(c.name)} (${c.type==='income'?'Ingreso':'Gasto'})</option>`).join('');
+      const catOptions=appState.categories.filter(c=>c.type===parsed.type).map(c=>`<option value="${c.id}" ${parsed.categoryId===c.id?'selected':''}>${escapeHTML(c.name)} (${c.type==='income'?'Ingreso':'Gasto'})</option>`).join('');
       openModal(`<div class="flex items-center justify-between mb-3"><h3 class="text-base font-extrabold text-white">Vista previa</h3>
         <button type="button" onclick="openFinoraQuickRegister()" aria-label="Volver" class="p-2.5 rounded-xl bg-white/5 text-zinc-400"><i data-lucide="arrow-left" class="w-4 h-4"></i></button></div>
         <p class="text-[11px] text-zinc-400 mb-3">Todavía no se guardó nada. Revisa y corrige lo que quieras.</p>
@@ -5203,7 +5203,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
         ...appState.debitAccounts.map(a => ({ value: `debit:${a.id}`, label: a.name })),
         ...appState.creditCards.map(c => ({ value: `credit:${c.id}`, label: c.name }))];
       const catOpts = [{ value: '', label: 'Todas las categorías' },
-        ...appState.categories.map(c => ({ value: c.id, label: c.name }))];
+        ...appState.categories.map(c => ({ value: c.id, label: `${c.name} (${c.type === 'income' ? 'Ingreso' : 'Gasto'})` }))];
       const monthValues = new Set(['']);
       if (f.month) monthValues.add(f.month);
       const base = new Date(appState.selectedYear, appState.selectedMonth, 1);
@@ -5973,8 +5973,8 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       return `
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1 p-1 rounded-2xl glass-card">
-            <button type="button" onclick="setCategoryTypeTab('expense')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${activeCategoryTypeTab === 'expense' ? 'bg-coralAccent text-white' : 'text-zinc-400'}">Gastos</button>
-            <button type="button" onclick="setCategoryTypeTab('income')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${activeCategoryTypeTab === 'income' ? 'bg-emeraldAccent text-obsidian' : 'text-zinc-400'}">Ingresos</button>
+            <button type="button" onclick="setCategoryTypeTab('expense')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${activeCategoryTypeTab === 'expense' ? 'bg-coralAccent text-white' : 'text-zinc-400'}">Gastos (${appState.categories.filter(c => c.type === 'expense').length})</button>
+            <button type="button" onclick="setCategoryTypeTab('income')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${activeCategoryTypeTab === 'income' ? 'bg-emeraldAccent text-obsidian' : 'text-zinc-400'}">Ingresos (${appState.categories.filter(c => c.type === 'income').length})</button>
           </div>
           <button type="button" onclick="openCategoryModal()" class="px-3.5 py-2 rounded-2xl bg-electricBlue text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-electricBlue/25">
             <i data-lucide="plus" class="w-4 h-4"></i> Nueva
@@ -8513,12 +8513,17 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       if (expBtn) expBtn.className = `py-2 rounded-xl text-xs font-bold transition ${type === 'expense' ? 'bg-coralAccent text-white' : 'text-zinc-400'}`;
       if (incBtn) incBtn.className = `py-2 rounded-xl text-xs font-bold transition ${type === 'income' ? 'bg-emeraldAccent text-obsidian' : 'text-zinc-400'}`;
 
-      const matchingCat = appState.categories.find(c => c.type === type);
-      if (matchingCat) {
-        const catInput = document.getElementById('tx-category');
-        const catLabel = document.getElementById('dd-label-tx-category');
-        if (catInput) catInput.value = matchingCat.id;
-        if (catLabel) catLabel.textContent = `${matchingCat.name} (${matchingCat.type === 'income' ? 'Ingreso' : 'Gasto'})`;
+      // Categorias separadas segun lo seleccionado: la lista se reconstruye
+      // solo con las del tipo elegido (antes quedaban las del tipo anterior).
+      const catWrap = document.getElementById('dd-wrap-tx-category');
+      if (catWrap) {
+        const prevCat = appState.categories.find(c => c.id === document.getElementById('tx-category')?.value && c.type === type);
+        const typeCats = appState.categories.filter(c => c.type === type);
+        const selCat = prevCat || typeCats[0];
+        catWrap.outerHTML = renderCustomDropdown('tx-category',
+          typeCats.map(c => ({ value: c.id, label: `${c.name} (${c.type === 'income' ? 'Ingreso' : 'Gasto'})` })),
+          selCat?.id || '');
+        if (window.lucide) lucide.createIcons();
       }
       if (type !== 'expense') { modalTxSplitEnabled = false; modalTxMsiEnabled = false; }
       document.getElementById('tx-ticket-wrap')?.classList.toggle('hidden', type !== 'expense');
@@ -9950,6 +9955,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       } else {
         appState.categories.push(payload);
       }
+      activeCategoryTypeTab = type;
       saveState();
       closeModal();
       renderAll();
