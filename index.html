@@ -407,6 +407,23 @@
       #main-content .finora-goals-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
       #main-content .finora-goals-list > * { margin-top: 0 !important; min-width: 0; }
     }
+
+    /* Android horizontal: aprovechar ancho, nav lateral y modal usable */
+    @media (orientation: landscape) and (max-height: 600px) and (pointer: coarse) {
+      body { padding-bottom: 1rem !important; }
+      #app-header, #main-content { width: min(1180px, calc(100% - 92px)); max-width: none; margin-left: 84px; margin-right: auto; padding-left: 18px; padding-right: 18px; }
+      #app-header { padding-top: 10px; }
+      #bottom-nav { top: 0; bottom: 0; right: auto; width: 76px; padding: 10px 8px; border-top: 0; border-right: 1px solid rgba(255,255,255,0.1); }
+      #bottom-nav > div { max-width: none; height: 100%; flex-direction: column; justify-content: flex-start; gap: 6px; overflow-y: auto; }
+      #bottom-nav .nav-btn { flex: 0 0 auto !important; width: 100%; min-height: 52px; flex-direction: column; gap: 3px; padding: 7px 2px !important; }
+      #bottom-nav .finora-nav-label { display: block !important; font-size: 9px; line-height: 1.1; text-align: center; }
+      #finora-fab { right: 20px; bottom: 20px; }
+      #modal-box { max-width: min(860px, calc(100vw - 32px)); max-height: calc(100dvh - 16px); padding: 18px; }
+      #main-content .finora-goals-list, #main-content .finora-weeks-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; align-items: start; }
+      #main-content .finora-goals-list > *, #main-content .finora-weeks-list > * { margin-top: 0 !important; min-width: 0; }
+      #main-content .finora-categories-grid { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+      .finora-dp-popover { max-height: calc(100dvh - 24px); }
+    }
     @media (min-width: 1500px) and (any-hover: hover) and (any-pointer: fine) {
       #main-content .finora-categories-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
@@ -3635,7 +3652,7 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
 
     // Dinero incrementando: al abrir FENORA y al cambiar de mes/valor, las
     // cifras principales cuentan desde el valor anterior (o desde 0).
-    const FINORA_VERSION = '2.5.12';
+    const FINORA_VERSION = '2.5.13';
     const FINORA_APK_VERSION_CODE = 39;
 
     // ===== Actualizaciones de FENORA =====
@@ -7888,14 +7905,17 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
       }
     }
     function setCustomDatePickerYear(year) {
-      customDatePickerViewYear = Math.max(1920, Math.min(todayObj.getFullYear(), Number(year) || todayObj.getFullYear()));
-      if (customDatePickerViewYear === todayObj.getFullYear() && customDatePickerViewMonth > todayObj.getMonth()) customDatePickerViewMonth = todayObj.getMonth();
+      const isBirthday = customDatePickerTargetId === 'prof-birthday';
+      const minYear = isBirthday ? 1920 : 2020;
+      const maxYear = isBirthday ? todayObj.getFullYear() : 2050;
+      customDatePickerViewYear = Math.max(minYear, Math.min(maxYear, Number(year) || todayObj.getFullYear()));
+      if (isBirthday && customDatePickerViewYear === todayObj.getFullYear() && customDatePickerViewMonth > todayObj.getMonth()) customDatePickerViewMonth = todayObj.getMonth();
       customDatePickerMode = 'months';
       renderCustomDatePickerGrid();
     }
     function setCustomDatePickerMonth(month) {
       customDatePickerViewMonth = Math.max(0, Math.min(11, Number(month) || 0));
-      if (customDatePickerViewYear === todayObj.getFullYear() && customDatePickerViewMonth > todayObj.getMonth()) customDatePickerViewMonth = todayObj.getMonth();
+      if (customDatePickerTargetId === 'prof-birthday' && customDatePickerViewYear === todayObj.getFullYear() && customDatePickerViewMonth > todayObj.getMonth()) customDatePickerViewMonth = todayObj.getMonth();
       customDatePickerMode = 'calendar';
       renderCustomDatePickerGrid();
     }
@@ -7981,26 +8001,26 @@ clover:`<g fill="#22C55E" stroke="#15803D" stroke-width="3"><circle cx="35" cy="
         `;
       }
 
-      const yearsHtml = isBirthday && customDatePickerMode === 'years'
-        ? `<div class="grid grid-cols-4 gap-1.5 max-h-56 overflow-y-auto pr-1">${Array.from({ length: todayObj.getFullYear() - 1919 }, (_, i) => todayObj.getFullYear() - i).map(y => `<button type="button" data-year="${y}" onclick="setCustomDatePickerYear(${y})" class="py-2 rounded-xl text-xs font-extrabold transition ${y === customDatePickerViewYear ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/40 ring-1 ring-cyan-300/60' : 'bg-white/5 text-zinc-300 hover:bg-white/10'}">${y}</button>`).join('')}</div>`
+      const pickerYears = isBirthday ? Array.from({ length: todayObj.getFullYear() - 1919 }, (_, i) => todayObj.getFullYear() - i) : Array.from({ length: 31 }, (_, i) => 2020 + i);
+      const yearsHtml = customDatePickerMode === 'years'
+        ? `<div class="grid grid-cols-4 gap-1.5 max-h-56 overflow-y-auto pr-1">${pickerYears.map(y => `<button type="button" data-year="${y}" onclick="setCustomDatePickerYear(${y})" class="py-2 rounded-xl text-xs font-extrabold transition ${y === customDatePickerViewYear ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/40 ring-1 ring-cyan-300/60' : 'bg-white/5 text-zinc-300 hover:bg-white/10'}">${y}</button>`).join('')}</div>`
         : '';
-      const monthsHtml = isBirthday && customDatePickerMode === 'months'
+      const monthsHtml = customDatePickerMode === 'months'
         ? `<div class="grid grid-cols-3 gap-1.5">${MONTH_NAMES_FULL.map((m, i) => {
-            const disabled = customDatePickerViewYear === todayObj.getFullYear() && i > todayObj.getMonth();
+            const disabled = isBirthday && customDatePickerViewYear === todayObj.getFullYear() && i > todayObj.getMonth();
             return `<button type="button" ${disabled ? 'disabled' : ''} onclick="setCustomDatePickerMonth(${i})" class="py-2.5 rounded-xl text-xs font-extrabold capitalize transition ${disabled ? 'text-zinc-700 cursor-not-allowed' : i === customDatePickerViewMonth ? 'bg-electricBlue text-white shadow-md shadow-electricBlue/40 ring-1 ring-cyan-300/60' : 'bg-white/5 text-zinc-300 hover:bg-white/10'}">${m}</button>`;
           }).join('')}</div>`
         : '';
       pop.innerHTML = `
         <div class="flex items-center justify-between gap-2">
-          <button type="button" onclick="shiftCustomDatePickerMonth(-1)" aria-label="Mes anterior" class="p-2.5 rounded-lg bg-white/5 text-zinc-300 hover:text-white">
+          <button type="button" onclick="shiftCustomDatePickerMonth(-1)" aria-label="Mes anterior" class="min-w-11 min-h-11 p-2.5 rounded-xl bg-white/10 text-white flex items-center justify-center" style="touch-action:manipulation">
             <i data-lucide="chevron-left" class="w-4 h-4"></i>
           </button>
-          ${isBirthday ? `
-            <div class="flex items-center gap-1.5">
-              <button type="button" onclick="setCustomDatePickerMode('months')" class="px-3 py-1.5 rounded-xl bg-electricBlue/15 border border-electricBlue/40 text-xs font-extrabold capitalize text-white">${MONTH_NAMES_FULL[customDatePickerViewMonth]}</button>
-              <button type="button" onclick="setCustomDatePickerMode('years')" class="px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-400/40 text-xs font-extrabold text-white">${customDatePickerViewYear}</button>
-            </div>` : `<span class="text-xs font-extrabold text-white">${MONTH_NAMES_FULL[customDatePickerViewMonth]} ${customDatePickerViewYear}</span>`}
-          <button type="button" onclick="shiftCustomDatePickerMonth(1)" aria-label="Mes siguiente" class="p-2.5 rounded-lg bg-white/5 text-zinc-300 hover:text-white">
+          <div class="flex items-center gap-1.5">
+              <button type="button" onclick="setCustomDatePickerMode('months')" aria-label="Elegir mes" class="px-3 py-2 rounded-xl bg-electricBlue/15 border border-electricBlue/40 text-xs font-extrabold capitalize text-white" style="touch-action:manipulation">${MONTH_NAMES_FULL[customDatePickerViewMonth]}</button>
+              <button type="button" onclick="setCustomDatePickerMode('years')" aria-label="Elegir año" class="px-3 py-2 rounded-xl bg-violet-500/15 border border-violet-400/40 text-xs font-extrabold text-white" style="touch-action:manipulation">${customDatePickerViewYear}</button>
+            </div>
+          <button type="button" onclick="shiftCustomDatePickerMonth(1)" aria-label="Mes siguiente" class="min-w-11 min-h-11 p-2.5 rounded-xl bg-white/10 text-white flex items-center justify-center" style="touch-action:manipulation">
             <i data-lucide="chevron-right" class="w-4 h-4"></i>
           </button>
         </div>

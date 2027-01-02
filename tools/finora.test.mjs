@@ -2723,7 +2723,7 @@ test('FINORA 2.1: logo completo sin fondo, dona barrido y versión en Ajustes', 
   assert.match(html, /@keyframes finoraLegendIn/);
   assert.match(html, /@keyframes finoraBarGrow/);
   // Versión hasta abajo en Configuración/Ajustes.
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
   assert.match(html, /FENORA IA · Versión \$\{FINORA_VERSION\}/);
 });
 
@@ -2736,7 +2736,7 @@ test('Cuentas desplegables: débito comprimida por defecto, TDC abierta', () => 
   assert.match(html, /\$\{finoraDebitSectionExpanded \? appState\.debitAccounts\.map/);
   assert.match(html, /\$\{!finoraCreditSectionExpanded \? '' : appState\.creditCards\.length === 0/);
   assert.match(html, /toggleFinoraDebitSection,\n      toggleFinoraCreditSection,/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
 });
 
 
@@ -2767,7 +2767,7 @@ test('FINORA 2.3.1: moneda desplegable y rendimientos integrados en Cuentas', ()
   const msiAt = html.indexOf('${finoraMsiPurchasesHtml()}', overview);
   assert.ok(overview > -1 && yieldAt > overview && yieldAt < msiAt);
   assert.doesNotMatch(html, /finora-yield-card glass-card/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
 });
 
 test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categorías y Metas', () => {
@@ -2790,7 +2790,7 @@ test('FINORA 2.3.3: barras se llenan y números incrementan en Resumen, Categor�
   assert.match(html, /finoraCountUpHtml\('goalBalance-' \+ g\.id, calc\.currentBalance\)/);
   assert.match(html, /finoraCountUpHtml\('goalPct-' \+ g\.id, calc\.pct, '', 'pct'\)/);
   assert.match(html, /delete finoraCountUpPrev\[k\]/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
 });
 
 
@@ -2801,7 +2801,7 @@ test('FINORA 2.3.5: sin diálogos nativos, confirmación propia FINORA', () => {
   assert.match(html, /confirmText: 'Sí, guardar', cancelText: 'No, cancelar', danger: true/);
   assert.match(html, /async function saveTransactionForm/);
   assert.match(html, /whitespace-pre-line/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
 });
 
 test('FINORA 2.3.5: duplicado solo mismo día', () => {
@@ -2842,7 +2842,7 @@ test('FINORA 2.4.0: diseños temáticos por fecha y cumpleaños opcional', () =>
   assert.match(html, /Diseños temáticos/);
   assert.match(html, /previewFinoraSeasonTheme/);
   assert.match(html, /finoraSeasonBurst\(event\.clientX/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
 });
 
 test('FINORA 2.4.3: splash estética FINORA con dibujos y gorro en el logo', () => {
@@ -2885,7 +2885,7 @@ test('FINORA 2.4.6: lector avisa correos bancarios y pide permiso si falta', () 
   assert.match(html, /correos bancarios/);
   assert.match(html, /Falta el permiso de notificaciones de FENORA/);
   assert.match(html, /requestFinoraNotificationPermission/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
 });
 
 // --- Actualizaciones (2.4.7): comparador, manifiesto y decisión ---
@@ -2952,7 +2952,7 @@ test('actualizaciones: decisión web vs app Android', () => {
 });
 
 test('FINORA 2.4.8: sistema de actualización en Ajustes, banner y tutorial', () => {
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
   assert.match(html, /const FINORA_APK_VERSION_CODE = 39;/);
   assert.match(html, /version\.json/);
   assert.match(html, /Buscar actualización/);
@@ -3023,7 +3023,7 @@ test('FINORA 2.4.8 regresión: Perfil incluye Fecha de cumpleaños y Ajustes no 
 
 
 test('FINORA 2.5.2: el APK descargado se borra solo después de actualizar', () => {
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
   assert.match(html, /const FINORA_APK_VERSION_CODE = 39;/);
   assert.match(html, /setPendingUpdateVersionCode\?\.\(m\.apkVersionCode \|\| 0\)/);
   // Limpieza nativa en ambas rutas (Capacitor y manual), solo el APK de updates
@@ -3170,25 +3170,25 @@ test('FINORA 2.5.8 lector: devolución no es gasto y se empareja', () => {
   }
   const html2 = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html2, /neto cero, no se registró nada/);
-  assert.match(html2, /FINORA_VERSION = '2\.5\.12'/);
+  assert.match(html2, /FINORA_VERSION = '2\.5\.13'/);
 });
 
 test('FENORA 2.5.10: nombre visible nuevo sin cambiar claves ni package', () => {
   assert.match(html, /<title>FENORA IA/);
   assert.match(html, /FENORA IA · Versión \$\{FINORA_VERSION\}/);
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
   assert.match(html, /soporte\.finora\.ia@gmail\.com/);
   assert.equal((html.match(/(?<![A-Z0-9_-])FINORA(?![A-Z0-9_-])/g) || []).length, 1, 'solo queda FINORA IA como nombre por defecto heredado');
 });
 
 test('FENORA 2.5.10: canal de actualización tras renombre del repo', () => {
-  assert.match(html, /const FINORA_VERSION = '2\.5\.12';/);
+  assert.match(html, /const FINORA_VERSION = '2\.5\.13';/);
   assert.match(html, /FINORA_UPDATE_MANIFEST_URL = 'https:\/\/guillermo2gamer\.github\.io\/FENORA_IA-G2G\/version\.json'/);
   assert.match(html, /FINORA_UPDATE_APK_PREFIX = 'https:\/\/guillermo2gamer\.github\.io\/FENORA_IA-G2G\/'/);
   assert.ok(!html.includes('guillermo2gamer.github.io/Finanzas-G2G'));
   const manifest = JSON.parse(readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.version, '2.5.12');
-  assert.equal(manifest.apkVersionCode, 41);
+  assert.equal(manifest.version, '2.5.13');
+  assert.equal(manifest.apkVersionCode, 42);
   for (const url of manifest.apkParts) assert.ok(url.startsWith('https://guillermo2gamer.github.io/FENORA_IA-G2G/'), url);
 });
 
@@ -3276,4 +3276,11 @@ test('categorias: separadas por ingreso/gasto segun seleccionado y lista visible
   assert.match(html, /typeCats = appState\.categories\.filter\(c => c\.type === type\)/);
   assert.match(html, /activeCategoryTypeTab = type;/);
   assert.match(html, /\.finora-dd-menu \{[^}]*overflow-y:auto/);
+});
+
+test('FENORA 2.5.13: calendario meta elige mes y año futuros y horizontal Android', () => {
+  assert.match(html, /aria-label="Elegir año"/);
+  assert.match(html, /pickerYears/);
+  assert.match(html, /Android horizontal/);
+  assert.match(html, /orientation: landscape/);
 });
